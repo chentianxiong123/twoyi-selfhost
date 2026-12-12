@@ -1,0 +1,133 @@
+
+/home/a1/twoyi-work/extract/075/rootfs/system/lib64/libc.so:     file format elf64-littleaarch64
+
+
+Disassembly of section .text:
+
+0000000000082aa0 <___libc_init>:
+   82aa0:	f9400c08 	ldr	x8, [x0, #24]
+   82aa4:	f9400109 	ldr	x9, [x8]
+   82aa8:	b40000c9 	cbz	x9, 82ac0 <___libc_init+0x20>
+   82aac:	91004108 	add	x8, x8, #0x10
+   82ab0:	f100213f 	cmp	x9, #0x8
+   82ab4:	540000a0 	b.eq	82ac8 <___libc_init+0x28>  // b.none
+   82ab8:	f8410509 	ldr	x9, [x8], #16
+   82abc:	b5ffffa9 	cbnz	x9, 82ab0 <___libc_init+0x10>
+   82ac0:	aa1f03e8 	mov	x8, xzr
+   82ac4:	14000002 	b	82acc <___libc_init+0x2c>
+   82ac8:	f85f8108 	ldur	x8, [x8, #-8]
+   82acc:	f9402d09 	ldr	x9, [x8, #88]
+   82ad0:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82ad4:	f9021d49 	str	x9, [x10, #1080]
+   82ad8:	f9403109 	ldr	x9, [x8, #96]
+   82adc:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82ae0:	f9022149 	str	x9, [x10, #1088]
+   82ae4:	f9403509 	ldr	x9, [x8, #104]
+   82ae8:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82aec:	f9022549 	str	x9, [x10, #1096]
+   82af0:	f9403909 	ldr	x9, [x8, #112]
+   82af4:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82af8:	f9022949 	str	x9, [x10, #1104]
+   82afc:	f9403d09 	ldr	x9, [x8, #120]
+   82b00:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b04:	f9022d49 	str	x9, [x10, #1112]
+   82b08:	f9404109 	ldr	x9, [x8, #128]
+   82b0c:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b10:	f9023149 	str	x9, [x10, #1120]
+   82b14:	f9404509 	ldr	x9, [x8, #136]
+   82b18:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b1c:	f9023549 	str	x9, [x10, #1128]
+   82b20:	f9404909 	ldr	x9, [x8, #144]
+   82b24:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b28:	f9023949 	str	x9, [x10, #1136]
+   82b2c:	f9404d09 	ldr	x9, [x8, #152]
+   82b30:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b34:	f9023d49 	str	x9, [x10, #1144]
+   82b38:	f9405109 	ldr	x9, [x8, #160]
+   82b3c:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b40:	f9024149 	str	x9, [x10, #1152]
+   82b44:	f940e109 	ldr	x9, [x8, #448]
+   82b48:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b4c:	f9024549 	str	x9, [x10, #1160]
+   82b50:	f940e509 	ldr	x9, [x8, #456]
+   82b54:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b58:	f9024949 	str	x9, [x10, #1168]
+   82b5c:	f940e909 	ldr	x9, [x8, #464]
+   82b60:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b64:	f9024d49 	str	x9, [x10, #1176]
+   82b68:	f9410109 	ldr	x9, [x8, #512]
+   82b6c:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b70:	f9025149 	str	x9, [x10, #1184]
+   82b74:	f9410509 	ldr	x9, [x8, #520]
+   82b78:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b7c:	f9025549 	str	x9, [x10, #1192]
+   82b80:	f940b909 	ldr	x9, [x8, #368]
+   82b84:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b88:	f9025949 	str	x9, [x10, #1200]
+   82b8c:	f940a909 	ldr	x9, [x8, #336]
+   82b90:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82b94:	f9025d49 	str	x9, [x10, #1208]
+   82b98:	f940ad09 	ldr	x9, [x8, #344]
+   82b9c:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82ba0:	f9026149 	str	x9, [x10, #1216]
+   82ba4:	f940ed09 	ldr	x9, [x8, #472]
+   82ba8:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82bac:	f9026549 	str	x9, [x10, #1224]
+   82bb0:	f940f109 	ldr	x9, [x8, #480]
+   82bb4:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82bb8:	f9026949 	str	x9, [x10, #1232]
+   82bbc:	f940a509 	ldr	x9, [x8, #328]
+   82bc0:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82bc4:	f9026d49 	str	x9, [x10, #1240]
+   82bc8:	f9407909 	ldr	x9, [x8, #240]
+   82bcc:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82bd0:	f9027149 	str	x9, [x10, #1248]
+   82bd4:	f9409109 	ldr	x9, [x8, #288]
+   82bd8:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82bdc:	f9027549 	str	x9, [x10, #1256]
+   82be0:	f9407d09 	ldr	x9, [x8, #248]
+   82be4:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82be8:	f9027949 	str	x9, [x10, #1264]
+   82bec:	f9408109 	ldr	x9, [x8, #256]
+   82bf0:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82bf4:	f9027d49 	str	x9, [x10, #1272]
+   82bf8:	f9408509 	ldr	x9, [x8, #264]
+   82bfc:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c00:	f9028149 	str	x9, [x10, #1280]
+   82c04:	f9409509 	ldr	x9, [x8, #296]
+   82c08:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c0c:	f9028549 	str	x9, [x10, #1288]
+   82c10:	f940b109 	ldr	x9, [x8, #352]
+   82c14:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c18:	f9029549 	str	x9, [x10, #1320]
+   82c1c:	f9408d09 	ldr	x9, [x8, #280]
+   82c20:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c24:	f9029949 	str	x9, [x10, #1328]
+   82c28:	f9405509 	ldr	x9, [x8, #168]
+   82c2c:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c30:	f9029d49 	str	x9, [x10, #1336]
+   82c34:	f9405909 	ldr	x9, [x8, #176]
+   82c38:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c3c:	f902a149 	str	x9, [x10, #1344]
+   82c40:	f9405d09 	ldr	x9, [x8, #184]
+   82c44:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c48:	f902a549 	str	x9, [x10, #1352]
+   82c4c:	f9406109 	ldr	x9, [x8, #192]
+   82c50:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c54:	f902a949 	str	x9, [x10, #1360]
+   82c58:	f9406509 	ldr	x9, [x8, #200]
+   82c5c:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c60:	f902ad49 	str	x9, [x10, #1368]
+   82c64:	f9408909 	ldr	x9, [x8, #272]
+   82c68:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c6c:	f902b149 	str	x9, [x10, #1376]
+   82c70:	f940f509 	ldr	x9, [x8, #488]
+   82c74:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c78:	f902b549 	str	x9, [x10, #1384]
+   82c7c:	f940b509 	ldr	x9, [x8, #360]
+   82c80:	d00004ca 	adrp	x10, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c84:	f902b949 	str	x9, [x10, #1392]
+   82c88:	f940bd08 	ldr	x8, [x8, #376]
+   82c8c:	d00004c9 	adrp	x9, 11c000 <_ZL10g_gid_list+0x3fbd0>
+   82c90:	f902bd28 	str	x8, [x9, #1400]
+   82c94:	d65f03c0 	ret

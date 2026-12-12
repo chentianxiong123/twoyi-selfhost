@@ -1,0 +1,17 @@
+# 构建中间产物（可从源码重建；证据类 APK/报告仍入库）
+/p0/*.o
+/broker/*.o
+/path-trap/**/*.o
+__pycache__/
+*.pyc
+*.pyo
+
+path-trap/android-probe/build/classes/
+path-trap/android-probe/build/dex/
+path-trap/android-probe/build/gen/
+path-trap/android-probe/build/stage/
+path-trap/android-probe/build/aligned.apk
+path-trap/android-probe/build/base.apk
+
+# 上游源码禁止入库（见 docs/upstream-sources.md）
+/docs/source-evidence/

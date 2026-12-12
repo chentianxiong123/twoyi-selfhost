@@ -1,0 +1,80 @@
+{
+  "scope": "Exact markers and bounded MOV sequence candidates only; no complete search of optimized encodings, decoded constants, register liveness or protocol handlers.",
+  "samples": [
+    {
+      "sample": "/home/a1/twoyi-work/a0/evidence/libtwoyi.so",
+      "exact_raw": {
+        "request_magic_raw": [],
+        "response_magic_raw": [],
+        "fingerprint32a_raw": [],
+        "fingerprint32b_raw": [
+          "0x7ed8d"
+        ]
+      },
+      "mov_magic_candidates": [
+        {
+          "offset": "0x5d37c0",
+          "reg": 8,
+          "kind": "response"
+        },
+        {
+          "offset": "0x5d3888",
+          "reg": 8,
+          "kind": "response"
+        },
+        {
+          "offset": "0x5d3728",
+          "reg": 14,
+          "kind": "request"
+        }
+      ],
+      "sha256": "5169a972d6741ace5a9445bde5b3fb4c2f8c06cc4fb1c0cada9f46371c349c72"
+    },
+    {
+      "sample": "/home/a1/twoyi-work/a0/ios151/Twoyi",
+      "exact_raw": {
+        "request_magic_raw": [],
+        "response_magic_raw": [],
+        "fingerprint32a_raw": [
+          "0x1820c7a0"
+        ],
+        "fingerprint32b_raw": [
+          "0x1820c7c0"
+        ]
+      },
+      "mov_magic_candidates": [
+        {
+          "offset": "0x17ca6924",
+          "reg": 8,
+          "kind": "request"
+        },
+        {
+          "offset": "0x1c38ec60",
+          "reg": 8,
+          "kind": "request"
+        },
+        {
+          "offset": "0xd147c",
+          "reg": 11,
+          "kind": "response"
+        },
+        {
+          "offset": "0x17ca7430",
+          "reg": 13,
+          "kind": "response"
+        },
+        {
+          "offset": "0x1c38ee50",
+          "reg": 14,
+          "kind": "response"
+        },
+        {
+          "offset": "0xd1414",
+          "reg": 15,
+          "kind": "request"
+        }
+      ],
+      "sha256": "fd35abf5d3f6046124a5d65fa7e90c66d58f07d46dbf53e8b3428e2875a597f0"
+    }
+  ]
+}

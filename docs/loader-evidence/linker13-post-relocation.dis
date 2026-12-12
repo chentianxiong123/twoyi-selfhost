@@ -1,0 +1,1197 @@
+
+/home/a1/twoyi-work/extract/ios/erofs_out/apex/com.android.runtime/bin/linker64:     file format elf64-littleaarch64
+
+
+Disassembly of section .text:
+
+00000000000b338c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo>:
+   b338c:	a9ba7bfd 	stp	x29, x30, [sp, #-96]!
+   b3390:	a9016ffc 	stp	x28, x27, [sp, #16]
+   b3394:	910003fd 	mov	x29, sp
+   b3398:	a90267fa 	stp	x26, x25, [sp, #32]
+   b339c:	a9035ff8 	stp	x24, x23, [sp, #48]
+   b33a0:	a90457f6 	stp	x22, x21, [sp, #64]
+   b33a4:	a9054ff4 	stp	x20, x19, [sp, #80]
+   b33a8:	d14007ff 	sub	sp, sp, #0x1, lsl #12
+   b33ac:	d10483ff 	sub	sp, sp, #0x120
+   b33b0:	aa0103f4 	mov	x20, x1
+   b33b4:	aa0003f3 	mov	x19, x0
+   b33b8:	940122ec 	bl	fbf68 <__dl___libc_init_main_thread_late>
+   b33bc:	aa1403e0 	mov	x0, x20
+   b33c0:	97fe2cfc 	bl	3e7b0 <__dl__ZN6soinfo13protect_relroEv>
+   b33c4:	36008b00 	tbz	w0, #0, b4524 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1198>
+   b33c8:	f9400688 	ldr	x8, [x20, #8]
+   b33cc:	b4000428 	cbz	x8, b3450 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xc4>
+   b33d0:	d0fffa75 	adrp	x21, 1000 <__dl_$d.49+0x1f4>
+   b33d4:	aa1f03f6 	mov	x22, xzr
+   b33d8:	aa1f03f7 	mov	x23, xzr
+   b33dc:	9128bab5 	add	x21, x21, #0xa2e
+   b33e0:	14000005 	b	b33f4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x68>
+   b33e4:	910006f7 	add	x23, x23, #0x1
+   b33e8:	9100e2d6 	add	x22, x22, #0x38
+   b33ec:	eb0802ff 	cmp	x23, x8
+   b33f0:	54000302 	b.cs	b3450 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xc4>  // b.hs, b.nlast
+   b33f4:	f9400289 	ldr	x9, [x20]
+   b33f8:	b876692a 	ldr	w10, [x9, x22]
+   b33fc:	7100055f 	cmp	w10, #0x1
+   b3400:	54ffff21 	b.ne	b33e4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x58>  // b.any
+   b3404:	8b160129 	add	x9, x9, x22
+   b3408:	f940828b 	ldr	x11, [x20, #256]
+   b340c:	f940092a 	ldr	x10, [x9, #16]
+   b3410:	a9423129 	ldp	x9, x12, [x9, #32]
+   b3414:	8b0b014a 	add	x10, x10, x11
+   b3418:	913ffd4a 	add	x10, x10, #0xfff
+   b341c:	8b0a0129 	add	x9, x9, x10
+   b3420:	8b0c014b 	add	x11, x10, x12
+   b3424:	9274cd22 	and	x2, x9, #0xfffffffffffff000
+   b3428:	9274cd6a 	and	x10, x11, #0xfffffffffffff000
+   b342c:	eb020143 	subs	x3, x10, x2
+   b3430:	54fffda9 	b.ls	b33e4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x58>  // b.plast
+   b3434:	5289a820 	mov	w0, #0x4d41                	// #19777
+   b3438:	2a1f03e1 	mov	w1, wzr
+   b343c:	72aa6ac0 	movk	w0, #0x5356, lsl #16
+   b3440:	aa1503e4 	mov	x4, x21
+   b3444:	94015e7f 	bl	10ae40 <__dl_prctl>
+   b3448:	f9400688 	ldr	x8, [x20, #8]
+   b344c:	17ffffe6 	b	b33e4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x58>
+   b3450:	d10103b8 	sub	x24, x29, #0x40
+   b3454:	94010df5 	bl	f6c28 <__dl__Z19__libc_init_globalsv>
+   b3458:	aa1403e0 	mov	x0, x20
+   b345c:	97fe771c 	bl	510cc <__dl__ZN6soinfo17call_constructorsEv>
+   b3460:	f9401288 	ldr	x8, [x20, #32]
+   b3464:	91002115 	add	x21, x8, #0x8
+   b3468:	14000008 	b	b3488 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xfc>
+   b346c:	b94002a1 	ldr	w1, [x21]
+   b3470:	aa1403e0 	mov	x0, x20
+   b3474:	97fe7612 	bl	50cbc <__dl__ZNK6soinfo10get_stringEj>
+   b3478:	aa0003e1 	mov	x1, x0
+   b347c:	aa1403e0 	mov	x0, x20
+   b3480:	97fe7989 	bl	51aa4 <__dl__ZN6soinfo10set_sonameEPKc>
+   b3484:	910042b5 	add	x21, x21, #0x10
+   b3488:	f85f82a8 	ldur	x8, [x21, #-8]
+   b348c:	f100391f 	cmp	x8, #0xe
+   b3490:	54fffee0 	b.eq	b346c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xe0>  // b.none
+   b3494:	b5ffff88 	cbnz	x8, b3484 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xf8>
+   b3498:	52800120 	mov	w0, #0x9                   	// #9
+   b349c:	9401233d 	bl	fc190 <__dl_getauxval>
+   b34a0:	900003d7 	adrp	x23, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b34a4:	90fffd08 	adrp	x8, 53000 <__dl__Z14parse_zip_pathPKcPNSt3__112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEES8_+0x20>
+   b34a8:	912e8108 	add	x8, x8, #0xba0
+   b34ac:	eb08001f 	cmp	x0, x8
+   b34b0:	540001e1 	b.ne	b34ec <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x160>  // b.any
+   b34b4:	b9400268 	ldr	w8, [x19]
+   b34b8:	71000d1f 	cmp	w8, #0x3
+   b34bc:	540001c1 	b.ne	b34f4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x168>  // b.any
+   b34c0:	f9400676 	ldr	x22, [x19, #8]
+   b34c4:	90fffa81 	adrp	x1, 3000 <__dl_$d.23+0x34b>
+   b34c8:	910dd021 	add	x1, x1, #0x374
+   b34cc:	f94006d5 	ldr	x21, [x22, #8]
+   b34d0:	aa1503e0 	mov	x0, x21
+   b34d4:	94019bbb 	bl	11a3c0 <__dl___aarch64_ldset4_relax+0x50>
+   b34d8:	35000160 	cbnz	w0, b3504 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x178>
+   b34dc:	52800028 	mov	w8, #0x1                   	// #1
+   b34e0:	f9400ad5 	ldr	x21, [x22, #16]
+   b34e4:	3908e2e8 	strb	w8, [x23, #568]
+   b34e8:	1400000f 	b	b3524 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x198>
+   b34ec:	aa1f03f5 	mov	x21, xzr
+   b34f0:	1400000d 	b	b3524 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x198>
+   b34f4:	f9400676 	ldr	x22, [x19, #8]
+   b34f8:	7100091f 	cmp	w8, #0x2
+   b34fc:	5400848b 	b.lt	b458c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1200>  // b.tstop
+   b3500:	f94006d5 	ldr	x21, [x22, #8]
+   b3504:	d0fffa61 	adrp	x1, 1000 <__dl_$d.49+0x1f4>
+   b3508:	aa1503e0 	mov	x0, x21
+   b350c:	91171c21 	add	x1, x1, #0x5c7
+   b3510:	94019bac 	bl	11a3c0 <__dl___aarch64_ldset4_relax+0x50>
+   b3514:	340083c0 	cbz	w0, b458c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1200>
+   b3518:	94019688 	bl	118f38 <__dl__Z21__libc_shared_globalsv>
+   b351c:	52800028 	mov	w8, #0x1                   	// #1
+   b3520:	b9041008 	str	w8, [x0, #1040]
+   b3524:	b9400276 	ldr	w22, [x19]
+   b3528:	94019684 	bl	118f38 <__dl__Z21__libc_shared_globalsv>
+   b352c:	d0000368 	adrp	x8, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b3530:	f9460908 	ldr	x8, [x8, #3088]
+   b3534:	b9441009 	ldr	w9, [x0, #1040]
+   b3538:	4b0902c9 	sub	w9, w22, w9
+   b353c:	f9400676 	ldr	x22, [x19, #8]
+   b3540:	b9000109 	str	w9, [x8]
+   b3544:	9401967d 	bl	118f38 <__dl__Z21__libc_shared_globalsv>
+   b3548:	d000036c 	adrp	x12, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b354c:	f9400a68 	ldr	x8, [x19, #16]
+   b3550:	d000036b 	adrp	x11, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b3554:	f9460d8c 	ldr	x12, [x12, #3096]
+   b3558:	b9841009 	ldrsw	x9, [x0, #1040]
+   b355c:	f946116b 	ldr	x11, [x11, #3104]
+   b3560:	d37df129 	lsl	x9, x9, #3
+   b3564:	8b0902ca 	add	x10, x22, x9
+   b3568:	f9000168 	str	x8, [x11]
+   b356c:	f900018a 	str	x10, [x12]
+   b3570:	f8696ad6 	ldr	x22, [x22, x9]
+   b3574:	94019671 	bl	118f38 <__dl__Z21__libc_shared_globalsv>
+   b3578:	f9031816 	str	x22, [x0, #1584]
+   b357c:	aa1403e0 	mov	x0, x20
+   b3580:	97fe1137 	bl	37a5c <__dl__Z14get_libdl_infoRK6soinfo>
+   b3584:	d0000376 	adrp	x22, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b3588:	aa0003f4 	mov	x20, x0
+   b358c:	900003cb 	adrp	x11, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b3590:	900003ca 	adrp	x10, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b3594:	900003c8 	adrp	x8, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b3598:	f945f6d6 	ldr	x22, [x22, #3048]
+   b359c:	f9013d60 	str	x0, [x11, #632]
+   b35a0:	f9010d40 	str	x0, [x10, #536]
+   b35a4:	f9404ec9 	ldr	x9, [x22, #152]
+   b35a8:	f9010900 	str	x0, [x8, #528]
+   b35ac:	b50000c9 	cbnz	x9, b35c4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x238>
+   b35b0:	97fe11c0 	bl	37cb0 <__dl__ZN19SoinfoListAllocator5allocEv>
+   b35b4:	f9004ec0 	str	x0, [x22, #152]
+   b35b8:	f900041f 	str	xzr, [x0, #8]
+   b35bc:	f9404ec8 	ldr	x8, [x22, #152]
+   b35c0:	f900011f 	str	xzr, [x8]
+   b35c4:	97fe11bb 	bl	37cb0 <__dl__ZN19SoinfoListAllocator5allocEv>
+   b35c8:	a900501f 	stp	xzr, x20, [x0]
+   b35cc:	f9404ec8 	ldr	x8, [x22, #152]
+   b35d0:	390343ff 	strb	wzr, [sp, #208]
+   b35d4:	f9400509 	ldr	x9, [x8, #8]
+   b35d8:	f100013f 	cmp	x9, #0x0
+   b35dc:	9a890108 	csel	x8, x8, x9, eq	// eq = none
+   b35e0:	f9000100 	str	x0, [x8]
+   b35e4:	f9404ec8 	ldr	x8, [x22, #152]
+   b35e8:	f9000500 	str	x0, [x8, #8]
+   b35ec:	910343e0 	add	x0, sp, #0xd0
+   b35f0:	97fe125b 	bl	37f5c <__dl__ZN18ProtectedDataGuardC1Ev>
+   b35f4:	f9400a60 	ldr	x0, [x19, #16]
+   b35f8:	94010dcc 	bl	f6d28 <__dl__Z21__libc_init_AT_SECUREPPc>
+   b35fc:	9401163a 	bl	f8ee4 <__dl___system_properties_init>
+   b3600:	52800340 	mov	w0, #0x1a                  	// #26
+   b3604:	940122e3 	bl	fc190 <__dl_getauxval>
+   b3608:	d0000369 	adrp	x9, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b360c:	53114408 	ubfx	w8, w0, #17, #1
+   b3610:	f9461529 	ldr	x9, [x9, #3112]
+   b3614:	39000128 	strb	w8, [x9]
+   b3618:	97fe813a 	bl	53b00 <__dl__Z21linker_debuggerd_initv>
+   b361c:	d0000360 	adrp	x0, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b3620:	f945f000 	ldr	x0, [x0, #3040]
+   b3624:	97fe5d54 	bl	4ab74 <__dl__ZN12LinkerLogger10ResetStateEv>
+   b3628:	d0fffa60 	adrp	x0, 1000 <__dl_$d.49+0x1f4>
+   b362c:	912e5c00 	add	x0, x0, #0xb97
+   b3630:	94015c42 	bl	10a738 <__dl_getenv>
+   b3634:	900003d9 	adrp	x25, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b3638:	b40001e0 	cbz	x0, b3674 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x2e8>
+   b363c:	940113e6 	bl	f85d4 <__dl_atoi>
+   b3640:	b9022320 	str	w0, [x25, #544]
+   b3644:	7100041f 	cmp	w0, #0x1
+   b3648:	540000ab 	b.lt	b365c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x2d0>  // b.tstop
+   b364c:	90fffa81 	adrp	x1, 3000 <__dl_$d.23+0x34b>
+   b3650:	2a1f03e0 	mov	w0, wzr
+   b3654:	91244821 	add	x1, x1, #0x912
+   b3658:	97fe5ad6 	bl	4a1b0 <__dl__Z10linker_logiPKcz>
+   b365c:	528002e0 	mov	w0, #0x17                  	// #23
+   b3660:	940122cc 	bl	fc190 <__dl_getauxval>
+   b3664:	b4000100 	cbz	x0, b3684 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x2f8>
+   b3668:	aa1f03f4 	mov	x20, xzr
+   b366c:	aa1f03fa 	mov	x26, xzr
+   b3670:	1400001f 	b	b36ec <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x360>
+   b3674:	b9422320 	ldr	w0, [x25, #544]
+   b3678:	7100041f 	cmp	w0, #0x1
+   b367c:	54fffe8a 	b.ge	b364c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x2c0>  // b.tcont
+   b3680:	17fffff7 	b	b365c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x2d0>
+   b3684:	d0fffa80 	adrp	x0, 5000 <__dl_$d.7+0x1da>
+   b3688:	91073400 	add	x0, x0, #0x1cd
+   b368c:	94015c2b 	bl	10a738 <__dl_getenv>
+   b3690:	aa0003fa 	mov	x26, x0
+   b3694:	b4000120 	cbz	x0, b36b8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x32c>
+   b3698:	b9422328 	ldr	w8, [x25, #544]
+   b369c:	7100051f 	cmp	w8, #0x1
+   b36a0:	540000cb 	b.lt	b36b8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x32c>  // b.tstop
+   b36a4:	90fffaa1 	adrp	x1, 7000 <__dl_$d.31+0x15a>
+   b36a8:	2a1f03e0 	mov	w0, wzr
+   b36ac:	9119e821 	add	x1, x1, #0x67a
+   b36b0:	aa1a03e2 	mov	x2, x26
+   b36b4:	97fe5abf 	bl	4a1b0 <__dl__Z10linker_logiPKcz>
+   b36b8:	f0fffa80 	adrp	x0, 6000 <__dl_$d.1+0xf9>
+   b36bc:	913e9400 	add	x0, x0, #0xfa5
+   b36c0:	94015c1e 	bl	10a738 <__dl_getenv>
+   b36c4:	aa0003f4 	mov	x20, x0
+   b36c8:	b4000120 	cbz	x0, b36ec <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x360>
+   b36cc:	b9422328 	ldr	w8, [x25, #544]
+   b36d0:	7100051f 	cmp	w8, #0x1
+   b36d4:	540000cb 	b.lt	b36ec <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x360>  // b.tstop
+   b36d8:	90fffac1 	adrp	x1, b000 <__dl_$d.6+0x43>
+   b36dc:	2a1f03e0 	mov	w0, wzr
+   b36e0:	91117421 	add	x1, x1, #0x45d
+   b36e4:	aa1403e2 	mov	x2, x20
+   b36e8:	97fe5ab2 	bl	4a1b0 <__dl__Z10linker_logiPKcz>
+   b36ec:	6f00e400 	movi	v0.2d, #0x0
+   b36f0:	b4000dd5 	cbz	x21, b38a8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x51c>
+   b36f4:	ad0583e0 	stp	q0, q0, [sp, #176]
+   b36f8:	ad0483e0 	stp	q0, q0, [sp, #144]
+   b36fc:	ad0383e0 	stp	q0, q0, [sp, #112]
+   b3700:	ad0283e0 	stp	q0, q0, [sp, #80]
+   b3704:	ad0183e0 	stp	q0, q0, [sp, #48]
+   b3708:	3d800be0 	str	q0, [sp, #32]
+   b370c:	394002a8 	ldrb	w8, [x21]
+   b3710:	7100bd1f 	cmp	w8, #0x2f
+   b3714:	540074c1 	b.ne	b45ac <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1220>  // b.any
+   b3718:	d10103a1 	sub	x1, x29, #0x40
+   b371c:	910083e2 	add	x2, sp, #0x20
+   b3720:	aa1503e0 	mov	x0, x21
+   b3724:	f81c03bf 	stur	xzr, [x29, #-64]
+   b3728:	910083f3 	add	x19, sp, #0x20
+   b372c:	97fe12f0 	bl	382ec <__dl__Z15open_executablePKcPlPNSt3__112basic_stringIcNS2_11char_traitsIcEENS2_9allocatorIcEEEE>
+   b3730:	12800008 	mov	w8, #0xffffffff            	// #-1
+   b3734:	2a0003e1 	mov	w1, w0
+   b3738:	910363e0 	add	x0, sp, #0xd8
+   b373c:	aa1f03e2 	mov	x2, xzr
+   b3740:	b900dbe8 	str	w8, [sp, #216]
+   b3744:	97fe9307 	bl	58360 <__dl__ZN7android4base14unique_fd_implINS0_13DefaultCloserEE5resetEiPv>
+   b3748:	b940dbe0 	ldr	w0, [sp, #216]
+   b374c:	3100041f 	cmn	w0, #0x1
+   b3750:	54007360 	b.eq	b45bc <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1230>  // b.none
+   b3754:	91006273 	add	x19, x19, #0x18
+   b3758:	aa1303e1 	mov	x1, x19
+   b375c:	94015fe9 	bl	10b700 <__dl_fstat>
+   b3760:	3100041f 	cmn	w0, #0x1
+   b3764:	54000161 	b.ne	b3790 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x404>  // b.any
+   b3768:	94010411 	bl	f47ac <__dl___errno>
+   b376c:	aa0003f7 	mov	x23, x0
+   b3770:	b94002e0 	ldr	w0, [x23]
+   b3774:	7100101f 	cmp	w0, #0x4
+   b3778:	54006a01 	b.ne	b44b8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x112c>  // b.any
+   b377c:	b940dbe0 	ldr	w0, [sp, #216]
+   b3780:	aa1303e1 	mov	x1, x19
+   b3784:	94015fdf 	bl	10b700 <__dl_fstat>
+   b3788:	3100041f 	cmn	w0, #0x1
+   b378c:	54ffff20 	b.eq	b3770 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x3e4>  // b.none
+   b3790:	6f00e400 	movi	v0.2d, #0x0
+   b3794:	910383e0 	add	x0, sp, #0xe0
+   b3798:	f90123ff 	str	xzr, [sp, #576]
+   b379c:	ad1103e0 	stp	q0, q0, [sp, #544]
+   b37a0:	ad1003e0 	stp	q0, q0, [sp, #512]
+   b37a4:	ad0f03e0 	stp	q0, q0, [sp, #480]
+   b37a8:	ad0e03e0 	stp	q0, q0, [sp, #448]
+   b37ac:	ad0d03e0 	stp	q0, q0, [sp, #416]
+   b37b0:	ad0c03e0 	stp	q0, q0, [sp, #384]
+   b37b4:	ad0b03e0 	stp	q0, q0, [sp, #352]
+   b37b8:	ad0a03e0 	stp	q0, q0, [sp, #320]
+   b37bc:	ad0903e0 	stp	q0, q0, [sp, #288]
+   b37c0:	ad0803e0 	stp	q0, q0, [sp, #256]
+   b37c4:	ad0703e0 	stp	q0, q0, [sp, #224]
+   b37c8:	97fe608f 	bl	4ba04 <__dl__ZN9ElfReaderC1Ev>
+   b37cc:	394083e8 	ldrb	w8, [sp, #32]
+   b37d0:	910083e9 	add	x9, sp, #0x20
+   b37d4:	f9401bea 	ldr	x10, [sp, #48]
+   b37d8:	b2400129 	orr	x9, x9, #0x1
+   b37dc:	b940dbe2 	ldr	w2, [sp, #216]
+   b37e0:	910383e0 	add	x0, sp, #0xe0
+   b37e4:	7200011f 	tst	w8, #0x1
+   b37e8:	f94037e4 	ldr	x4, [sp, #104]
+   b37ec:	9a8a0121 	csel	x1, x9, x10, eq	// eq = none
+   b37f0:	f85c03a3 	ldur	x3, [x29, #-64]
+   b37f4:	97fe60a1 	bl	4ba78 <__dl__ZN9ElfReader4ReadEPKcill>
+   b37f8:	360068c0 	tbz	w0, #0, b4510 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1184>
+   b37fc:	910383e0 	add	x0, sp, #0xe0
+   b3800:	d100a3a1 	sub	x1, x29, #0x28
+   b3804:	a93dffbf 	stp	xzr, xzr, [x29, #-40]
+   b3808:	910383f3 	add	x19, sp, #0xe0
+   b380c:	f81e83bf 	stur	xzr, [x29, #-24]
+   b3810:	97fe6472 	bl	4c9d8 <__dl__ZN9ElfReader4LoadEP20address_space_params>
+   b3814:	360067e0 	tbz	w0, #0, b4510 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1184>
+   b3818:	f9409be8 	ldr	x8, [sp, #304]
+   b381c:	91040260 	add	x0, x19, #0x100
+   b3820:	f9411be9 	ldr	x9, [sp, #560]
+   b3824:	f9411fea 	ldr	x10, [sp, #568]
+   b3828:	f940afeb 	ldr	x11, [sp, #344]
+   b382c:	8b080128 	add	x8, x9, x8
+   b3830:	a90bafea 	stp	x10, x11, [sp, #184]
+   b3834:	f90067e8 	str	x8, [sp, #200]
+   b3838:	97fe5e85 	bl	4b24c <__dl__ZN18MappedFileFragmentD1Ev>
+   b383c:	91036260 	add	x0, x19, #0xd8
+   b3840:	97fe5e83 	bl	4b24c <__dl__ZN18MappedFileFragmentD1Ev>
+   b3844:	9102a260 	add	x0, x19, #0xa8
+   b3848:	97fe5e81 	bl	4b24c <__dl__ZN18MappedFileFragmentD1Ev>
+   b384c:	91020260 	add	x0, x19, #0x80
+   b3850:	97fe5e7f 	bl	4b24c <__dl__ZN18MappedFileFragmentD1Ev>
+   b3854:	3943a3e8 	ldrb	w8, [sp, #232]
+   b3858:	36000068 	tbz	w8, #0, b3864 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x4d8>
+   b385c:	f9407fe0 	ldr	x0, [sp, #248]
+   b3860:	94006933 	bl	cdd2c <__dl__ZdlPv>
+   b3864:	940103d2 	bl	f47ac <__dl___errno>
+   b3868:	b940dbf7 	ldr	w23, [sp, #216]
+   b386c:	aa0003f3 	mov	x19, x0
+   b3870:	b9400016 	ldr	w22, [x0]
+   b3874:	310006ff 	cmn	w23, #0x1
+   b3878:	540005e0 	b.eq	b3934 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x5a8>  // b.none
+   b387c:	d0000368 	adrp	x8, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b3880:	f9477508 	ldr	x8, [x8, #3816]
+   b3884:	b4000548 	cbz	x8, b392c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x5a0>
+   b3888:	910363e1 	add	x1, sp, #0xd8
+   b388c:	52800060 	mov	w0, #0x3                   	// #3
+   b3890:	94010967 	bl	f5e2c <__dl_android_fdsan_create_owner_tag>
+   b3894:	aa0003e1 	mov	x1, x0
+   b3898:	2a1703e0 	mov	w0, w23
+   b389c:	940109ae 	bl	f5f54 <__dl_android_fdsan_close_with_tag>
+   b38a0:	b9000276 	str	w22, [x19]
+   b38a4:	14000071 	b	b3a68 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x6dc>
+   b38a8:	ad0583e0 	stp	q0, q0, [sp, #176]
+   b38ac:	ad0483e0 	stp	q0, q0, [sp, #144]
+   b38b0:	ad0383e0 	stp	q0, q0, [sp, #112]
+   b38b4:	ad0283e0 	stp	q0, q0, [sp, #80]
+   b38b8:	ad0183e0 	stp	q0, q0, [sp, #48]
+   b38bc:	3d800be0 	str	q0, [sp, #32]
+   b38c0:	97fe804b 	bl	539ec <__dl__Z19is_first_stage_initv>
+   b38c4:	910083e8 	add	x8, sp, #0x20
+   b38c8:	91006113 	add	x19, x8, #0x18
+   b38cc:	36000380 	tbz	w0, #0, b393c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x5b0>
+   b38d0:	d0fffa97 	adrp	x23, 5000 <__dl_$d.7+0x1da>
+   b38d4:	aa1303e1 	mov	x1, x19
+   b38d8:	910776f7 	add	x23, x23, #0x1dd
+   b38dc:	aa1703e0 	mov	x0, x23
+   b38e0:	940112dc 	bl	f8450 <__dl_stat>
+   b38e4:	910383e0 	add	x0, sp, #0xe0
+   b38e8:	2a1f03e1 	mov	w1, wzr
+   b38ec:	52820002 	mov	w2, #0x1000                	// #4096
+   b38f0:	94010040 	bl	f39f0 <__dl_memset>
+   b38f4:	910383e1 	add	x1, sp, #0xe0
+   b38f8:	aa1703e0 	mov	x0, x23
+   b38fc:	52820002 	mov	w2, #0x1000                	// #4096
+   b3900:	940110d8 	bl	f7c60 <__dl_readlink>
+   b3904:	b100041f 	cmn	x0, #0x1
+   b3908:	54000080 	b.eq	b3918 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x58c>  // b.none
+   b390c:	aa0003f3 	mov	x19, x0
+   b3910:	f140041f 	cmp	x0, #0x1, lsl #12
+   b3914:	540004ab 	b.lt	b39a8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x61c>  // b.tstop
+   b3918:	d0fffa81 	adrp	x1, 5000 <__dl_$d.7+0x1da>
+   b391c:	910083e0 	add	x0, sp, #0x20
+   b3920:	91077421 	add	x1, x1, #0x1dd
+   b3924:	9400e14a 	bl	ebe4c <__dl__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6assignEPKc>
+   b3928:	14000047 	b	b3a44 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x6b8>
+   b392c:	2a1703e0 	mov	w0, w23
+   b3930:	94010c02 	bl	f6938 <__dl_close>
+   b3934:	b9000276 	str	w22, [x19]
+   b3938:	1400004c 	b	b3a68 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x6dc>
+   b393c:	d0fffa77 	adrp	x23, 1000 <__dl_$d.49+0x1f4>
+   b3940:	9129a6f7 	add	x23, x23, #0xa69
+   b3944:	aa1703e0 	mov	x0, x23
+   b3948:	aa1303e1 	mov	x1, x19
+   b394c:	940112c1 	bl	f8450 <__dl_stat>
+   b3950:	3100041f 	cmn	w0, #0x1
+   b3954:	540000c1 	b.ne	b396c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x5e0>  // b.any
+   b3958:	94010395 	bl	f47ac <__dl___errno>
+   b395c:	b9400000 	ldr	w0, [x0]
+   b3960:	7100101f 	cmp	w0, #0x4
+   b3964:	54ffff00 	b.eq	b3944 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x5b8>  // b.none
+   b3968:	140002e2 	b	b44f0 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1164>
+   b396c:	35005be0 	cbnz	w0, b44e8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x115c>
+   b3970:	910383e0 	add	x0, sp, #0xe0
+   b3974:	2a1f03e1 	mov	w1, wzr
+   b3978:	52820002 	mov	w2, #0x1000                	// #4096
+   b397c:	9401001d 	bl	f39f0 <__dl_memset>
+   b3980:	d0fffa60 	adrp	x0, 1000 <__dl_$d.49+0x1f4>
+   b3984:	910383e1 	add	x1, sp, #0xe0
+   b3988:	9129a400 	add	x0, x0, #0xa69
+   b398c:	52820002 	mov	w2, #0x1000                	// #4096
+   b3990:	940110b4 	bl	f7c60 <__dl_readlink>
+   b3994:	b100041f 	cmn	x0, #0x1
+   b3998:	540061e0 	b.eq	b45d4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1248>  // b.none
+   b399c:	aa0003f3 	mov	x19, x0
+   b39a0:	f140041f 	cmp	x0, #0x1, lsl #12
+   b39a4:	5400618a 	b.ge	b45d4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1248>  // b.tcont
+   b39a8:	b100427f 	cmn	x19, #0x10
+   b39ac:	a93dffbf 	stp	xzr, xzr, [x29, #-40]
+   b39b0:	f81e83bf 	stur	xzr, [x29, #-24]
+   b39b4:	54005e82 	b.cs	b4584 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x11f8>  // b.hs, b.nlast
+   b39b8:	f1005e7f 	cmp	x19, #0x17
+   b39bc:	540000e2 	b.cs	b39d8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x64c>  // b.hs, b.nlast
+   b39c0:	d100a3a9 	sub	x9, x29, #0x28
+   b39c4:	531f7a68 	lsl	w8, w19, #1
+   b39c8:	b2400137 	orr	x23, x9, #0x1
+   b39cc:	39006308 	strb	w8, [x24, #24]
+   b39d0:	b5000173 	cbnz	x19, b39fc <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x670>
+   b39d4:	1400000e 	b	b3a0c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x680>
+   b39d8:	91004268 	add	x8, x19, #0x10
+   b39dc:	927ced18 	and	x24, x8, #0xfffffffffffffff0
+   b39e0:	aa1803e0 	mov	x0, x24
+   b39e4:	940068ad 	bl	cdc98 <__dl__Znwm>
+   b39e8:	b2400308 	orr	x8, x24, #0x1
+   b39ec:	aa0003f7 	mov	x23, x0
+   b39f0:	d10103b8 	sub	x24, x29, #0x40
+   b39f4:	a93e03b3 	stp	x19, x0, [x29, #-32]
+   b39f8:	f81d83a8 	stur	x8, [x29, #-40]
+   b39fc:	910383e1 	add	x1, sp, #0xe0
+   b3a00:	aa1703e0 	mov	x0, x23
+   b3a04:	aa1303e2 	mov	x2, x19
+   b3a08:	9400ff6e 	bl	f37c0 <__dl_memcpy>
+   b3a0c:	394083e8 	ldrb	w8, [sp, #32]
+   b3a10:	38336aff 	strb	wzr, [x23, x19]
+   b3a14:	36000108 	tbz	w8, #0, b3a34 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x6a8>
+   b3a18:	f9401be8 	ldr	x8, [sp, #48]
+   b3a1c:	3900011f 	strb	wzr, [x8]
+   b3a20:	394083e8 	ldrb	w8, [sp, #32]
+   b3a24:	f90017ff 	str	xzr, [sp, #40]
+   b3a28:	36000068 	tbz	w8, #0, b3a34 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x6a8>
+   b3a2c:	f9401be0 	ldr	x0, [sp, #48]
+   b3a30:	940068bf 	bl	cdd2c <__dl__ZdlPv>
+   b3a34:	3cc18300 	ldur	q0, [x24, #24]
+   b3a38:	f85e83a8 	ldur	x8, [x29, #-24]
+   b3a3c:	3d800be0 	str	q0, [sp, #32]
+   b3a40:	f9001be8 	str	x8, [sp, #48]
+   b3a44:	52800060 	mov	w0, #0x3                   	// #3
+   b3a48:	940121d2 	bl	fc190 <__dl_getauxval>
+   b3a4c:	f9005fe0 	str	x0, [sp, #184]
+   b3a50:	528000a0 	mov	w0, #0x5                   	// #5
+   b3a54:	940121cf 	bl	fc190 <__dl_getauxval>
+   b3a58:	f90063e0 	str	x0, [sp, #192]
+   b3a5c:	52800120 	mov	w0, #0x9                   	// #9
+   b3a60:	940121cc 	bl	fc190 <__dl_getauxval>
+   b3a64:	f90067e0 	str	x0, [sp, #200]
+   b3a68:	b9422328 	ldr	w8, [x25, #544]
+   b3a6c:	7100051f 	cmp	w8, #0x1
+   b3a70:	5400016b 	b.lt	b3a9c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x710>  // b.tstop
+   b3a74:	394083e8 	ldrb	w8, [sp, #32]
+   b3a78:	910083ea 	add	x10, sp, #0x20
+   b3a7c:	f9401be9 	ldr	x9, [sp, #48]
+   b3a80:	b240014a 	orr	x10, x10, #0x1
+   b3a84:	f0fffaa1 	adrp	x1, a000 <__dl_$d.6+0x90>
+   b3a88:	2a1f03e0 	mov	w0, wzr
+   b3a8c:	7200011f 	tst	w8, #0x1
+   b3a90:	913b8021 	add	x1, x1, #0xee0
+   b3a94:	9a890142 	csel	x2, x10, x9, eq	// eq = none
+   b3a98:	97fe59c6 	bl	4a1b0 <__dl__Z10linker_logiPKcz>
+   b3a9c:	d0000377 	adrp	x23, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b3aa0:	394083e8 	ldrb	w8, [sp, #32]
+   b3aa4:	f9401be9 	ldr	x9, [sp, #48]
+   b3aa8:	910083ea 	add	x10, sp, #0x20
+   b3aac:	b2400159 	orr	x25, x10, #0x1
+   b3ab0:	91006142 	add	x2, x10, #0x18
+   b3ab4:	f945f6f7 	ldr	x23, [x23, #3048]
+   b3ab8:	7200011f 	tst	w8, #0x1
+   b3abc:	9a890321 	csel	x1, x25, x9, eq	// eq = none
+   b3ac0:	aa1f03e3 	mov	x3, xzr
+   b3ac4:	52802004 	mov	w4, #0x100                 	// #256
+   b3ac8:	aa1703e0 	mov	x0, x23
+   b3acc:	97fe1087 	bl	37ce8 <__dl__Z12soinfo_allocP19android_namespace_tPKcPK4statlj>
+   b3ad0:	aa0003f3 	mov	x19, x0
+   b3ad4:	900003dc 	adrp	x28, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b3ad8:	f9405fe0 	ldr	x0, [sp, #184]
+   b3adc:	f9011793 	str	x19, [x28, #552]
+   b3ae0:	f9000260 	str	x0, [x19]
+   b3ae4:	f94063e1 	ldr	x1, [sp, #192]
+   b3ae8:	f9000661 	str	x1, [x19, #8]
+   b3aec:	b4000121 	cbz	x1, b3b10 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x784>
+   b3af0:	91002008 	add	x8, x0, #0x8
+   b3af4:	aa0103e9 	mov	x9, x1
+   b3af8:	b85f810a 	ldur	w10, [x8, #-8]
+   b3afc:	7100195f 	cmp	w10, #0x6
+   b3b00:	54000100 	b.eq	b3b20 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x794>  // b.none
+   b3b04:	9100e108 	add	x8, x8, #0x38
+   b3b08:	f1000529 	subs	x9, x9, #0x1
+   b3b0c:	54ffff61 	b.ne	b3af8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x76c>  // b.any
+   b3b10:	90fffaa0 	adrp	x0, 7000 <__dl_$d.31+0x15a>
+   b3b14:	913c2800 	add	x0, x0, #0xf0a
+   b3b18:	97fe8927 	bl	55fb4 <__dl_async_safe_fatal_no_abort>
+   b3b1c:	94010333 	bl	f47e8 <__dl_abort>
+   b3b20:	f9400509 	ldr	x9, [x8, #8]
+   b3b24:	aa1f03e2 	mov	x2, xzr
+   b3b28:	aa1f03e3 	mov	x3, xzr
+   b3b2c:	cb090009 	sub	x9, x0, x9
+   b3b30:	f9008269 	str	x9, [x19, #256]
+   b3b34:	f9400108 	ldr	x8, [x8]
+   b3b38:	cb080008 	sub	x8, x0, x8
+   b3b3c:	f9000a68 	str	x8, [x19, #16]
+   b3b40:	97fe66ea 	bl	4d6e8 <__dl__Z24phdr_table_get_load_sizePK10elf64_phdrmPyS2_>
+   b3b44:	a901fe60 	stp	x0, xzr, [x19, #24]
+   b3b48:	aa1303e0 	mov	x0, x19
+   b3b4c:	97fe7819 	bl	51bb0 <__dl__ZN6soinfo19set_main_executableEv>
+   b3b50:	f9408268 	ldr	x8, [x19, #256]
+   b3b54:	aa1303e0 	mov	x0, x19
+   b3b58:	f9006a68 	str	x8, [x19, #208]
+   b3b5c:	97fe7313 	bl	507a8 <__dl__ZNK6soinfo12get_realpathEv>
+   b3b60:	a9400668 	ldp	x8, x1, [x19]
+   b3b64:	91038263 	add	x3, x19, #0xe0
+   b3b68:	f9006e60 	str	x0, [x19, #216]
+   b3b6c:	f9408262 	ldr	x2, [x19, #256]
+   b3b70:	aa1f03e4 	mov	x4, xzr
+   b3b74:	aa0803e0 	mov	x0, x8
+   b3b78:	97fe67f1 	bl	4db3c <__dl__Z30phdr_table_get_dynamic_sectionPK10elf64_phdrmyPP9Elf64_DynPj>
+   b3b7c:	f9400668 	ldr	x8, [x19, #8]
+   b3b80:	b4000428 	cbz	x8, b3c04 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x878>
+   b3b84:	d0fffa78 	adrp	x24, 1000 <__dl_$d.49+0x1f4>
+   b3b88:	aa1f03fb 	mov	x27, xzr
+   b3b8c:	aa1f03f6 	mov	x22, xzr
+   b3b90:	9128bb18 	add	x24, x24, #0xa2e
+   b3b94:	14000005 	b	b3ba8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x81c>
+   b3b98:	910006d6 	add	x22, x22, #0x1
+   b3b9c:	9100e37b 	add	x27, x27, #0x38
+   b3ba0:	eb0802df 	cmp	x22, x8
+   b3ba4:	54000302 	b.cs	b3c04 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x878>  // b.hs, b.nlast
+   b3ba8:	f9400269 	ldr	x9, [x19]
+   b3bac:	b87b692a 	ldr	w10, [x9, x27]
+   b3bb0:	7100055f 	cmp	w10, #0x1
+   b3bb4:	54ffff21 	b.ne	b3b98 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x80c>  // b.any
+   b3bb8:	8b1b0129 	add	x9, x9, x27
+   b3bbc:	f940826b 	ldr	x11, [x19, #256]
+   b3bc0:	f940092a 	ldr	x10, [x9, #16]
+   b3bc4:	a9423129 	ldp	x9, x12, [x9, #32]
+   b3bc8:	8b0b014a 	add	x10, x10, x11
+   b3bcc:	913ffd4a 	add	x10, x10, #0xfff
+   b3bd0:	8b0a0129 	add	x9, x9, x10
+   b3bd4:	8b0c014b 	add	x11, x10, x12
+   b3bd8:	9274cd22 	and	x2, x9, #0xfffffffffffff000
+   b3bdc:	9274cd6a 	and	x10, x11, #0xfffffffffffff000
+   b3be0:	eb020143 	subs	x3, x10, x2
+   b3be4:	54fffda9 	b.ls	b3b98 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x80c>  // b.plast
+   b3be8:	5289a820 	mov	w0, #0x4d41                	// #19777
+   b3bec:	2a1f03e1 	mov	w1, wzr
+   b3bf0:	72aa6ac0 	movk	w0, #0x5356, lsl #16
+   b3bf4:	aa1803e4 	mov	x4, x24
+   b3bf8:	94015c92 	bl	10ae40 <__dl_prctl>
+   b3bfc:	f9400668 	ldr	x8, [x19, #8]
+   b3c00:	17ffffe6 	b	b3b98 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x80c>
+   b3c04:	f9411788 	ldr	x8, [x28, #552]
+   b3c08:	a9400500 	ldp	x0, x1, [x8]
+   b3c0c:	f9408102 	ldr	x2, [x8, #256]
+   b3c10:	97fe67db 	bl	4db7c <__dl__Z31phdr_table_get_interpreter_namePK10elf64_phdrmy>
+   b3c14:	900003db 	adrp	x27, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b3c18:	90000389 	adrp	x9, 123000 <__dl__DYNAMIC+0x1540>
+   b3c1c:	91208129 	add	x9, x9, #0x820
+   b3c20:	f100001f 	cmp	x0, #0x0
+   b3c24:	9a800121 	csel	x1, x9, x0, eq	// eq = none
+   b3c28:	f9413f68 	ldr	x8, [x27, #632]
+   b3c2c:	aa0803e0 	mov	x0, x8
+   b3c30:	97fe779b 	bl	51a9c <__dl__ZN6soinfo12set_realpathEPKc>
+   b3c34:	f9413f78 	ldr	x24, [x27, #632]
+   b3c38:	f9408308 	ldr	x8, [x24, #256]
+   b3c3c:	aa1803e0 	mov	x0, x24
+   b3c40:	f9006b08 	str	x8, [x24, #208]
+   b3c44:	97fe72d9 	bl	507a8 <__dl__ZNK6soinfo12get_realpathEv>
+   b3c48:	a9400708 	ldp	x8, x1, [x24]
+   b3c4c:	91038303 	add	x3, x24, #0xe0
+   b3c50:	f9006f00 	str	x0, [x24, #216]
+   b3c54:	f9408302 	ldr	x2, [x24, #256]
+   b3c58:	aa1f03e4 	mov	x4, xzr
+   b3c5c:	aa0803e0 	mov	x0, x8
+   b3c60:	97fe67b7 	bl	4db3c <__dl__Z30phdr_table_get_dynamic_sectionPK10elf64_phdrmyPP9Elf64_DynPj>
+   b3c64:	b50001d5 	cbnz	x21, b3c9c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x910>
+   b3c68:	f9411781 	ldr	x1, [x28, #552]
+   b3c6c:	910383e0 	add	x0, sp, #0xe0
+   b3c70:	390383ff 	strb	wzr, [sp, #224]
+   b3c74:	97fe5de3 	bl	4b400 <__dl__ZN18GnuPropertySectionC1EPK6soinfo>
+   b3c78:	910383e0 	add	x0, sp, #0xe0
+   b3c7c:	97fe5f58 	bl	4b9dc <__dl__ZNK18GnuPropertySection15IsBTICompatibleEv>
+   b3c80:	360000e0 	tbz	w0, #0, b3c9c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x910>
+   b3c84:	f9411788 	ldr	x8, [x28, #552]
+   b3c88:	910383e3 	add	x3, sp, #0xe0
+   b3c8c:	a9400500 	ldp	x0, x1, [x8]
+   b3c90:	f9408102 	ldr	x2, [x8, #256]
+   b3c94:	97fe663f 	bl	4d590 <__dl__Z27phdr_table_protect_segmentsPK10elf64_phdrmyPK18GnuPropertySection>
+   b3c98:	37f84ae0 	tbnz	w0, #31, b45f4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1268>
+   b3c9c:	f9411788 	ldr	x8, [x28, #552]
+   b3ca0:	a9400500 	ldp	x0, x1, [x8]
+   b3ca4:	f9408102 	ldr	x2, [x8, #256]
+   b3ca8:	94019431 	bl	118d6c <__dl__Z15__libc_init_mtePKvmm>
+   b3cac:	91034260 	add	x0, x19, #0xd0
+   b3cb0:	97fe5963 	bl	4a23c <__dl_insert_link_map_into_debug_map>
+   b3cb4:	f9413f68 	ldr	x8, [x27, #632]
+   b3cb8:	91034100 	add	x0, x8, #0xd0
+   b3cbc:	97fe5960 	bl	4a23c <__dl_insert_link_map_into_debug_map>
+   b3cc0:	52800420 	mov	w0, #0x21                  	// #33
+   b3cc4:	94012133 	bl	fc190 <__dl_getauxval>
+   b3cc8:	b4000800 	cbz	x0, b3dc8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xa3c>
+   b3ccc:	aa0003f8 	mov	x24, x0
+   b3cd0:	d0000360 	adrp	x0, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b3cd4:	90fffa81 	adrp	x1, 3000 <__dl_$d.23+0x34b>
+   b3cd8:	aa1f03e2 	mov	x2, xzr
+   b3cdc:	910e8021 	add	x1, x1, #0x3a0
+   b3ce0:	aa1f03e3 	mov	x3, xzr
+   b3ce4:	f945f400 	ldr	x0, [x0, #3048]
+   b3ce8:	2a1f03e4 	mov	w4, wzr
+   b3cec:	97fe0fff 	bl	37ce8 <__dl__Z12soinfo_allocP19android_namespace_tPKcPK4statlj>
+   b3cf0:	f9401308 	ldr	x8, [x24, #32]
+   b3cf4:	aa0003f5 	mov	x21, x0
+   b3cf8:	aa1f03e2 	mov	x2, xzr
+   b3cfc:	aa1f03e3 	mov	x3, xzr
+   b3d00:	8b080300 	add	x0, x24, x8
+   b3d04:	f90002a0 	str	x0, [x21]
+   b3d08:	79407301 	ldrh	w1, [x24, #56]
+   b3d0c:	a900e2a1 	stp	x1, x24, [x21, #8]
+   b3d10:	97fe6676 	bl	4d6e8 <__dl__Z24phdr_table_get_load_sizePK10elf64_phdrmPyS2_>
+   b3d14:	f9000ea0 	str	x0, [x21, #24]
+   b3d18:	79407309 	ldrh	w9, [x24, #56]
+   b3d1c:	b4000169 	cbz	x9, b3d48 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x9bc>
+   b3d20:	f9401308 	ldr	x8, [x24, #32]
+   b3d24:	5280070a 	mov	w10, #0x38                  	// #56
+   b3d28:	8b180108 	add	x8, x8, x24
+   b3d2c:	9b0a2129 	madd	x9, x9, x10, x8
+   b3d30:	b940010a 	ldr	w10, [x8]
+   b3d34:	7100055f 	cmp	w10, #0x1
+   b3d38:	540000c0 	b.eq	b3d50 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x9c4>  // b.none
+   b3d3c:	9100e108 	add	x8, x8, #0x38
+   b3d40:	eb09011f 	cmp	x8, x9
+   b3d44:	54ffff63 	b.cc	b3d30 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x9a4>  // b.lo, b.ul, b.last
+   b3d48:	aa1f03e8 	mov	x8, xzr
+   b3d4c:	14000004 	b	b3d5c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x9d0>
+   b3d50:	a940a109 	ldp	x9, x8, [x8, #8]
+   b3d54:	8b180129 	add	x9, x9, x24
+   b3d58:	cb080128 	sub	x8, x9, x8
+   b3d5c:	aa1503e0 	mov	x0, x21
+   b3d60:	f90082a8 	str	x8, [x21, #256]
+   b3d64:	97fe176b 	bl	39b10 <__dl__ZN6soinfo13prelink_imageEv>
+   b3d68:	910383e0 	add	x0, sp, #0xe0
+   b3d6c:	aa1503e1 	mov	x1, x21
+   b3d70:	97fe6ee7 	bl	4f90c <__dl__ZN16SymbolLookupListC1EP6soinfo>
+   b3d74:	910383e1 	add	x1, sp, #0xe0
+   b3d78:	aa1503e0 	mov	x0, x21
+   b3d7c:	aa1503e2 	mov	x2, x21
+   b3d80:	aa1f03e3 	mov	x3, xzr
+   b3d84:	aa1f03e4 	mov	x4, xzr
+   b3d88:	97fe29e7 	bl	3e524 <__dl__ZN6soinfo10link_imageERK16SymbolLookupListPS_PK17android_dlextinfoPm>
+   b3d8c:	f94073e0 	ldr	x0, [sp, #224]
+   b3d90:	b4000060 	cbz	x0, b3d9c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xa10>
+   b3d94:	f90077e0 	str	x0, [sp, #232]
+   b3d98:	940067e5 	bl	cdd2c <__dl__ZdlPv>
+   b3d9c:	aa1503e0 	mov	x0, x21
+   b3da0:	97fe7730 	bl	51a60 <__dl__ZNK6soinfo14get_dt_flags_1Ev>
+   b3da4:	321d0001 	orr	w1, w0, #0x8
+   b3da8:	aa1503e0 	mov	x0, x21
+   b3dac:	97fe772f 	bl	51a68 <__dl__ZN6soinfo14set_dt_flags_1Ej>
+   b3db0:	aa1503e0 	mov	x0, x21
+   b3db4:	97fe7773 	bl	51b80 <__dl__ZN6soinfo10set_linkedEv>
+   b3db8:	aa1503e0 	mov	x0, x21
+   b3dbc:	97fe74c4 	bl	510cc <__dl__ZN6soinfo17call_constructorsEv>
+   b3dc0:	900003c8 	adrp	x8, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b3dc4:	f9011915 	str	x21, [x8, #560]
+   b3dc8:	f9400a68 	ldr	x8, [x19, #16]
+   b3dcc:	79402108 	ldrh	w8, [x8, #16]
+   b3dd0:	71000d1f 	cmp	w8, #0x3
+   b3dd4:	54003ac1 	b.ne	b452c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x11a0>  // b.any
+   b3dd8:	b0fffac1 	adrp	x1, c000 <__dl_$d.12+0x1a0>
+   b3ddc:	910383e2 	add	x2, sp, #0xe0
+   b3de0:	91226c21 	add	x1, x1, #0x89b
+   b3de4:	aa1a03e0 	mov	x0, x26
+   b3de8:	a93dffbf 	stp	xzr, xzr, [x29, #-40]
+   b3dec:	f81e83bf 	stur	xzr, [x29, #-24]
+   b3df0:	a90e7fff 	stp	xzr, xzr, [sp, #224]
+   b3df4:	f9007bff 	str	xzr, [sp, #240]
+   b3df8:	97fe7cf8 	bl	531d8 <__dl__Z10split_pathPKcS0_PNSt3__16vectorINS1_12basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEENS6_IS8_EEEE>
+   b3dfc:	910383e0 	add	x0, sp, #0xe0
+   b3e00:	d100a3a1 	sub	x1, x29, #0x28
+   b3e04:	97fe7d69 	bl	533a8 <__dl__Z13resolve_pathsRNSt3__16vectorINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEENS4_IS6_EEEEPS8_>
+   b3e08:	f94073f5 	ldr	x21, [sp, #224]
+   b3e0c:	d10103b8 	sub	x24, x29, #0x40
+   b3e10:	b4000275 	cbz	x21, b3e5c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xad0>
+   b3e14:	f94077e8 	ldr	x8, [sp, #232]
+   b3e18:	eb15011f 	cmp	x8, x21
+   b3e1c:	540001a0 	b.eq	b3e50 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xac4>  // b.none
+   b3e20:	aa0803f6 	mov	x22, x8
+   b3e24:	14000004 	b	b3e34 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xaa8>
+   b3e28:	aa1603e8 	mov	x8, x22
+   b3e2c:	eb1502df 	cmp	x22, x21
+   b3e30:	540000c0 	b.eq	b3e48 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xabc>  // b.none
+   b3e34:	385e8ec9 	ldrb	w9, [x22, #-24]!
+   b3e38:	3607ff89 	tbz	w9, #0, b3e28 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xa9c>
+   b3e3c:	f85f8100 	ldur	x0, [x8, #-8]
+   b3e40:	940067bb 	bl	cdd2c <__dl__ZdlPv>
+   b3e44:	17fffff9 	b	b3e28 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xa9c>
+   b3e48:	f94073e0 	ldr	x0, [sp, #224]
+   b3e4c:	14000002 	b	b3e54 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xac8>
+   b3e50:	aa1503e0 	mov	x0, x21
+   b3e54:	f90077f5 	str	x21, [sp, #232]
+   b3e58:	940067b5 	bl	cdd2c <__dl__ZdlPv>
+   b3e5c:	f94012f5 	ldr	x21, [x23, #32]
+   b3e60:	b4000275 	cbz	x21, b3eac <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xb20>
+   b3e64:	f94016e8 	ldr	x8, [x23, #40]
+   b3e68:	eb15011f 	cmp	x8, x21
+   b3e6c:	540001a0 	b.eq	b3ea0 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xb14>  // b.none
+   b3e70:	aa0803f6 	mov	x22, x8
+   b3e74:	14000004 	b	b3e84 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xaf8>
+   b3e78:	aa1603e8 	mov	x8, x22
+   b3e7c:	eb1502df 	cmp	x22, x21
+   b3e80:	540000c0 	b.eq	b3e98 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xb0c>  // b.none
+   b3e84:	385e8ec9 	ldrb	w9, [x22, #-24]!
+   b3e88:	3607ff89 	tbz	w9, #0, b3e78 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xaec>
+   b3e8c:	f85f8100 	ldur	x0, [x8, #-8]
+   b3e90:	940067a7 	bl	cdd2c <__dl__ZdlPv>
+   b3e94:	17fffff9 	b	b3e78 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xaec>
+   b3e98:	f94012e0 	ldr	x0, [x23, #32]
+   b3e9c:	14000002 	b	b3ea4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xb18>
+   b3ea0:	aa1503e0 	mov	x0, x21
+   b3ea4:	f90016f5 	str	x21, [x23, #40]
+   b3ea8:	940067a1 	bl	cdd2c <__dl__ZdlPv>
+   b3eac:	900003da 	adrp	x26, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b3eb0:	3cc18300 	ldur	q0, [x24, #24]
+   b3eb4:	9109035a 	add	x26, x26, #0x240
+   b3eb8:	f85e83a9 	ldur	x9, [x29, #-24]
+   b3ebc:	3d800ae0 	str	q0, [x23, #32]
+   b3ec0:	a9402355 	ldp	x21, x8, [x26]
+   b3ec4:	f9001ae9 	str	x9, [x23, #48]
+   b3ec8:	eb15011f 	cmp	x8, x21
+   b3ecc:	54000160 	b.eq	b3ef8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xb6c>  // b.none
+   b3ed0:	aa0803f6 	mov	x22, x8
+   b3ed4:	14000004 	b	b3ee4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xb58>
+   b3ed8:	aa1603e8 	mov	x8, x22
+   b3edc:	eb1502df 	cmp	x22, x21
+   b3ee0:	540000c0 	b.eq	b3ef8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xb6c>  // b.none
+   b3ee4:	385e8ec9 	ldrb	w9, [x22, #-24]!
+   b3ee8:	3607ff89 	tbz	w9, #0, b3ed8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xb4c>
+   b3eec:	f85f8100 	ldur	x0, [x8, #-8]
+   b3ef0:	9400678f 	bl	cdd2c <__dl__ZdlPv>
+   b3ef4:	17fffff9 	b	b3ed8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xb4c>
+   b3ef8:	900003db 	adrp	x27, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b3efc:	f9012775 	str	x21, [x27, #584]
+   b3f00:	b4001354 	cbz	x20, b4168 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xddc>
+   b3f04:	aa1403e0 	mov	x0, x20
+   b3f08:	a93dffbf 	stp	xzr, xzr, [x29, #-40]
+   b3f0c:	f81e83bf 	stur	xzr, [x29, #-24]
+   b3f10:	94019924 	bl	11a3a0 <__dl___aarch64_ldset4_relax+0x30>
+   b3f14:	b100401f 	cmn	x0, #0x10
+   b3f18:	54003362 	b.cs	b4584 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x11f8>  // b.hs, b.nlast
+   b3f1c:	aa0003f5 	mov	x21, x0
+   b3f20:	f1005c1f 	cmp	x0, #0x17
+   b3f24:	540000e2 	b.cs	b3f40 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xbb4>  // b.hs, b.nlast
+   b3f28:	d100a3a9 	sub	x9, x29, #0x28
+   b3f2c:	531f7aa8 	lsl	w8, w21, #1
+   b3f30:	b2400136 	orr	x22, x9, #0x1
+   b3f34:	39006308 	strb	w8, [x24, #24]
+   b3f38:	b5000175 	cbnz	x21, b3f64 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xbd8>
+   b3f3c:	1400000e 	b	b3f74 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xbe8>
+   b3f40:	910042a8 	add	x8, x21, #0x10
+   b3f44:	927ced18 	and	x24, x8, #0xfffffffffffffff0
+   b3f48:	aa1803e0 	mov	x0, x24
+   b3f4c:	94006753 	bl	cdc98 <__dl__Znwm>
+   b3f50:	b2400308 	orr	x8, x24, #0x1
+   b3f54:	aa0003f6 	mov	x22, x0
+   b3f58:	d10103b8 	sub	x24, x29, #0x40
+   b3f5c:	a93e03b5 	stp	x21, x0, [x29, #-32]
+   b3f60:	f81d83a8 	stur	x8, [x29, #-40]
+   b3f64:	aa1603e0 	mov	x0, x22
+   b3f68:	aa1403e1 	mov	x1, x20
+   b3f6c:	aa1503e2 	mov	x2, x21
+   b3f70:	9400fe14 	bl	f37c0 <__dl_memcpy>
+   b3f74:	f0fffa80 	adrp	x0, 6000 <__dl_$d.1+0xf9>
+   b3f78:	38356adf 	strb	wzr, [x22, x21]
+   b3f7c:	913eec00 	add	x0, x0, #0xfbb
+   b3f80:	a93c7fbf 	stp	xzr, xzr, [x29, #-64]
+   b3f84:	f81d03bf 	stur	xzr, [x29, #-48]
+   b3f88:	94019906 	bl	11a3a0 <__dl___aarch64_ldset4_relax+0x30>
+   b3f8c:	b100401f 	cmn	x0, #0x10
+   b3f90:	540031e2 	b.cs	b45cc <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1240>  // b.hs, b.nlast
+   b3f94:	aa0003f4 	mov	x20, x0
+   b3f98:	f1005c1f 	cmp	x0, #0x17
+   b3f9c:	540000e2 	b.cs	b3fb8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xc2c>  // b.hs, b.nlast
+   b3fa0:	d10103a9 	sub	x9, x29, #0x40
+   b3fa4:	531f7a88 	lsl	w8, w20, #1
+   b3fa8:	b2400135 	orr	x21, x9, #0x1
+   b3fac:	39000308 	strb	w8, [x24]
+   b3fb0:	b5000154 	cbnz	x20, b3fd8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xc4c>
+   b3fb4:	1400000e 	b	b3fec <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xc60>
+   b3fb8:	91004288 	add	x8, x20, #0x10
+   b3fbc:	927ced16 	and	x22, x8, #0xfffffffffffffff0
+   b3fc0:	aa1603e0 	mov	x0, x22
+   b3fc4:	94006735 	bl	cdc98 <__dl__Znwm>
+   b3fc8:	b24002c8 	orr	x8, x22, #0x1
+   b3fcc:	aa0003f5 	mov	x21, x0
+   b3fd0:	a93c83b4 	stp	x20, x0, [x29, #-56]
+   b3fd4:	f81c03a8 	stur	x8, [x29, #-64]
+   b3fd8:	f0fffa81 	adrp	x1, 6000 <__dl_$d.1+0xf9>
+   b3fdc:	aa1503e0 	mov	x0, x21
+   b3fe0:	913eec21 	add	x1, x1, #0xfbb
+   b3fe4:	aa1403e2 	mov	x2, x20
+   b3fe8:	9400fdf6 	bl	f37c0 <__dl_memcpy>
+   b3fec:	910383e8 	add	x8, sp, #0xe0
+   b3ff0:	d100a3a0 	sub	x0, x29, #0x28
+   b3ff4:	d10103a1 	sub	x1, x29, #0x40
+   b3ff8:	38346abf 	strb	wzr, [x21, x20]
+   b3ffc:	97fe9c0b 	bl	5b028 <__dl__ZN7android4base5SplitERKNSt3__112basic_stringIcNS1_11char_traitsIcEENS1_9allocatorIcEEEES9_>
+   b4000:	f00003b5 	adrp	x21, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b4004:	f94122b4 	ldr	x20, [x21, #576]
+   b4008:	b4000274 	cbz	x20, b4054 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xcc8>
+   b400c:	f9412768 	ldr	x8, [x27, #584]
+   b4010:	eb14011f 	cmp	x8, x20
+   b4014:	540001a0 	b.eq	b4048 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xcbc>  // b.none
+   b4018:	aa0803f6 	mov	x22, x8
+   b401c:	14000004 	b	b402c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xca0>
+   b4020:	aa1603e8 	mov	x8, x22
+   b4024:	eb1402df 	cmp	x22, x20
+   b4028:	540000c0 	b.eq	b4040 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xcb4>  // b.none
+   b402c:	385e8ec9 	ldrb	w9, [x22, #-24]!
+   b4030:	3607ff89 	tbz	w9, #0, b4020 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xc94>
+   b4034:	f85f8100 	ldur	x0, [x8, #-8]
+   b4038:	9400673d 	bl	cdd2c <__dl__ZdlPv>
+   b403c:	17fffff9 	b	b4020 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xc94>
+   b4040:	f94122a0 	ldr	x0, [x21, #576]
+   b4044:	14000002 	b	b404c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xcc0>
+   b4048:	aa1403e0 	mov	x0, x20
+   b404c:	f9012774 	str	x20, [x27, #584]
+   b4050:	94006737 	bl	cdd2c <__dl__ZdlPv>
+   b4054:	3dc03be0 	ldr	q0, [sp, #224]
+   b4058:	f90073ff 	str	xzr, [sp, #224]
+   b405c:	f9407be8 	ldr	x8, [sp, #240]
+   b4060:	a90effff 	stp	xzr, xzr, [sp, #232]
+   b4064:	39400309 	ldrb	w9, [x24]
+   b4068:	3d800340 	str	q0, [x26]
+   b406c:	f9000b48 	str	x8, [x26, #16]
+   b4070:	36000069 	tbz	w9, #0, b407c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xcf0>
+   b4074:	f85d03a0 	ldur	x0, [x29, #-48]
+   b4078:	9400672d 	bl	cdd2c <__dl__ZdlPv>
+   b407c:	39406308 	ldrb	w8, [x24, #24]
+   b4080:	36000068 	tbz	w8, #0, b408c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xd00>
+   b4084:	f85e83a0 	ldur	x0, [x29, #-24]
+   b4088:	94006729 	bl	cdd2c <__dl__ZdlPv>
+   b408c:	a9405754 	ldp	x20, x21, [x26]
+   b4090:	eb15029f 	cmp	x20, x21
+   b4094:	54000180 	b.eq	b40c4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xd38>  // b.none
+   b4098:	39400288 	ldrb	w8, [x20]
+   b409c:	f9400689 	ldr	x9, [x20, #8]
+   b40a0:	d341fd0a 	lsr	x10, x8, #1
+   b40a4:	7200011f 	tst	w8, #0x1
+   b40a8:	9a890148 	csel	x8, x10, x9, eq	// eq = none
+   b40ac:	b4000108 	cbz	x8, b40cc <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xd40>
+   b40b0:	91006294 	add	x20, x20, #0x18
+   b40b4:	eb15029f 	cmp	x20, x21
+   b40b8:	54ffff01 	b.ne	b4098 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xd0c>  // b.any
+   b40bc:	aa1503f4 	mov	x20, x21
+   b40c0:	14000025 	b	b4154 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xdc8>
+   b40c4:	aa1403f5 	mov	x21, x20
+   b40c8:	14000023 	b	b4154 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xdc8>
+   b40cc:	eb15029f 	cmp	x20, x21
+   b40d0:	54000420 	b.eq	b4154 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xdc8>  // b.none
+   b40d4:	91006296 	add	x22, x20, #0x18
+   b40d8:	eb1502df 	cmp	x22, x21
+   b40dc:	54000181 	b.ne	b410c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xd80>  // b.any
+   b40e0:	1400001d 	b	b4154 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xdc8>
+   b40e4:	7900029f 	strh	wzr, [x20]
+   b40e8:	f9400ac8 	ldr	x8, [x22, #16]
+   b40ec:	3dc002c0 	ldr	q0, [x22]
+   b40f0:	f9000a88 	str	x8, [x20, #16]
+   b40f4:	3c818680 	str	q0, [x20], #24
+   b40f8:	a900fedf 	stp	xzr, xzr, [x22, #8]
+   b40fc:	f90002df 	str	xzr, [x22]
+   b4100:	910062d6 	add	x22, x22, #0x18
+   b4104:	eb1502df 	cmp	x22, x21
+   b4108:	54000240 	b.eq	b4150 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xdc4>  // b.none
+   b410c:	394002c8 	ldrb	w8, [x22]
+   b4110:	f94006c9 	ldr	x9, [x22, #8]
+   b4114:	d341fd0a 	lsr	x10, x8, #1
+   b4118:	7200011f 	tst	w8, #0x1
+   b411c:	9a890148 	csel	x8, x10, x9, eq	// eq = none
+   b4120:	b4ffff08 	cbz	x8, b4100 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xd74>
+   b4124:	39400288 	ldrb	w8, [x20]
+   b4128:	3607fde8 	tbz	w8, #0, b40e4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xd58>
+   b412c:	f9400a88 	ldr	x8, [x20, #16]
+   b4130:	3900011f 	strb	wzr, [x8]
+   b4134:	39400288 	ldrb	w8, [x20]
+   b4138:	f900069f 	str	xzr, [x20, #8]
+   b413c:	3607fd68 	tbz	w8, #0, b40e8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xd5c>
+   b4140:	f9400a80 	ldr	x0, [x20, #16]
+   b4144:	940066fa 	bl	cdd2c <__dl__ZdlPv>
+   b4148:	f900029f 	str	xzr, [x20]
+   b414c:	17ffffe7 	b	b40e8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xd5c>
+   b4150:	f9412775 	ldr	x21, [x27, #584]
+   b4154:	f00003a0 	adrp	x0, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b4158:	aa1403e1 	mov	x1, x20
+   b415c:	91090000 	add	x0, x0, #0x240
+   b4160:	aa1503e2 	mov	x2, x21
+   b4164:	94000130 	bl	b4624 <__dl__ZNSt3__16vectorINS_12basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEENS4_IS6_EEE5eraseENS_11__wrap_iterIPKS6_EESC_>
+   b4168:	394083e8 	ldrb	w8, [sp, #32]
+   b416c:	a93dffbf 	stp	xzr, xzr, [x29, #-40]
+   b4170:	f9401be9 	ldr	x9, [sp, #48]
+   b4174:	f81e83bf 	stur	xzr, [x29, #-24]
+   b4178:	7200011f 	tst	w8, #0x1
+   b417c:	d100a3a8 	sub	x8, x29, #0x28
+   b4180:	9a890320 	csel	x0, x25, x9, eq	// eq = none
+   b4184:	97fe29ad 	bl	3e838 <__dl__Z23init_default_namespacesPKc>
+   b4188:	aa1303e0 	mov	x0, x19
+   b418c:	97fe1661 	bl	39b10 <__dl__ZN6soinfo13prelink_imageEv>
+   b4190:	36001e20 	tbz	w0, #0, b4554 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x11c8>
+   b4194:	aa1303e0 	mov	x0, x19
+   b4198:	97fe7632 	bl	51a60 <__dl__ZNK6soinfo14get_dt_flags_1Ev>
+   b419c:	321f0001 	orr	w1, w0, #0x2
+   b41a0:	aa1303e0 	mov	x0, x19
+   b41a4:	97fe7631 	bl	51a68 <__dl__ZN6soinfo14set_dt_flags_1Ej>
+   b41a8:	a97ddbb5 	ldp	x21, x22, [x29, #-40]
+   b41ac:	b000037b 	adrp	x27, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b41b0:	f00003b9 	adrp	x25, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b41b4:	f9460f7b 	ldr	x27, [x27, #3096]
+   b41b8:	eb1602bf 	cmp	x21, x22
+   b41bc:	54000641 	b.ne	b4284 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xef8>  // b.any
+   b41c0:	f9400368 	ldr	x8, [x27]
+   b41c4:	f9400100 	ldr	x0, [x8]
+   b41c8:	97fe7861 	bl	5234c <__dl__Z27linker_setup_exe_static_tlsPKc>
+   b41cc:	a9405756 	ldp	x22, x21, [x26]
+   b41d0:	a93c7fbf 	stp	xzr, xzr, [x29, #-64]
+   b41d4:	f81d03bf 	stur	xzr, [x29, #-48]
+   b41d8:	eb1502df 	cmp	x22, x21
+   b41dc:	540006c0 	b.eq	b42b4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xf28>  // b.none
+   b41e0:	aa1f03e9 	mov	x9, xzr
+   b41e4:	aa1f03e8 	mov	x8, xzr
+   b41e8:	52800034 	mov	w20, #0x1                   	// #1
+   b41ec:	394002ca 	ldrb	w10, [x22]
+   b41f0:	f9400acb 	ldr	x11, [x22, #16]
+   b41f4:	7200015f 	tst	w10, #0x1
+   b41f8:	9a96156a 	csinc	x10, x11, x22, ne	// ne = any
+   b41fc:	eb09011f 	cmp	x8, x9
+   b4200:	f90073ea 	str	x10, [sp, #224]
+   b4204:	540000c2 	b.cs	b421c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xe90>  // b.hs, b.nlast
+   b4208:	f900010a 	str	x10, [x8]
+   b420c:	f85c83a8 	ldur	x8, [x29, #-56]
+   b4210:	91002108 	add	x8, x8, #0x8
+   b4214:	f81c83a8 	stur	x8, [x29, #-56]
+   b4218:	14000004 	b	b4228 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xe9c>
+   b421c:	d10103a0 	sub	x0, x29, #0x40
+   b4220:	910383e1 	add	x1, sp, #0xe0
+   b4224:	94000147 	bl	b4740 <__dl__ZNSt3__16vectorIPKcNS_9allocatorIS2_EEE21__push_back_slow_pathIRKS2_EEvOT_>
+   b4228:	910006c8 	add	x8, x22, #0x1
+   b422c:	91005d16 	add	x22, x8, #0x17
+   b4230:	eb1502df 	cmp	x22, x21
+   b4234:	54000420 	b.eq	b42b8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xf2c>  // b.none
+   b4238:	a97ca7a8 	ldp	x8, x9, [x29, #-56]
+   b423c:	91000694 	add	x20, x20, #0x1
+   b4240:	17ffffeb 	b	b41ec <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xe60>
+   b4244:	97fe0e9b 	bl	37cb0 <__dl__ZN19SoinfoListAllocator5allocEv>
+   b4248:	a900601f 	stp	xzr, x24, [x0]
+   b424c:	aa1403e1 	mov	x1, x20
+   b4250:	f9404e88 	ldr	x8, [x20, #152]
+   b4254:	f9400509 	ldr	x9, [x8, #8]
+   b4258:	f100013f 	cmp	x9, #0x0
+   b425c:	9a890108 	csel	x8, x8, x9, eq	// eq = none
+   b4260:	f9000100 	str	x0, [x8]
+   b4264:	f9404e89 	ldr	x9, [x20, #152]
+   b4268:	f9411788 	ldr	x8, [x28, #552]
+   b426c:	f9000520 	str	x0, [x9, #8]
+   b4270:	aa0803e0 	mov	x0, x8
+   b4274:	97fe761a 	bl	51adc <__dl__ZN6soinfo23add_secondary_namespaceEP19android_namespace_t>
+   b4278:	910022b5 	add	x21, x21, #0x8
+   b427c:	eb1602bf 	cmp	x21, x22
+   b4280:	54fffa00 	b.eq	b41c0 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xe34>  // b.none
+   b4284:	f94002b4 	ldr	x20, [x21]
+   b4288:	eb17029f 	cmp	x20, x23
+   b428c:	54ffff60 	b.eq	b4278 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xeec>  // b.none
+   b4290:	f9404e88 	ldr	x8, [x20, #152]
+   b4294:	f9411798 	ldr	x24, [x28, #552]
+   b4298:	b5fffd68 	cbnz	x8, b4244 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xeb8>
+   b429c:	97fe0e85 	bl	37cb0 <__dl__ZN19SoinfoListAllocator5allocEv>
+   b42a0:	f9004e80 	str	x0, [x20, #152]
+   b42a4:	f900041f 	str	xzr, [x0, #8]
+   b42a8:	f9404e88 	ldr	x8, [x20, #152]
+   b42ac:	f900011f 	str	xzr, [x8]
+   b42b0:	17ffffe5 	b	b4244 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xeb8>
+   b42b4:	aa1f03f4 	mov	x20, xzr
+   b42b8:	f9401268 	ldr	x8, [x19, #32]
+   b42bc:	91002116 	add	x22, x8, #0x8
+   b42c0:	14000003 	b	b42cc <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xf40>
+   b42c4:	b4000388 	cbz	x8, b4334 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xfa8>
+   b42c8:	910042d6 	add	x22, x22, #0x10
+   b42cc:	f85f82c8 	ldur	x8, [x22, #-8]
+   b42d0:	f100051f 	cmp	x8, #0x1
+   b42d4:	54ffff81 	b.ne	b42c4 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xf38>  // b.any
+   b42d8:	b94002c1 	ldr	w1, [x22]
+   b42dc:	aa1303e0 	mov	x0, x19
+   b42e0:	97fe7277 	bl	50cbc <__dl__ZNK6soinfo10get_stringEj>
+   b42e4:	aa0003f5 	mov	x21, x0
+   b42e8:	aa1303e0 	mov	x0, x19
+   b42ec:	97fe712f 	bl	507a8 <__dl__ZNK6soinfo12get_realpathEv>
+   b42f0:	aa0003e1 	mov	x1, x0
+   b42f4:	aa1503e0 	mov	x0, x21
+   b42f8:	97fe10e8 	bl	38698 <__dl__Z13fix_dt_neededPKcS0_>
+   b42fc:	a97ca7a8 	ldp	x8, x9, [x29, #-56]
+   b4300:	f90073e0 	str	x0, [sp, #224]
+   b4304:	eb09011f 	cmp	x8, x9
+   b4308:	540000e0 	b.eq	b4324 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xf98>  // b.none
+   b430c:	f9000100 	str	x0, [x8]
+   b4310:	910042d6 	add	x22, x22, #0x10
+   b4314:	f85c83a8 	ldur	x8, [x29, #-56]
+   b4318:	91002108 	add	x8, x8, #0x8
+   b431c:	f81c83a8 	stur	x8, [x29, #-56]
+   b4320:	17ffffeb 	b	b42cc <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xf40>
+   b4324:	d10103a0 	sub	x0, x29, #0x40
+   b4328:	910383e1 	add	x1, sp, #0xe0
+   b432c:	94000105 	bl	b4740 <__dl__ZNSt3__16vectorIPKcNS_9allocatorIS2_EEE21__push_back_slow_pathIRKS2_EEvOT_>
+   b4330:	17ffffe6 	b	b42c8 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xf3c>
+   b4334:	a97c23a2 	ldp	x2, x8, [x29, #-64]
+   b4338:	eb020108 	subs	x8, x8, x2
+   b433c:	54000240 	b.eq	b4384 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0xff8>  // b.none
+   b4340:	b0000360 	adrp	x0, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b4344:	f00003a5 	adrp	x5, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b4348:	9343fd03 	asr	x3, x8, #3
+   b434c:	aa1f03e4 	mov	x4, xzr
+   b4350:	d100a3a8 	sub	x8, x29, #0x28
+   b4354:	910960a5 	add	x5, x5, #0x258
+   b4358:	f945f400 	ldr	x0, [x0, #3048]
+   b435c:	52800029 	mov	w9, #0x1                   	// #1
+   b4360:	aa1303e1 	mov	x1, x19
+   b4364:	aa1403e6 	mov	x6, x20
+   b4368:	52802007 	mov	w7, #0x100                 	// #256
+   b436c:	f9000be8 	str	x8, [sp, #16]
+   b4370:	390023e9 	strb	w9, [sp, #8]
+   b4374:	f90003ff 	str	xzr, [sp]
+   b4378:	97fe10c9 	bl	3869c <__dl__Z14find_librariesP19android_namespace_tP6soinfoPKPKcmPS2_PNSt3__16vectorIS2_NS8_9allocatorIS2_EEEEmiPK17android_dlextinfobPNS9_IS0_NSA_IS0_EEEE>
+   b437c:	37000280 	tbnz	w0, #0, b43cc <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1040>
+   b4380:	14000062 	b	b4508 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x117c>
+   b4384:	910383e0 	add	x0, sp, #0xe0
+   b4388:	aa1303e1 	mov	x1, x19
+   b438c:	97fe6d60 	bl	4f90c <__dl__ZN16SymbolLookupListC1EP6soinfo>
+   b4390:	910383e1 	add	x1, sp, #0xe0
+   b4394:	aa1303e0 	mov	x0, x19
+   b4398:	aa1303e2 	mov	x2, x19
+   b439c:	aa1f03e3 	mov	x3, xzr
+   b43a0:	aa1f03e4 	mov	x4, xzr
+   b43a4:	97fe2860 	bl	3e524 <__dl__ZN6soinfo10link_imageERK16SymbolLookupListPS_PK17android_dlextinfoPm>
+   b43a8:	f94073e8 	ldr	x8, [sp, #224]
+   b43ac:	2a0003f4 	mov	w20, w0
+   b43b0:	b4000088 	cbz	x8, b43c0 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1034>
+   b43b4:	aa0803e0 	mov	x0, x8
+   b43b8:	f90077e8 	str	x8, [sp, #232]
+   b43bc:	9400665c 	bl	cdd2c <__dl__ZdlPv>
+   b43c0:	36000a54 	tbz	w20, #0, b4508 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x117c>
+   b43c4:	aa1303e0 	mov	x0, x19
+   b43c8:	97fe75fe 	bl	51bc0 <__dl__ZN6soinfo19increment_ref_countEv>
+   b43cc:	97fe7873 	bl	52598 <__dl__Z26linker_finalize_static_tlsv>
+   b43d0:	94011f0d 	bl	fc004 <__dl___libc_init_main_thread_final>
+   b43d4:	97fe0e14 	bl	37c24 <__dl__Z14get_cfi_shadowv>
+   b43d8:	f00003a8 	adrp	x8, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b43dc:	f9410d01 	ldr	x1, [x8, #536]
+   b43e0:	97fe4425 	bl	45474 <__dl__ZN15CFIShadowWriter15InitialLinkDoneEP6soinfo>
+   b43e4:	36000920 	tbz	w0, #0, b4508 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x117c>
+   b43e8:	aa1303e0 	mov	x0, x19
+   b43ec:	97fe72c8 	bl	50f0c <__dl__ZN6soinfo26call_pre_init_constructorsEv>
+   b43f0:	aa1303e0 	mov	x0, x19
+   b43f4:	97fe7336 	bl	510cc <__dl__ZN6soinfo17call_constructorsEv>
+   b43f8:	97fe2ebf 	bl	3fef4 <__dl__Z19purge_unused_memoryv>
+   b43fc:	f00003b5 	adrp	x21, 12b000 <__dl__MemoryMapping_default_instance_+0x10>
+   b4400:	f94067f4 	ldr	x20, [sp, #200]
+   b4404:	b94222a8 	ldr	w8, [x21, #544]
+   b4408:	7100091f 	cmp	w8, #0x2
+   b440c:	5400012b 	b.lt	b4430 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x10a4>  // b.tstop
+   b4410:	aa1303e0 	mov	x0, x19
+   b4414:	97fe70e5 	bl	507a8 <__dl__ZNK6soinfo12get_realpathEv>
+   b4418:	b0fffaa1 	adrp	x1, 9000 <__dl_$d.975+0x26f>
+   b441c:	aa0003e2 	mov	x2, x0
+   b4420:	91088821 	add	x1, x1, #0x222
+   b4424:	52800020 	mov	w0, #0x1                   	// #1
+   b4428:	aa1403e3 	mov	x3, x20
+   b442c:	97fe5761 	bl	4a1b0 <__dl__Z10linker_logiPKcz>
+   b4430:	f85c03a0 	ldur	x0, [x29, #-64]
+   b4434:	b4000060 	cbz	x0, b4440 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x10b4>
+   b4438:	f81c83a0 	stur	x0, [x29, #-56]
+   b443c:	9400663c 	bl	cdd2c <__dl__ZdlPv>
+   b4440:	f85d83a0 	ldur	x0, [x29, #-40]
+   b4444:	b4000060 	cbz	x0, b4450 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x10c4>
+   b4448:	f81e03a0 	stur	x0, [x29, #-32]
+   b444c:	94006638 	bl	cdd2c <__dl__ZdlPv>
+   b4450:	394083e8 	ldrb	w8, [sp, #32]
+   b4454:	36000068 	tbz	w8, #0, b4460 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x10d4>
+   b4458:	f9401be0 	ldr	x0, [sp, #48]
+   b445c:	94006634 	bl	cdd2c <__dl__ZdlPv>
+   b4460:	910343e0 	add	x0, sp, #0xd0
+   b4464:	97fe0edf 	bl	37fe0 <__dl__ZN18ProtectedDataGuardD1Ev>
+   b4468:	3948e328 	ldrb	w8, [x25, #568]
+   b446c:	35000888 	cbnz	w8, b457c <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x11f0>
+   b4470:	b94222a8 	ldr	w8, [x21, #544]
+   b4474:	7100051f 	cmp	w8, #0x1
+   b4478:	540000cb 	b.lt	b4490 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x1104>  // b.tstop
+   b447c:	b0fffa61 	adrp	x1, 1000 <__dl_$d.49+0x1f4>
+   b4480:	2a1f03e0 	mov	w0, wzr
+   b4484:	913fb421 	add	x1, x1, #0xfed
+   b4488:	aa1403e2 	mov	x2, x20
+   b448c:	97fe5749 	bl	4a1b0 <__dl__Z10linker_logiPKcz>
+   b4490:	aa1403e0 	mov	x0, x20
+   b4494:	914007ff 	add	sp, sp, #0x1, lsl #12
+   b4498:	910483ff 	add	sp, sp, #0x120
+   b449c:	a9454ff4 	ldp	x20, x19, [sp, #80]
+   b44a0:	a94457f6 	ldp	x22, x21, [sp, #64]
+   b44a4:	a9435ff8 	ldp	x24, x23, [sp, #48]
+   b44a8:	a94267fa 	ldp	x26, x25, [sp, #32]
+   b44ac:	a9416ffc 	ldp	x28, x27, [sp, #16]
+   b44b0:	a8c67bfd 	ldp	x29, x30, [sp], #96
+   b44b4:	d65f03c0 	ret
+   b44b8:	394083e8 	ldrb	w8, [sp, #32]
+   b44bc:	910083ea 	add	x10, sp, #0x20
+   b44c0:	f9401be9 	ldr	x9, [sp, #48]
+   b44c4:	b240014a 	orr	x10, x10, #0x1
+   b44c8:	7200011f 	tst	w8, #0x1
+   b44cc:	9a890153 	csel	x19, x10, x9, eq	// eq = none
+   b44d0:	94011011 	bl	f8514 <__dl_strerror>
+   b44d4:	aa0003e2 	mov	x2, x0
+   b44d8:	90fffac0 	adrp	x0, c000 <__dl_$d.12+0x1a0>
+   b44dc:	9117ec00 	add	x0, x0, #0x5fb
+   b44e0:	aa1303e1 	mov	x1, x19
+   b44e4:	97fffa9f 	bl	b2f60 <__dl__ZL14__linker_errorPKcz>
+   b44e8:	940100b1 	bl	f47ac <__dl___errno>
+   b44ec:	b9400000 	ldr	w0, [x0]
+   b44f0:	94011009 	bl	f8514 <__dl_strerror>
+   b44f4:	aa0003e1 	mov	x1, x0
+   b44f8:	d0fffa80 	adrp	x0, 6000 <__dl_$d.1+0xf9>
+   b44fc:	91214000 	add	x0, x0, #0x850
+   b4500:	97fe86ad 	bl	55fb4 <__dl_async_safe_fatal_no_abort>
+   b4504:	940100b9 	bl	f47e8 <__dl_abort>
+   b4508:	f9400368 	ldr	x8, [x27]
+   b450c:	14000015 	b	b4560 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x11d4>
+   b4510:	97fe5830 	bl	4a5d0 <__dl__Z23linker_get_error_bufferv>
+   b4514:	aa0003e1 	mov	x1, x0
+   b4518:	d0fffa80 	adrp	x0, 6000 <__dl_$d.1+0xf9>
+   b451c:	913ec000 	add	x0, x0, #0xfb0
+   b4520:	97fffa90 	bl	b2f60 <__dl__ZL14__linker_errorPKcz>
+   b4524:	f9400668 	ldr	x8, [x19, #8]
+   b4528:	1400000e 	b	b4560 <__dl__ZL29__linker_init_post_relocationR19KernelArgumentBlockR6soinfo+0x11d4>
+   b452c:	b0000368 	adrp	x8, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b4530:	b0fffac1 	adrp	x1, d000 <__dl_$d.2+0x1e7>
+   b4534:	910c0c21 	add	x1, x1, #0x303
+   b4538:	52800040 	mov	w0, #0x2                   	// #2
+   b453c:	f9460d08 	ldr	x8, [x8, #3096]
+   b4540:	f9400108 	ldr	x8, [x8]
+   b4544:	f9400102 	ldr	x2, [x8]
+   b4548:	97fe84fa 	bl	55930 <__dl_async_safe_format_fd>
+   b454c:	52800020 	mov	w0, #0x1                   	// #1
+   b4550:	94015f24 	bl	10c1e0 <__dl__Exit>
+   b4554:	b0000368 	adrp	x8, 121000 <__dl__ZTVNSt3__18messagesIcEE+0x30>
+   b4558:	f9460d08 	ldr	x8, [x8, #3096]
+   b455c:	f9400108 	ldr	x8, [x8]
+   b4560:	f9400113 	ldr	x19, [x8]
+   b4564:	97fe581b 	bl	4a5d0 <__dl__Z23linker_get_error_bufferv>
+   b4568:	aa0003e2 	mov	x2, x0
+   b456c:	f0fffa60 	adrp	x0, 3000 <__dl_$d.23+0x34b>
+   b4570:	910d4c00 	add	x0, x0, #0x353
+   b4574:	aa1303e1 	mov	x1, x19
+   b4578:	97fffa7a 	bl	b2f60 <__dl__ZL14__linker_errorPKcz>
+   b457c:	2a1f03e0 	mov	w0, wzr
+   b4580:	94015f18 	bl	10c1e0 <__dl__Exit>
+   b4584:	d100a3a0 	sub	x0, x29, #0x28
+   b4588:	9400db7b 	bl	eb374 <__dl__ZNKSt3__121__basic_string_commonILb1EE20__throw_length_errorEv>
+   b458c:	f94002c2 	ldr	x2, [x22]
+   b4590:	f0fffa81 	adrp	x1, 7000 <__dl_$d.31+0x15a>
+   b4594:	913cd021 	add	x1, x1, #0xf34
+   b4598:	52800020 	mov	w0, #0x1                   	// #1
+   b459c:	aa0203e3 	mov	x3, x2
+   b45a0:	97fe84e4 	bl	55930 <__dl_async_safe_format_fd>
+   b45a4:	2a1f03e0 	mov	w0, wzr
+   b45a8:	94015f0e 	bl	10c1e0 <__dl__Exit>
+   b45ac:	f0fffa60 	adrp	x0, 3000 <__dl_$d.23+0x34b>
+   b45b0:	aa1503e1 	mov	x1, x21
+   b45b4:	910dec00 	add	x0, x0, #0x37b
+   b45b8:	97fffa6a 	bl	b2f60 <__dl__ZL14__linker_errorPKcz>
+   b45bc:	90fffa80 	adrp	x0, 4000 <__dl_$d.21+0x69>
+   b45c0:	aa1503e1 	mov	x1, x21
+   b45c4:	9115ec00 	add	x0, x0, #0x57b
+   b45c8:	97fffa66 	bl	b2f60 <__dl__ZL14__linker_errorPKcz>
+   b45cc:	d10103a0 	sub	x0, x29, #0x40
+   b45d0:	9400db69 	bl	eb374 <__dl__ZNKSt3__121__basic_string_commonILb1EE20__throw_length_errorEv>
+   b45d4:	94010076 	bl	f47ac <__dl___errno>
+   b45d8:	b9400000 	ldr	w0, [x0]
+   b45dc:	94010fce 	bl	f8514 <__dl_strerror>
+   b45e0:	aa0003e1 	mov	x1, x0
+   b45e4:	b0fffaa0 	adrp	x0, 9000 <__dl_$d.975+0x26f>
+   b45e8:	9129a000 	add	x0, x0, #0xa68
+   b45ec:	97fe8672 	bl	55fb4 <__dl_async_safe_fatal_no_abort>
+   b45f0:	9401007e 	bl	f47e8 <__dl_abort>
+   b45f4:	394083e8 	ldrb	w8, [sp, #32]
+   b45f8:	f9401be9 	ldr	x9, [sp, #48]
+   b45fc:	7200011f 	tst	w8, #0x1
+   b4600:	9a890333 	csel	x19, x25, x9, eq	// eq = none
+   b4604:	9401006a 	bl	f47ac <__dl___errno>
+   b4608:	b9400000 	ldr	w0, [x0]
+   b460c:	94010fc2 	bl	f8514 <__dl_strerror>
+   b4610:	aa0003e2 	mov	x2, x0
+   b4614:	b0fffaa0 	adrp	x0, 9000 <__dl_$d.975+0x26f>
+   b4618:	9107dc00 	add	x0, x0, #0x1f7
+   b461c:	aa1303e1 	mov	x1, x19
+   b4620:	97fffa50 	bl	b2f60 <__dl__ZL14__linker_errorPKcz>

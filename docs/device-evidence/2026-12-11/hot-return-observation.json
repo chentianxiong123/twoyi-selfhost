@@ -1,0 +1,22 @@
+{
+  "utc": "2026-12-11T14:10:33.188824+00:00",
+  "home_wall_ms": 65.8,
+  "launch_wall_ms": 81.6,
+  "home_exit": 0,
+  "launch_exit": 0,
+  "launch_output": "Starting: Intent { cmp=io.twoyi/.ui.twin.MainActivity }\nWarning: Activity not started, intent has been delivered to currently running top-most instance.\nStatus: ok\nLaunchState: UNKNOWN (0)\nActivity: io.twoyi/.ui.twin.MainActivity\nTotalTime: 0\nWaitTime: 17\nComplete\n",
+  "launch_error": "",
+  "processes": [
+    "    1     0     0 init                        init second_stage",
+    "  249     1     0 init                        init subcontext u:r:vendor_init:s0 15",
+    "  455  1169 10226 io.twoyi                    io.twoyi",
+    " 1169     1     0 zygote64                    zygote64",
+    " 1376     1  1000 surfaceflinger              surfaceflinger",
+    " 1784  1169 10226 io.twoyi:guest0             io.twoyi:guest0",
+    " 2040  1784 10226 init                        init",
+    " 2076  2040 10226 zygote64                    zygote64",
+    " 2088  2040 10226 surfaceflinger              surfaceflinger",
+    " 2323  2076 10226 system_server               system_server",
+    " 2417  1169  1000 system_server               system_server"
+  ]
+}

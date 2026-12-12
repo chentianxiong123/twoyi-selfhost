@@ -1,0 +1,13 @@
+{
+  "mode_getfl": 3,
+  "fd_getfd": 1,
+  "get_seals": 1034,
+  "required_seals": 15,
+  "request_wire_size": 3192,
+  "response_wire_size": 2184,
+  "request_path_offset": 120,
+  "request_path_capacity": 3072,
+  "request_max_path_length": 1024,
+  "attach_magic_le": "B1F2",
+  "open_magic_le": "TBD1"
+}

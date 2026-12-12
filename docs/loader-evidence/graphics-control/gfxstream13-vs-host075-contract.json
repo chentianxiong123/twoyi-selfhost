@@ -1,0 +1,18 @@
+{
+  "host_sha256": "5169a972d6741ace5a9445bde5b3fb4c2f8c06cc4fb1c0cada9f46371c349c72",
+  "host_handler": "0x5d3604",
+  "host_minor_max": 5,
+  "host_response_minor": 5,
+  "guest_request_minor": 6,
+  "simulated_branch_status": 4,
+  "host_fingerprint32a": "3039b2324ccbf8ff7b5e3126435e392eacd5f763696bb76aeda218b9fcd75074",
+  "guest_fingerprint32a": "c17121519526146d92c5078a1a650e7899224bdb52eb7b312cdd39cd84ee2dd8",
+  "fingerprint32a_equal": false,
+  "fingerprint32b_equal": true,
+  "instruction_checks": 11,
+  "direct_callers": [
+    "0x5d4168"
+  ],
+  "target_execution": false,
+  "scope": "Static rejection by this observed host handler for unmodified 13 request. Endpoint dispatch and any alternative handlers not exhaustively proven. Does not prove whole project impossible or patching version sufficient."
+}

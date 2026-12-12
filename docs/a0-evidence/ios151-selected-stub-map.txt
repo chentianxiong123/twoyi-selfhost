@@ -1,0 +1,4 @@
+__TEXT,__stubs 0x1181fb42c __Znwm
+__TEXT,__stubs 0x1181fbbdc _memmove
+__TEXT,__stubs 0x1181fbbe8 _memset
+__TEXT,__stubs 0x1181fc440 _strlen

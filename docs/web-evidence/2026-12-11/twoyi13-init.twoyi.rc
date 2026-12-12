@@ -1,0 +1,393 @@
+# Independent twoyi userspace. Real guest services; no Android-host broker.
+# Boot sequence directly migrated from the hash-locked working RC reference.
+# Static flattened APEX projection; no mount, update or verified-boot claim.
+# Product capability boundary: user0/no-FBE/no-MAC and unavailable peripherals.
+# Peripheral service definitions are installed by their vendor HAL modules.
+import /vendor/etc/init/twoyi-hal-sensors.rc
+import /vendor/etc/init/android.hardware.gnss@2.1-service.twoyi.rc
+import /vendor/etc/init/android.hardware.vibrator-service.twoyi.rc
+import /vendor/etc/init/twoyi-codec2.rc
+import /vendor/etc/init/twoyi-hal-audio.rc
+import /vendor/etc/init/android.hardware.camera.provider@2.4-service.twoyi.rc
+import /vendor/etc/init/android.hardware.security.keymint-service.twoyi.rc
+import /system/etc/init/keystore2.rc
+# Stock logd service and its sockets (logd, logdr, logdw); this guest parses only this file.
+import /system/etc/init/logd.rc
+on early-init
+    # Default-off numeric Binder diagnostic; no timeout or wake change.
+    setprop ro.twoyi.vbinder_trace 0
+    # Standard WMS override: real native three-button navigation.
+    setprop qemu.hw.mainkeys 0
+    # Real core SystemUI only; no alternate navigation implementation.
+    setprop ro.twoyi.ui_profile core
+    # Requires the matching SystemServer services.jar guest profile.
+    # No peripherals/MAC guarantees; core service replies remain real.
+    # Explicit interpreter-first product policy: valid verify filters, not fake dexopt.
+    setprop pm.dexopt.first-boot verify
+    setprop pm.dexopt.boot-after-ota verify
+    setprop pm.dexopt.post-boot verify
+    # The App supplies a .dm baseline profile with the APK; without one speed-profile equals verify.
+    setprop pm.dexopt.install speed-profile
+    setprop pm.dexopt.install-fast verify
+    setprop pm.dexopt.install-bulk verify
+    setprop pm.dexopt.install-bulk-secondary verify
+    setprop pm.dexopt.install-bulk-downgraded verify
+    setprop pm.dexopt.install-bulk-secondary-downgraded verify
+    setprop pm.dexopt.bg-dexopt verify
+    setprop pm.dexopt.ab-ota verify
+    setprop pm.dexopt.inactive verify
+    setprop pm.dexopt.cmdline verify
+    setprop pm.dexopt.shared verify
+    # Accepted M3 functional graphics stack; no new ro.debuggable change.
+    mkdir /dev/hwbinder 0711 system system
+    chown system system /dev/twoyi-display
+    setprop sys.use_memfd true
+    setprop debug.sf.nobootanimation 1
+    mkdir /data/system 0775 1000 1000
+    # Host mounts the persistent user-data filesystem before starting init.
+    # Normal property-service storage; no FBE or synthetic ready marker.
+    mkdir /data/property 0700 root root
+    mkdir /data/adb 0700 root root
+    mkdir /data/adb/ksu 0700 root root
+    # Real ANR dump parent; no timeout/ANR suppression.
+    mkdir /data/anr 0775 system system
+    # Ordinary user0 CE/DE parents for explicit no-FBE bring-up.
+    # UserDataPreparer itself writes/verifies user.serial; no prefilled identity.
+    mkdir /data/system_ce 0770 system system
+    mkdir /data/system_ce/0 0770 system system
+    mkdir /data/system_de 0770 system system
+    mkdir /data/system_de/0 0770 system system
+    # Ordinary SettingsProvider parents only; original provider generates all state.
+    mkdir /data/system/users 0775 system system
+    mkdir /data/system/users/0 0700 system system
+    mkdir /data/system/heapdump 0700 1000 1000
+    mkdir /dev/vbinder 0711 system system
+    mkdir /dev/socket 0755 root root
+    mkdir /data/local 0755 root root
+    mkdir /data/local/tmp 0755 root root
+    mkdir /data/dalvik-cache 0711 root root
+    mkdir /data/dalvik-cache/arm64 0711 root root
+    # Product ordinary directory metadata; actual layout migration remains installd work.
+    mkdir /data/misc 01771 1000 9998
+    # PlatformCompat persists per-app cutout overrides here (stock init.rc).
+    mkdir /data/misc/appcompat 0700 system system
+    restorecon /data/misc/appcompat
+    mkdir /data/misc/twoyi-init 0700 root root
+    mkdir /data/misc/twoyi-tmp 0750 system system
+    mkdir /data/vendor 0771 root root
+    mkdir /data/vendor/twoyi-hwc 0770 system system
+    mkdir /data/misc/user 0771 root root
+    mkdir /data/misc/installd 0700 root root
+    # AOSP init.rc profile tree; installd imports the App's .dm baseline profile into ref/<pkg>.
+    mkdir /data/misc/profiles 0771 system system
+    mkdir /data/misc/profiles/cur 0771 system system
+    mkdir /data/misc/profiles/ref 0771 system system
+    # User 0's current profile dir; this guest never runs vold's per-user subdir pass.
+    mkdir /data/misc/profiles/cur/0 0771 system system
+    mkdir /data/user 0711 system system
+    # Explicit single-user/no-mount guest alias. Product uses a bind mount here.
+    # These are only ordinary parents, not precreated package data or encryption.
+    mkdir /data/data 0771 system system
+    symlink /data/data /data/user/0
+    mkdir /data/user_de 0711 system system
+    mkdir /data/user_de/0 0771 system system
+    # Ordinary DE parents from vold product metadata; no vold/encryption claims.
+    mkdir /data/misc_de 01771 1000 9998
+    mkdir /data/misc_de/0 01771 1000 9998
+    mkdir /data/misc_de/0/apexdata 0711 root root
+    mkdir /data/misc_de/0/apexdata/com.android.permission 0771 root system
+    # Real rollback persistence parents; service creates its own contents.
+    mkdir /data/rollback 0700 system system
+    mkdir /data/rollback-history 0700 system system
+    mkdir /data/rollback-observer 0700 system system
+    mkdir /mnt 0755 root system
+    mkdir /mnt/asec 0755 root system
+    # Mount-free primary storage (Android twoyi init.twoyi.rc 45-63): /storage, /mnt and
+    # /sdcard skeleton and aliases are ROM layout entries; only the /data part is made here.
+    mkdir /data/media 0770 media_rw media_rw
+    symlink ../../storage/emulated/0 /data/media/0
+    # Walk the real storage root, including any nested shared-folder mounts.
+    restorecon --recursive --cross-filesystems /storage/emulated/0
+    # Android/{data,media,obb} and the per-app dirs below them are vold's (setupAppDir:
+    # 2771 roots, app-uid owned package dirs), as on stock.
+    # statsd post-fs-data directories (Android twoyi init.twoyi.rc 124-130).
+    mkdir /data/misc/stats-active-metric 0770 statsd system
+    mkdir /data/misc/stats-data 0770 statsd system
+    mkdir /data/misc/stats-metadata 0770 statsd system
+    mkdir /data/misc/stats-service 0770 statsd system
+    mkdir /data/misc/train-info 0770 statsd system
+    mkdir /data/misc/apexdata 0755 root root
+    mkdir /data/misc/apexdata/com.android.art 0755 root root
+    mkdir /data/misc/apexdata/com.android.art/dalvik-cache 0755 root root
+    mkdir /data/misc/apexdata/com.android.art/dalvik-cache/arm64 0755 root root
+    # The guest mounts plain user-0 storage before init, including CE. Finish the
+    # package and platform restorecons before logd or any late-init service starts.
+    restorecon /data/data /data/user_de /data/user_de/0 /data/misc/profiles/cur/0
+    restorecon_guest_data
+    # Real logd, up before any service so no log line is lost. Stock logd.rc runs the
+    # event-log-tags setup on the `fs` trigger, which this guest never fires: same commands here.
+    write /dev/event-log-tags "# content owned by logd
+"
+    chown logd logd /dev/event-log-tags
+    chmod 0644 /dev/event-log-tags
+    start logd
+
+on late-init
+    # Restore persist.* and enable normal durable writes before service startup.
+    # This builtin waits for the real property-service completion notification.
+    load_persist_props
+    # Read actual initial property before Zygote/Build initialization.
+    write /data/misc/twoyi-init/build-type.log ${ro.build.type}
+    # Diagnostic only: use the actual Settings API; preserve crash and quota cap.
+    start twoyi-dropbox-reserve
+    start twoyi-binder-manager
+    wait_for_prop servicemanager.ready true
+    mkdir /data/misc/keystore 0700 keystore keystore
+    setprop keystore.boot_level 1000000000
+    start vendor.keymint-twoyi
+    start keystore2
+    # AOSP init.rc defines and exports the *CLASSPATH variables from the *.pb fragments before
+    # odsign/zygote; the guest rc has to do it itself. derive_classpath writes four exports
+    # (BOOTCLASSPATH, DEX2OATBOOTCLASSPATH, SYSTEMSERVERCLASSPATH, STANDALONE_SYSTEMSERVER_JARS)
+    # to /data/system/environ/classpath and load_exports applies them to init's environment,
+    # which every service started afterwards inherits - installd and its dex2oat included.
+    mkdir /data/system/environ 0700 system system
+    exec_start derive_classpath
+    load_exports /data/system/environ/classpath
+    start twoyi-installd
+    # vold publishes the mount-free emulated;0 volume to StorageManagerService and serves
+    # prepareUserStorage/setupAppDir; it registers with servicemanager, so start it once
+    # vbinder is up and before system_server (stock early-fs start is not in this graph).
+    start vold
+    start twoyi-hwservicemanager
+    # Start the real Settings command as early as its service becomes available.
+    start twoyi-watchdog-budget
+    mkdir /dev/input 0755 root root
+    # As in AOSP late-init, trigger only queues events. Start the zygote in its
+    # own action so every post-fs-data action finishes first.
+    trigger post-fs-data
+    trigger zygote-start
+    trigger nonencrypted
+
+on zygote-start
+    start twoyi-system-server
+
+service twoyi-system-server /system/bin/app_process64 -XX:DumpNativeStackOnSigQuit:false -Xzygote -Xusejit:false -Xuseprofiledjit:false -Xnorelocate -Ximage:/system/framework/boot.art:/system/framework/boot-framework.art -Xnoimage-dex2oat /system/bin --zygote --start-system-server --socket-name=zygote --enable-lazy-preload
+    user root
+    group root
+    rlimit nice 20 20
+    disabled
+    oneshot
+    socket zygote stream 660 root system
+    socket usap_pool_primary stream 660 root system
+    setenv ANDROID_ROOT /system
+    setenv ANDROID_DATA /data
+    setenv ANDROID_ART_ROOT /apex/com.android.art
+    setenv ANDROID_I18N_ROOT /apex/com.android.i18n
+    setenv ANDROID_TZDATA_ROOT /apex/com.android.tzdata
+    setenv ANDROID_CONSCRYPT_ROOT /apex/com.android.conscrypt
+    setenv ART_APEX_DATA /data/misc/apexdata/com.android.art
+    setenv EXTERNAL_STORAGE /sdcard
+    setenv ANDROID_STORAGE /storage
+    # Same accepted renderer closure used by SurfaceFlinger; real dlopen follows.
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw
+    setenv BOOTCLASSPATH /apex/com.android.art/javalib/core-oj.jar:/apex/com.android.art/javalib/core-libart.jar:/apex/com.android.art/javalib/okhttp.jar:/apex/com.android.art/javalib/bouncycastle.jar:/apex/com.android.art/javalib/apache-xml.jar:/system/framework/framework.jar:/system/framework/framework-graphics.jar:/system/framework/ext.jar:/system/framework/telephony-common.jar:/system/framework/voip-common.jar:/system/framework/ims-common.jar:/apex/com.android.i18n/javalib/core-icu4j.jar:/apex/com.android.adservices/javalib/framework-adservices.jar:/apex/com.android.adservices/javalib/framework-sdksandbox.jar:/apex/com.android.appsearch/javalib/framework-appsearch.jar:/apex/com.android.btservices/javalib/framework-bluetooth.jar:/apex/com.android.conscrypt/javalib/conscrypt.jar:/apex/com.android.ipsec/javalib/android.net.ipsec.ike.jar:/apex/com.android.media/javalib/updatable-media.jar:/apex/com.android.mediaprovider/javalib/framework-mediaprovider.jar:/apex/com.android.ondevicepersonalization/javalib/framework-ondevicepersonalization.jar:/apex/com.android.os.statsd/javalib/framework-statsd.jar:/apex/com.android.permission/javalib/framework-permission.jar:/apex/com.android.permission/javalib/framework-permission-s.jar:/apex/com.android.scheduling/javalib/framework-scheduling.jar:/apex/com.android.sdkext/javalib/framework-sdkextensions.jar:/apex/com.android.tethering/javalib/framework-connectivity.jar:/apex/com.android.tethering/javalib/framework-connectivity-t.jar:/apex/com.android.tethering/javalib/framework-tethering.jar:/apex/com.android.uwb/javalib/framework-uwb.jar:/apex/com.android.wifi/javalib/framework-wifi.jar
+    setenv SYSTEMSERVERCLASSPATH /system/framework/com.android.location.provider.jar:/system/framework/services.jar:/apex/com.android.adservices/javalib/service-adservices.jar:/apex/com.android.adservices/javalib/service-sdksandbox.jar:/apex/com.android.appsearch/javalib/service-appsearch.jar:/apex/com.android.art/javalib/service-art.jar:/apex/com.android.media/javalib/service-media-s.jar:/apex/com.android.permission/javalib/service-permission.jar
+    setenv STANDALONE_SYSTEMSERVER_JARS /apex/com.android.btservices/javalib/service-bluetooth.jar:/apex/com.android.os.statsd/javalib/service-statsd.jar:/apex/com.android.scheduling/javalib/service-scheduling.jar:/apex/com.android.tethering/javalib/service-connectivity.jar:/apex/com.android.uwb/javalib/service-uwb.jar:/apex/com.android.wifi/javalib/service-wifi.jar
+    setenv PATH /system/bin
+    setenv TMPDIR /data/misc/twoyi-tmp
+    setenv TZ UTC
+
+service twoyi-binder-manager /system/bin/servicemanager /dev/vbinder
+    user system
+    group system
+    disabled
+    stdio_to_kmsg
+    oneshot
+    shutdown critical
+    onrestart setprop servicemanager.ready false
+
+on property:hwservicemanager.ready=true
+    start vendor.health-twoyi
+    start twoyi-configstore
+    start twoyi-allocator
+    start twoyi-composer
+    start twoyi-surfaceflinger
+
+service twoyi-hwservicemanager /system/bin/hwservicemanager
+    user system
+    group system
+    disabled
+    stdio_to_kmsg
+    oneshot
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw
+    onrestart setprop hwservicemanager.ready false
+
+service twoyi-allocator /vendor/bin/hw/android.hardware.graphics.allocator@2.0-service
+    interface android.hardware.graphics.allocator@2.0::IAllocator default
+    user system
+    group system
+    disabled
+    oneshot
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw
+
+service twoyi-composer /vendor/bin/hw/android.hardware.graphics.composer@2.1-service
+    interface android.hardware.graphics.composer@2.1::IComposer default
+    user system
+    group system
+    disabled
+    oneshot
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw
+
+service twoyi-surfaceflinger /system/bin/surfaceflinger
+    interface aidl SurfaceFlinger
+    user system
+    group system
+    disabled
+    stdio_to_kmsg
+    oneshot
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw
+
+# Real native installer daemon; no new driver, socket, MAC or dexopt success shim.
+# Stock apex/com.android.sdkext/etc/derive_classpath.rc. The guest init parses only
+# init.twoyi.rc plus the */etc/init directories, never /apex/*/etc/*.rc, so the service
+# that AOSP imports from the APEX is defined here verbatim.
+service derive_classpath /apex/com.android.sdkext/bin/derive_classpath
+    user system
+    group system reserved_disk
+    oneshot
+    disabled
+
+service twoyi-installd /system/bin/installd
+    user root
+    group root
+    disabled
+    stdio_to_kmsg
+    oneshot
+    setenv ANDROID_DATA /data
+    setenv ANDROID_ROOT /system
+    setenv ASEC_MOUNTPOINT /mnt/asec
+    setenv LD_LIBRARY_PATH /system/lib64
+
+# Stock system/vold/vold.rc without ioprio, task_profiles and reboot_on_failure. The guest
+# has no netlink, block devices or mounts; vold logs and skips those (system/vold twoyi-main)
+# and only publishes the mount-free primary emulated volume.
+service vold /system/bin/vold \
+        --blkid_context=u:r:blkid:s0 --blkid_untrusted_context=u:r:blkid_untrusted:s0 \
+        --fsck_context=u:r:fsck:s0 --fsck_untrusted_context=u:r:fsck_untrusted:s0
+    user root
+    group root reserved_disk
+    disabled
+    stdio_to_kmsg
+    shutdown critical
+    setenv LD_LIBRARY_PATH /system/lib64
+
+# put ignores a boolean result in this Android version; verify actual readback.
+service twoyi-watchdog-budget /system/bin/sh -c "/system/bin/cmd -w settings put global system_server_watchdog_timeout_ms 300000"
+    user root
+    group root
+    seclabel u:r:shell:s0
+    disabled
+    stdio_to_kmsg
+    oneshot
+    setenv LD_LIBRARY_PATH /system/lib64
+
+service twoyi-dropbox-reserve /system/bin/sh -c "/system/bin/cmd -w settings put global dropbox_reserve_percent 0"
+    user root
+    group root
+    seclabel u:r:shell:s0
+    disabled
+    stdio_to_kmsg
+    oneshot
+    setenv LD_LIBRARY_PATH /system/lib64
+
+on early-init
+    # Preparation v2: real PackageManager session parent; v1 ENOENT is retained.
+    mkdir /data/app 0771 system system
+
+
+service twoyi-configstore /vendor/bin/hw/android.hardware.configstore@1.1-service
+    interface android.hardware.configstore@1.1::ISurfaceFlingerConfigs default
+    interface android.hardware.configstore@1.0::ISurfaceFlingerConfigs default
+    user system
+    group system
+    disabled
+    stdio_to_kmsg
+    oneshot
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw
+
+service vendor.health-twoyi /vendor/bin/hw/android.hardware.health@2.1-service.twoyi
+    class hal
+    interface android.hardware.health@2.1::IHealth default
+    interface android.hardware.health@2.0::IHealth default
+    user system
+    group system
+    disabled
+    stdio_to_kmsg
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw
+
+# Post-boot service tier (Android twoyi device/twoyi/twoyi/init.twoyi.rc 227-250): five
+# seconds after boot completion, off the Launcher-visible window: media.swcodec,
+# mediaextractor, media (mediaserver) and statsd.
+# Android twoyi sets twoyi.boot_settled here; this ROM has no setprop applet, so the tier
+# starts when the oneshot delay exits instead (same five-second settle).
+service twoyi_postboot /system/bin/sh -c "/system/bin/toybox sleep 5"
+    user root
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+
+on property:sys.boot_completed=1
+    start twoyi_postboot
+
+on property:init.svc.twoyi_postboot=stopped && property:sys.boot_completed=1
+    # Same tier and order as Android twoyi twoyi.boot_settled. MediaProvider only queries the
+    # software C2 store from its BOOT_COMPLETED receiver, which runs after boot completion.
+    start vendor.twoyi-codec2
+    start media.swcodec
+    # MediaPlayer waits up to five seconds for media.extractor, and Camera1 plays the shutter
+    # sound synchronously: publish the extractor before mediaserver accepts player requests.
+    start mediaextractor
+    # mediaserver (service "media") publishes media.player.
+    start media
+    # statsd publishes stats.
+    start statsd
+
+# Stock rc definitions (frameworks/av services/mediaextractor, apex/mediaswcodec.rc,
+# media/mediaserver) without class/ioprio/task_profiles/writepid; started explicitly above.
+# media.swcodec and mediaextractor enter stock SetUpMinijail: neo returns EINVAL for
+# PR_SET_SECCOMP, so external/minijail skips only the seccomp filter (logged, no_new_privs
+# kept); every other minijail failure still aborts.
+service mediaextractor /system/bin/mediaextractor
+    user mediaex
+    group drmrpc mediadrm
+    disabled
+    oneshot
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw
+
+service media.swcodec /apex/com.android.media.swcodec/bin/mediaswcodec
+    user mediacodec
+    group camera drmrpc mediadrm
+    disabled
+    oneshot
+
+service media /system/bin/mediaserver
+    user media
+    group audio camera inet net_bt net_bt_admin net_bw_acct drmrpc mediadrm
+    disabled
+    oneshot
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/vendor/lib64/egl:/vendor/lib64/hw
+
+# packages/modules/StatsD/apex/statsd.rc
+service statsd /apex/com.android.os.statsd/bin/statsd
+    socket statsdw dgram+passcred 0222 statsd statsd
+    user statsd
+    group statsd log
+    disabled
+    oneshot
+
+import /system/etc/init/tombstoned.rc
+
+on post-fs-data
+    mkdir /data/tombstones 0771 system system
+    start tombstoned

@@ -1,0 +1,268 @@
+[
+  {
+    "read_elf_va": "0xbb300",
+    "table_offset": "0x58",
+    "loader_slot_elf_va": "0x2fa98",
+    "linker_destination": "0x1b9ba8",
+    "consumer_symbol": "__dl____calloc"
+  },
+  {
+    "read_elf_va": "0xbb30c",
+    "table_offset": "0x60",
+    "loader_slot_elf_va": "0x2faa0",
+    "linker_destination": "0x1b9bb0",
+    "consumer_symbol": "__dl____free"
+  },
+  {
+    "read_elf_va": "0xbb318",
+    "table_offset": "0x68",
+    "loader_slot_elf_va": "0x2faa8",
+    "linker_destination": "0x1b9bb8",
+    "consumer_symbol": "__dl____mallinfo"
+  },
+  {
+    "read_elf_va": "0xbb324",
+    "table_offset": "0x70",
+    "loader_slot_elf_va": "0x2fab0",
+    "linker_destination": "0x1b9bc0",
+    "consumer_symbol": "__dl____malloc"
+  },
+  {
+    "read_elf_va": "0xbb330",
+    "table_offset": "0x78",
+    "loader_slot_elf_va": "0x2fab8",
+    "linker_destination": "0x1b9bc8",
+    "consumer_symbol": "__dl____malloc_usable_size"
+  },
+  {
+    "read_elf_va": "0xbb33c",
+    "table_offset": "0x80",
+    "loader_slot_elf_va": "0x2fac0",
+    "linker_destination": "0x1b9bd0",
+    "consumer_symbol": "__dl____memalign"
+  },
+  {
+    "read_elf_va": "0xbb348",
+    "table_offset": "0x88",
+    "loader_slot_elf_va": "0x2fac8",
+    "linker_destination": "0x1b9bd8",
+    "consumer_symbol": "__dl____posix_memalign"
+  },
+  {
+    "read_elf_va": "0xbb354",
+    "table_offset": "0x90",
+    "loader_slot_elf_va": "0x2fad0",
+    "linker_destination": "0x1b9be0",
+    "consumer_symbol": "__dl____pvalloc"
+  },
+  {
+    "read_elf_va": "0xbb360",
+    "table_offset": "0x98",
+    "loader_slot_elf_va": "0x2fad8",
+    "linker_destination": "0x1b9be8",
+    "consumer_symbol": "__dl____realloc"
+  },
+  {
+    "read_elf_va": "0xbb36c",
+    "table_offset": "0xa0",
+    "loader_slot_elf_va": "0x2fae0",
+    "linker_destination": "0x1b9bf0",
+    "consumer_symbol": "__dl____valloc"
+  },
+  {
+    "read_elf_va": "0xbb378",
+    "table_offset": "0x1c0",
+    "loader_slot_elf_va": "0x2fc00",
+    "linker_destination": "0x1b9bf8",
+    "consumer_symbol": "__dl____iterate"
+  },
+  {
+    "read_elf_va": "0xbb384",
+    "table_offset": "0x1c8",
+    "loader_slot_elf_va": "0x2fc08",
+    "linker_destination": "0x1b9c00",
+    "consumer_symbol": "__dl____malloc_disable"
+  },
+  {
+    "read_elf_va": "0xbb390",
+    "table_offset": "0x1d0",
+    "loader_slot_elf_va": "0x2fc10",
+    "linker_destination": "0x1b9c08",
+    "consumer_symbol": "__dl____malloc_enable"
+  },
+  {
+    "read_elf_va": "0xbb39c",
+    "table_offset": "0x200",
+    "loader_slot_elf_va": "0x2fc40",
+    "linker_destination": "0x1b9c10",
+    "consumer_symbol": "__dl____mallopt"
+  },
+  {
+    "read_elf_va": "0xbb3a8",
+    "table_offset": "0x208",
+    "loader_slot_elf_va": "0x2fc48",
+    "linker_destination": "0x1b9c18",
+    "consumer_symbol": "__dl____aligned_alloc"
+  },
+  {
+    "read_elf_va": "0xbb3b4",
+    "table_offset": "0x170",
+    "loader_slot_elf_va": "0x2fbb0",
+    "linker_destination": "0x1b9c20",
+    "consumer_symbol": "__dl____clone"
+  },
+  {
+    "read_elf_va": "0xbb3c0",
+    "table_offset": "0x150",
+    "loader_slot_elf_va": "0x2fb90",
+    "linker_destination": "0x1b9c28",
+    "consumer_symbol": "__dl____getpid"
+  },
+  {
+    "read_elf_va": "0xbb3cc",
+    "table_offset": "0x158",
+    "loader_slot_elf_va": "0x2fb98",
+    "linker_destination": "0x1b9c30",
+    "consumer_symbol": "__dl____gettid"
+  },
+  {
+    "read_elf_va": "0xbb3d8",
+    "table_offset": "0x1d8",
+    "loader_slot_elf_va": "0x2fc18",
+    "linker_destination": "0x1b9c38",
+    "consumer_symbol": "__dl______register_atfork"
+  },
+  {
+    "read_elf_va": "0xbb3e4",
+    "table_offset": "0x1e0",
+    "loader_slot_elf_va": "0x2fc20",
+    "linker_destination": "0x1b9c40",
+    "consumer_symbol": "__dl______unregister_atfork"
+  },
+  {
+    "read_elf_va": "0xbb3f0",
+    "table_offset": "0x148",
+    "loader_slot_elf_va": "0x2fb88",
+    "linker_destination": "0x1b9c48",
+    "consumer_symbol": "__dl____pthread_getattr_np"
+  },
+  {
+    "read_elf_va": "0xbb3fc",
+    "table_offset": "0xf0",
+    "loader_slot_elf_va": "0x2fb30",
+    "linker_destination": "0x1b9c50",
+    "consumer_symbol": "__dl____pthread_create"
+  },
+  {
+    "read_elf_va": "0xbb408",
+    "table_offset": "0x120",
+    "loader_slot_elf_va": "0x2fb60",
+    "linker_destination": "0x1b9c58",
+    "consumer_symbol": "__dl____pthread_detach"
+  },
+  {
+    "read_elf_va": "0xbb414",
+    "table_offset": "0xf8",
+    "loader_slot_elf_va": "0x2fb38",
+    "linker_destination": "0x1b9c60",
+    "consumer_symbol": "__dl______pthread_cleanup_push"
+  },
+  {
+    "read_elf_va": "0xbb420",
+    "table_offset": "0x100",
+    "loader_slot_elf_va": "0x2fb40",
+    "linker_destination": "0x1b9c68",
+    "consumer_symbol": "__dl______pthread_cleanup_pop"
+  },
+  {
+    "read_elf_va": "0xbb42c",
+    "table_offset": "0x108",
+    "loader_slot_elf_va": "0x2fb48",
+    "linker_destination": "0x1b9c70",
+    "consumer_symbol": "__dl____pthread_exit"
+  },
+  {
+    "read_elf_va": "0xbb438",
+    "table_offset": "0x128",
+    "loader_slot_elf_va": "0x2fb68",
+    "linker_destination": "0x1b9c78",
+    "consumer_symbol": "__dl____pthread_getcpuclockid"
+  },
+  {
+    "read_elf_va": "0xbb444",
+    "table_offset": "0x160",
+    "loader_slot_elf_va": "0x2fba0",
+    "linker_destination": "0x1b9c80",
+    "consumer_symbol": "__dl____pthread_gettid_np"
+  },
+  {
+    "read_elf_va": "0xbb450",
+    "table_offset": "0x118",
+    "loader_slot_elf_va": "0x2fb58",
+    "linker_destination": "0x1b9c88",
+    "consumer_symbol": "__dl____pthread_join"
+  },
+  {
+    "read_elf_va": "0xbb45c",
+    "table_offset": "0xa8",
+    "loader_slot_elf_va": "0x2fae8",
+    "linker_destination": "0x1b9c90",
+    "consumer_symbol": "__dl____pthread_key_clean_all"
+  },
+  {
+    "read_elf_va": "0xbb468",
+    "table_offset": "0xb0",
+    "loader_slot_elf_va": "0x2faf0",
+    "linker_destination": "0x1b9c98",
+    "consumer_symbol": "__dl____pthread_key_create"
+  },
+  {
+    "read_elf_va": "0xbb474",
+    "table_offset": "0xb8",
+    "loader_slot_elf_va": "0x2faf8",
+    "linker_destination": "0x1b9ca0",
+    "consumer_symbol": "__dl____pthread_key_delete"
+  },
+  {
+    "read_elf_va": "0xbb480",
+    "table_offset": "0xc0",
+    "loader_slot_elf_va": "0x2fb00",
+    "linker_destination": "0x1b9ca8",
+    "consumer_symbol": "__dl____pthread_getspecific"
+  },
+  {
+    "read_elf_va": "0xbb48c",
+    "table_offset": "0xc8",
+    "loader_slot_elf_va": "0x2fb08",
+    "linker_destination": "0x1b9cb0",
+    "consumer_symbol": "__dl____pthread_setspecific"
+  },
+  {
+    "read_elf_va": "0xbb498",
+    "table_offset": "0x110",
+    "loader_slot_elf_va": "0x2fb50",
+    "linker_destination": "0x1b9cb8",
+    "consumer_symbol": "__dl____pthread_kill"
+  },
+  {
+    "read_elf_va": "0xbb4a4",
+    "table_offset": "0x1e8",
+    "loader_slot_elf_va": "0x2fc28",
+    "linker_destination": "0x1b9cc0",
+    "consumer_symbol": "__dl______cxa_thread_atexit_impl"
+  },
+  {
+    "read_elf_va": "0xbb4b0",
+    "table_offset": "0x168",
+    "loader_slot_elf_va": "0x2fba8",
+    "linker_destination": "0x1b9cc8",
+    "consumer_symbol": "__dl____fork"
+  },
+  {
+    "read_elf_va": "0xbb4bc",
+    "table_offset": "0x178",
+    "loader_slot_elf_va": "0x2fbb8",
+    "linker_destination": "0x1b9cd0",
+    "consumer_symbol": "__dl____exit"
+  }
+]

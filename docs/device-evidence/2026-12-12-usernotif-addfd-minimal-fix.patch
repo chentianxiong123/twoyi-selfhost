@@ -1,0 +1,15 @@
+--- "/home/a1/\346\241\214\351\235\242/\344\270\244\344\273\252Twoyi\351\241\271\347\233\256\345\217\202\350\200\203\344\270\216\345\210\206\346\236\220/device-evidence/path_trap_jni-usernotif-dirfd-ebadf.c"	2026-12-12 18:10:45.106965240 +0800
++++ a.c	2026-12-12 20:39:03.512745716 +0800
+@@ -172,7 +172,11 @@
+                     }
+                 }
+                 if (!response.error) {
+-                    source_fd = guest_root_open(guest_root_fd, resolved_path, (int)request.data.args[2], (mode_t)request.data.args[3]);
++                    int inject_flags = (int)request.data.args[2];
++                    /* SECCOMP_IOCTL_NOTIF_ADDFD resolves srcfd with fget(), which
++                     * rejects FMODE_PATH fds; O_PATH would fail with EBADF. */
++                    if (inject_flags & O_PATH) inject_flags &= ~O_PATH;
++                    source_fd = guest_root_open(guest_root_fd, resolved_path, inject_flags, (mode_t)request.data.args[3]);
+                     if (source_fd < 0) { response.error = -errno; snprintf(notif_debug, sizeof(notif_debug), "resolve %s errno=%d", resolved_path, errno); }
+                 }
+                 if (source_fd >= 0) {

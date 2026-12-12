@@ -1,0 +1,13 @@
+python3 --version
+Python 3.13.5
+
+aarch64-linux-gnu-objdump --version
+GNU objdump (GNU Binutils for Debian) 2.44
+
+readelf --version
+GNU readelf (GNU Binutils for Debian) 2.44
+
+/usr/lib/jvm/java-25-openjdk-amd64/bin/java --version
+openjdk 25.0.5.1 2026-11-17
+
+Ghidra 12.2 PUBLIC; existing ghidra075 project; no reimport this checkpoint

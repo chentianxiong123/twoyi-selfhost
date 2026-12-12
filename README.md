@@ -1,0 +1,93 @@
+# twoyi-selfhost
+
+自研移动端运行层（Agent 原生 OS 方向）的工作仓库。两仪（Twoyi）是参考实现与零件来源，不是终点。
+
+- 目标与硬约束：`docs/01-交接书-Agent原生OS.md`
+- 资产索引（先读）：`docs/00-资产位置索引.md`
+- 当前任务计划：`docs/2026-12-12-并行任务拆分与验收计划.md`
+- P1 设备验证记录：`docs/2026-12-11-P1运行期路径Trap原型与设备验证门槛.md`
+
+> 目录说明：本仓库是唯一聚合目录。原桌面路径
+> `~/桌面/两仪Twoyi项目参考与分析` 现已是指向 `docs/` 的软链，旧文档里的绝对路径仍可用。
+>
+> 上游**整树与单文件源码摘录都不入库**：完整 checkout 与 AOSP/反编译/参考实现源码分别在
+> `/home/a1/upstream-src/source-evidence/` 与 `/home/a1/upstream-src/docs-excerpts/`。
+> 仓库内只保留指针 `docs/upstream-sources.md` 与逐文件校验 `docs/upstream-provenance/`；
+> 旧的 `source-evidence/<dir>/...`、`web-evidence/.../<上游文件>` 路径按该说明映射到外部目录。
+> 仅未入库的是 Python `__pycache__` 缓存与代码构建中间产物（见 `.gitignore`）。
+
+## 仓库结构
+
+| 路径 | 内容 |
+|---|---|
+| `docs/` | 全部**自有**项目文档与证据（349 个入库文件，含 `device-evidence/`、`web-evidence/`、`a0-*`、`loader-*` 的分析与元数据） |
+| `p0/` | 自有 runner、guest_root 路径解析器、初始 ELF/PT_INTERP 交接与测试 |
+| `broker/` | 自有 Unix request/reply 原型（**不是 Binder**） |
+| `path-trap/` | Android 探针（JNI/APK 构建）、`android13-true.strace`、主机侧工具 |
+
+## 当前已验证（2026-12-12/13）
+
+| 项 | 等级 | 证据 |
+|---|---|---|
+| `p0` 路径 resolver + runner 主机测试 | 已证（主机） | `cd p0 && make clean && make check`；`guest_root_test` 输出 `GUEST_ROOT_PASS`（含 64 次深路径 fd 计数回归） |
+| Android13/QEMU 用户态切片（真实 linker64，true/false 退出 0/1） | 已证（QEMU，非产品路径层） | `docs/web-evidence/2026-12-11/independent-runtime/` |
+| 普通 App（API33/arm64/UID10450）路径 TRAP fixture `trapped=8` | 已证（设备） | `docs/device-evidence/2026-12-12-probe-diagnostic-stage.png` |
+| 单次绝对文件 openat → USER_NOTIF → guest_root → ADDFD → 读回 | 已证（设备） | `docs/device-evidence/2026-12-12-usernotif-openat-addfd.png` |
+| 目录/文件三种 flags 的 ADDFD 对照；O_PATH 源 fd 的 EBADF 根因与修复；3 用例 ×3 次 PASS | 已证（设备 + 内核源码） | `docs/device-evidence/2026-12-12-usernotif-addfd-ebadf-report.md`、`...report-after-run{1,2,3}.txt` |
+| broker/接口只读审查（分级结论与残留风险） | 已证（代码/内核源码 + 最小实验） | `docs/device-evidence/2026-12-12-usernotif-addfd-broker-audit.md` |
+
+根因一句话：内核 `seccomp_notify_addfd()` 用 `fget(srcfd)`，而 `fget()` 以 `FMODE_PATH` 为掩码，O_PATH fd 被视为不存在 → `EBADF`（android12-5.10 至 6.12 一致）。修复：注入前去掉 `O_PATH`（目录保留 `O_DIRECTORY`），代价是注入可读 fd 而非 O_PATH。
+
+## 未验证（不要写成已证）
+
+真实 Android 13 guest 冷启、完整 Bionic 路径/exec、标准 Binder UAPI、图形/输入、APK 安装与使用、首帧与速度；Android 12 设备、SELinux Enforcing、多线程树/取消竞态。详见交接书第 1.2 节与各专题文档的【未验证】段。
+
+## 硬约束（不可动摇）
+
+1. 不编译 AOSP。
+2. 必须可发行、能上架；不给 su、不做深度 hook；对外口径是合规的中性沙箱/环境。
+3. 共享宿主内核；不以 namespace/chroot/proot 为主路线。
+4. 窄目标：现代 Android 13 guest + agent 原生入口 + 可发行；不追两仪全部产品形态。
+5. 设备实验只写 `/data`，不 remount、不改系统分区/系统配置；root 只作诊断。
+
+## 证据纪律
+
+- 每条结论带等级（已证 / 推断 / 未验证）、命令、版本与哈希；不把推断写成事实。
+- 不混版本：0.5.4 / 0.7.5 / iOS 1.5.1（13）互相不能套用；QEMU/host overlay 不等于手机产品证据。
+- 截图可能黑屏；以设备上的报告文件与哈希为准。
+- 一次 EBADF 不等于 USER_NOTIF 不可用。
+
+## 怎么跑
+
+```sh
+# 主机 P0
+cd p0 && make clean && make check
+
+# broker 原型
+cd broker && make clean check
+
+# Android 探针（需要 NDK + build-tools；设备只写 /data）
+cd path-trap/android-probe && ./build.sh
+adb -s 192.168.31.124:5555 install -r build/guest-path-probe.apk
+adb -s 192.168.31.124:5555 shell am force-stop com.twoyi.sandboxprobe
+adb -s 192.168.31.124:5555 shell am start -W -n com.twoyi.sandboxprobe/.MainActivity
+adb -s 192.168.31.124:5555 shell cat /data/data/com.twoyi.sandboxprobe/files/usernotif_addfd_report.txt
+```
+
+设备现状（2026-12-12）：`192.168.31.124:5555`，Redmi marble / Android 13 / API 33 / arm64-v8a / kernel 5.10.149-android12-9 / SELinux Permissive / 探针 UID 10450。
+
+## 不放进仓库的外部资产
+
+| 位置 | 内容 | 说明 |
+|---|---|---|
+| Debian `ssh debian:~/twoyi-work/` | 三版原始包、解包 rootfs（4.6G）、a0/ghidra 工程、tools | 体积大，按需重建；命令见 `docs/00-资产位置索引.md` 第二节 |
+| 本机 `/home/a1/upstream-src/` | `source-evidence/`（整树）与 `docs-excerpts/`（单文件源码摘录） | **按要求不入库**；来源与固定 commit 见 `docs/upstream-sources.md` |
+| `~/文档/` 4 份历史归档 | 项目开始前的调研资料 | 只读归档，按项目约定不移动、不整理 |
+| 测试设备 | 探针 APK、App 私有 fixture | 只写 `/data` |
+
+## 下一步
+
+1. 回写 `docs/00-资产位置索引.md`、`docs/01-交接书-Agent原生OS.md`、`docs/2026-12-11-P1...md` 的滞后状态（EBADF 已修复、Debian 已恢复）。
+2. 补任务 C：从 `path-trap/android13-true.strace` 抽 path/FD 合约（离线）。
+3. 修 broker 审查中的三个硬伤：未应答通知 join 死锁、ADDFD 成功后 EMFILE 漏 fd、缺 ID_VALID。
+4. 真实 linker 早期路径集 → 设备复测；随后 Android 12 / Enforcing。

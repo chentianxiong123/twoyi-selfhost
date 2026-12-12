@@ -1,0 +1,461 @@
+LOADER new stack
+
+/home/a1/twoyi-work/a0/apk-res/resources/lib/arm64-v8a/libloader.so:     file format elf64-littleaarch64
+
+
+Disassembly of section .text:
+
+0000000000015a44 <.text+0xfc14>:
+   15a44:	d101c3ff 	sub	sp, sp, #0x70
+   15a48:	a9064ff4 	stp	x20, x19, [sp, #96]
+   15a4c:	aa1f03f4 	mov	x20, xzr
+   15a50:	a9017bfd 	stp	x29, x30, [sp, #16]
+   15a54:	910043fd 	add	x29, sp, #0x10
+   15a58:	a9026ffc 	stp	x28, x27, [sp, #32]
+   15a5c:	a90367fa 	stp	x26, x25, [sp, #48]
+   15a60:	a9045ff8 	stp	x24, x23, [sp, #64]
+   15a64:	a90557f6 	stp	x22, x21, [sp, #80]
+   15a68:	b4000340 	cbz	x0, 15ad0 <__libc_init@plt-0xfdb0>
+   15a6c:	aa0303f6 	mov	x22, x3
+   15a70:	b4000303 	cbz	x3, 15ad0 <__libc_init@plt-0xfdb0>
+   15a74:	aa0403f5 	mov	x21, x4
+   15a78:	b40002c4 	cbz	x4, 15ad0 <__libc_init@plt-0xfdb0>
+   15a7c:	aa0503f8 	mov	x24, x5
+   15a80:	b4000285 	cbz	x5, 15ad0 <__libc_init@plt-0xfdb0>
+   15a84:	aa0703f3 	mov	x19, x7
+   15a88:	b4000247 	cbz	x7, 15ad0 <__libc_init@plt-0xfdb0>
+   15a8c:	2a0203fa 	mov	w26, w2
+   15a90:	f9401662 	ldr	x2, [x19, #40]
+   15a94:	b40001c2 	cbz	x2, 15acc <__libc_init@plt-0xfdb4>
+   15a98:	aa0003f9 	mov	x25, x0
+   15a9c:	aa0103fb 	mov	x27, x1
+   15aa0:	2a1a03e0 	mov	w0, w26
+   15aa4:	aa1503e1 	mov	x1, x21
+   15aa8:	aa1803e3 	mov	x3, x24
+   15aac:	aa0603e4 	mov	x4, x6
+   15ab0:	aa0603f7 	mov	x23, x6
+   15ab4:	97fffeef 	bl	15670 <__libc_init@plt-0x10210>
+   15ab8:	d1000408 	sub	x8, x0, #0x1
+   15abc:	eb1b011f 	cmp	x8, x27
+   15ac0:	54000062 	b.cs	15acc <__libc_init@plt-0xfdb4>  // b.hs, b.nlast
+   15ac4:	f87adac8 	ldr	x8, [x22, w26, sxtw #3]
+   15ac8:	b4000168 	cbz	x8, 15af4 <__libc_init@plt-0xfd8c>
+   15acc:	aa1f03f4 	mov	x20, xzr
+   15ad0:	aa1403e0 	mov	x0, x20
+   15ad4:	a9464ff4 	ldp	x20, x19, [sp, #96]
+   15ad8:	a94557f6 	ldp	x22, x21, [sp, #80]
+   15adc:	a9445ff8 	ldp	x24, x23, [sp, #64]
+   15ae0:	a94367fa 	ldp	x26, x25, [sp, #48]
+   15ae4:	a9426ffc 	ldp	x28, x27, [sp, #32]
+   15ae8:	a9417bfd 	ldp	x29, x30, [sp, #16]
+   15aec:	9101c3ff 	add	sp, sp, #0x70
+   15af0:	d65f03c0 	ret
+   15af4:	d2920a09 	mov	x9, #0x9050                	// #36944
+   15af8:	f2aafda9 	movk	x9, #0x57ed, lsl #16
+   15afc:	f2cbdd49 	movk	x9, #0x5eea, lsl #32
+   15b00:	f2e955c9 	movk	x9, #0x4aae, lsl #48
+   15b04:	b2400d2a 	orr	x10, x9, #0xf
+   15b08:	ca09014a 	eor	x10, x10, x9
+   15b0c:	93407f49 	sxtw	x9, w26
+   15b10:	8b0a032a 	add	x10, x25, x10
+   15b14:	927ced54 	and	x20, x10, #0xfffffffffffffff0
+   15b18:	d293d04a 	mov	x10, #0x9e82                	// #40578
+   15b1c:	f2bd0aca 	movk	x10, #0xe856, lsl #16
+   15b20:	f9000289 	str	x9, [x20]
+   15b24:	f2dd838a 	movk	x10, #0xec1c, lsl #32
+   15b28:	f2fae9ea 	movk	x10, #0xd74f, lsl #48
+   15b2c:	eb09011f 	cmp	x8, x9
+   15b30:	540000e0 	b.eq	15b4c <__libc_init@plt-0xfd34>  // b.none
+   15b34:	9100054b 	add	x11, x10, #0x1
+   15b38:	f8687acc 	ldr	x12, [x22, x8, lsl #3]
+   15b3c:	ca0a016b 	eor	x11, x11, x10
+   15b40:	8b0b0108 	add	x8, x8, x11
+   15b44:	f8287a8c 	str	x12, [x20, x8, lsl #3]
+   15b48:	17fffff9 	b	15b2c <__libc_init@plt-0xfd54>
+   15b4c:	d2986d19 	mov	x25, #0xc368                	// #50024
+   15b50:	d29a8cda 	mov	x26, #0xd466                	// #54374
+   15b54:	8b090e88 	add	x8, x20, x9, lsl #3
+   15b58:	f2a9a079 	movk	x25, #0x4d03, lsl #16
+   15b5c:	f2a9cbba 	movk	x26, #0x4e5d, lsl #16
+   15b60:	aa1f03fc 	mov	x28, xzr
+   15b64:	f2c9d999 	movk	x25, #0x4ecc, lsl #32
+   15b68:	f2dfe95a 	movk	x26, #0xff4a, lsl #32
+   15b6c:	aa1f03f6 	mov	x22, xzr
+   15b70:	f2fe3079 	movk	x25, #0xf183, lsl #48
+   15b74:	f2e69a5a 	movk	x26, #0x34d2, lsl #48
+   15b78:	9100411b 	add	x27, x8, #0x10
+   15b7c:	f900051f 	str	xzr, [x8, #8]
+   15b80:	f9400aa8 	ldr	x8, [x21, #16]
+   15b84:	eb0802df 	cmp	x22, x8
+   15b88:	54000202 	b.cs	15bc8 <__libc_init@plt-0xfcb8>  // b.hs, b.nlast
+   15b8c:	f94006a8 	ldr	x8, [x21, #8]
+   15b90:	f8767900 	ldr	x0, [x8, x22, lsl #3]
+   15b94:	97fffd59 	bl	150f8 <__libc_init@plt-0x10788>
+   15b98:	35000100 	cbnz	w0, 15bb8 <__libc_init@plt-0xfcc8>
+   15b9c:	f94006a8 	ldr	x8, [x21, #8]
+   15ba0:	91000749 	add	x9, x26, #0x1
+   15ba4:	ca090349 	eor	x9, x26, x9
+   15ba8:	f8767908 	ldr	x8, [x8, x22, lsl #3]
+   15bac:	8b090389 	add	x9, x28, x9
+   15bb0:	f83c7b68 	str	x8, [x27, x28, lsl #3]
+   15bb4:	aa0903fc 	mov	x28, x9
+   15bb8:	91000728 	add	x8, x25, #0x1
+   15bbc:	ca190108 	eor	x8, x8, x25
+   15bc0:	8b0802d6 	add	x22, x22, x8
+   15bc4:	17ffffef 	b	15b80 <__libc_init@plt-0xfd00>
+   15bc8:	aa1503e0 	mov	x0, x21
+   15bcc:	97ffff75 	bl	159a0 <__libc_init@plt-0xfee0>
+   15bd0:	d281be88 	mov	x8, #0xdf4                 	// #3572
+   15bd4:	d28dec29 	mov	x9, #0x6f61                	// #28513
+   15bd8:	d28ce30b 	mov	x11, #0x6718                	// #26392
+   15bdc:	f2b23dc8 	movk	x8, #0x91ee, lsl #16
+   15be0:	f2b261e9 	movk	x9, #0x930f, lsl #16
+   15be4:	f2bfb50b 	movk	x11, #0xfda8, lsl #16
+   15be8:	f2ca0cc8 	movk	x8, #0x5066, lsl #32
+   15bec:	f2d1fea9 	movk	x9, #0x8ff5, lsl #32
+   15bf0:	f2c5a14b 	movk	x11, #0x2d0a, lsl #32
+   15bf4:	f2f56d28 	movk	x8, #0xab69, lsl #48
+   15bf8:	f2efbc29 	movk	x9, #0x7de1, lsl #48
+   15bfc:	f2e9d80b 	movk	x11, #0x4ec0, lsl #48
+   15c00:	b27f010a 	orr	x10, x8, #0x2
+   15c04:	8b1c0f6c 	add	x12, x27, x28, lsl #3
+   15c08:	f10002ff 	cmp	x23, #0x0
+   15c0c:	ca080148 	eor	x8, x10, x8
+   15c10:	9100052a 	add	x10, x9, #0x1
+   15c14:	f9401679 	ldr	x25, [x19, #40]
+   15c18:	ca090149 	eor	x9, x10, x9
+   15c1c:	b240016a 	orr	x10, x11, #0x1
+   15c20:	f90003ec 	str	x12, [sp]
+   15c24:	9a890108 	csel	x8, x8, x9, eq	// eq = none
+   15c28:	ca0b0149 	eor	x9, x10, x11
+   15c2c:	8b080d88 	add	x8, x12, x8, lsl #3
+   15c30:	9ac92009 	lsl	x9, x0, x9
+   15c34:	aa1903e0 	mov	x0, x25
+   15c38:	8b090d08 	add	x8, x8, x9, lsl #3
+   15c3c:	91004116 	add	x22, x8, #0x10
+   15c40:	94003f1c 	bl	258b0 <strlen@plt>
+   15c44:	d2861b48 	mov	x8, #0x30da                	// #12506
+   15c48:	aa1903e1 	mov	x1, x25
+   15c4c:	f2be30c8 	movk	x8, #0xf186, lsl #16
+   15c50:	f2d42fa8 	movk	x8, #0xa17d, lsl #32
+   15c54:	f2e4e2a8 	movk	x8, #0x2715, lsl #48
+   15c58:	b2400109 	orr	x9, x8, #0x1
+   15c5c:	ca080128 	eor	x8, x9, x8
+   15c60:	8b08001a 	add	x26, x0, x8
+   15c64:	aa1603e0 	mov	x0, x22
+   15c68:	aa1a03e2 	mov	x2, x26
+   15c6c:	94003f7d 	bl	25a60 <memcpy@plt>
+   15c70:	aa1803e0 	mov	x0, x24
+   15c74:	f90007f6 	str	x22, [sp, #8]
+   15c78:	8b1a02d9 	add	x25, x22, x26
+   15c7c:	94003f0d 	bl	258b0 <strlen@plt>
+   15c80:	d296f548 	mov	x8, #0xb7aa                	// #47018
+   15c84:	aa1803e1 	mov	x1, x24
+   15c88:	f2b89da8 	movk	x8, #0xc4ed, lsl #16
+   15c8c:	f2cc4748 	movk	x8, #0x623a, lsl #32
+   15c90:	f2f4b748 	movk	x8, #0xa5ba, lsl #48
+   15c94:	b2400109 	orr	x9, x8, #0x1
+   15c98:	ca080128 	eor	x8, x9, x8
+   15c9c:	8b08001a 	add	x26, x0, x8
+   15ca0:	aa1903e0 	mov	x0, x25
+   15ca4:	aa1a03e2 	mov	x2, x26
+   15ca8:	94003f6e 	bl	25a60 <memcpy@plt>
+   15cac:	b40002d7 	cbz	x23, 15d04 <__libc_init@plt-0xfb7c>
+   15cb0:	aa1703e0 	mov	x0, x23
+   15cb4:	8b1a0338 	add	x24, x25, x26
+   15cb8:	94003efe 	bl	258b0 <strlen@plt>
+   15cbc:	d2990d08 	mov	x8, #0xc868                	// #51304
+   15cc0:	aa1703e1 	mov	x1, x23
+   15cc4:	f2a24208 	movk	x8, #0x1210, lsl #16
+   15cc8:	f2c859c8 	movk	x8, #0x42ce, lsl #32
+   15ccc:	f2ffa348 	movk	x8, #0xfd1a, lsl #48
+   15cd0:	b2400109 	orr	x9, x8, #0x1
+   15cd4:	ca080128 	eor	x8, x9, x8
+   15cd8:	8b080002 	add	x2, x0, x8
+   15cdc:	aa1803e0 	mov	x0, x24
+   15ce0:	94003f60 	bl	25a60 <memcpy@plt>
+   15ce4:	d293c888 	mov	x8, #0x9e44                	// #40516
+   15ce8:	f94003eb 	ldr	x11, [sp]
+   15cec:	f2ab18e8 	movk	x8, #0x58c7, lsl #16
+   15cf0:	f2cb1788 	movk	x8, #0x58bc, lsl #32
+   15cf4:	f9000578 	str	x24, [x11, #8]
+   15cf8:	f2e16428 	movk	x8, #0xb21, lsl #48
+   15cfc:	b27f0109 	orr	x9, x8, #0x2
+   15d00:	14000007 	b	15d1c <__libc_init@plt-0xfb64>
+   15d04:	d288d3c8 	mov	x8, #0x469e                	// #18078
+   15d08:	f94003eb 	ldr	x11, [sp]
+   15d0c:	f2b3d2a8 	movk	x8, #0x9e95, lsl #16
+   15d10:	f2d4e3a8 	movk	x8, #0xa71d, lsl #32
+   15d14:	f2ecc828 	movk	x8, #0x6641, lsl #48
+   15d18:	b2400109 	orr	x9, x8, #0x1
+   15d1c:	ca080128 	eor	x8, x9, x8
+   15d20:	8b080389 	add	x9, x28, x8
+   15d24:	f9000179 	str	x25, [x11]
+   15d28:	d28e2e0b 	mov	x11, #0x7170                	// #29040
+   15d2c:	d28dc18c 	mov	x12, #0x6e0c                	// #28172
+   15d30:	f2b24beb 	movk	x11, #0x925f, lsl #16
+   15d34:	f2ab490c 	movk	x12, #0x5a48, lsl #16
+   15d38:	8b090f69 	add	x9, x27, x9, lsl #3
+   15d3c:	f2d2e7ab 	movk	x11, #0x973d, lsl #32
+   15d40:	f2c1978c 	movk	x12, #0xcbc, lsl #32
+   15d44:	5280770e 	mov	w14, #0x3b8                 	// #952
+   15d48:	aa1f03e8 	mov	x8, xzr
+   15d4c:	aa1f03ea 	mov	x10, xzr
+   15d50:	f2f3ec2b 	movk	x11, #0x9f61, lsl #48
+   15d54:	f2e14b0c 	movk	x12, #0xa58, lsl #48
+   15d58:	5280002d 	mov	w13, #0x1                   	// #1
+   15d5c:	72b0000e 	movk	w14, #0x8000, lsl #16
+   15d60:	f800853f 	str	xzr, [x9], #8
+   15d64:	f94012af 	ldr	x15, [x21, #32]
+   15d68:	eb0f015f 	cmp	x10, x15
+   15d6c:	54000282 	b.cs	15dbc <__libc_init@plt-0xfac4>  // b.hs, b.nlast
+   15d70:	f9400eaf 	ldr	x15, [x21, #24]
+   15d74:	8b0a11ef 	add	x15, x15, x10, lsl #4
+   15d78:	f94001f0 	ldr	x16, [x15]
+   15d7c:	9ad021b1 	lsl	x17, x13, x16
+   15d80:	f1007e1f 	cmp	x16, #0x1f
+   15d84:	8a0e0230 	and	x16, x17, x14
+   15d88:	fa409a04 	ccmp	x16, #0x0, #0x4, ls	// ls = plast
+   15d8c:	540000a0 	b.eq	15da0 <__libc_init@plt-0xfae0>  // b.none
+   15d90:	9100056f 	add	x15, x11, #0x1
+   15d94:	ca0b01ef 	eor	x15, x15, x11
+   15d98:	8b0f014a 	add	x10, x10, x15
+   15d9c:	17fffff2 	b	15d64 <__libc_init@plt-0xfb1c>
+   15da0:	91000590 	add	x16, x12, #0x1
+   15da4:	3dc001e0 	ldr	q0, [x15]
+   15da8:	ca100190 	eor	x16, x12, x16
+   15dac:	3ca87920 	str	q0, [x9, x8, lsl #4]
+   15db0:	8b100110 	add	x16, x8, x16
+   15db4:	aa1003e8 	mov	x8, x16
+   15db8:	17fffff6 	b	15d90 <__libc_init@plt-0xfaf0>
+   15dbc:	d29b08cb 	mov	x11, #0xd846                	// #55366
+   15dc0:	d29f814c 	mov	x12, #0xfc0a                	// #64522
+   15dc4:	8b08112a 	add	x10, x9, x8, lsl #4
+   15dc8:	f2b8ce0b 	movk	x11, #0xc670, lsl #16
+   15dcc:	f2b031ec 	movk	x12, #0x818f, lsl #16
+   15dd0:	f940026f 	ldr	x15, [x19]
+   15dd4:	f2cc9beb 	movk	x11, #0x64df, lsl #32
+   15dd8:	f2d1844c 	movk	x12, #0x8c22, lsl #32
+   15ddc:	f2f7e80b 	movk	x11, #0xbf40, lsl #48
+   15de0:	f2e52c4c 	movk	x12, #0x2962, lsl #48
+   15de4:	b27d016d 	orr	x13, x11, #0x8
+   15de8:	b240018e 	orr	x14, x12, #0x1
+   15dec:	ca0b01ab 	eor	x11, x13, x11
+   15df0:	d28cdf2d 	mov	x13, #0x66f9                	// #26361
+   15df4:	ca0c01cc 	eor	x12, x14, x12
+   15df8:	f2a3140d 	movk	x13, #0x18a0, lsl #16
+   15dfc:	8b0c010c 	add	x12, x8, x12
+   15e00:	a9003d4b 	stp	x11, x15, [x10]
+   15e04:	f2d5870d 	movk	x13, #0xac38, lsl #32
+   15e08:	8b0c112c 	add	x12, x9, x12, lsl #4
+   15e0c:	d29eb80e 	mov	x14, #0xf5c0                	// #62912
+   15e10:	f2e9f4ed 	movk	x13, #0x4fa7, lsl #48
+   15e14:	f2a875ae 	movk	x14, #0x43ad, lsl #16
+   15e18:	910005ab 	add	x11, x13, #0x1
+   15e1c:	f2c1dc8e 	movk	x14, #0xee4, lsl #32
+   15e20:	ca0d016b 	eor	x11, x11, x13
+   15e24:	f940066d 	ldr	x13, [x19, #8]
+   15e28:	f2ee982e 	movk	x14, #0x74c1, lsl #48
+   15e2c:	b27f01cf 	orr	x15, x14, #0x2
+   15e30:	a900358b 	stp	x11, x13, [x12]
+   15e34:	d284678d 	mov	x13, #0x233c                	// #9020
+   15e38:	d291ad0c 	mov	x12, #0x8d68                	// #36200
+   15e3c:	f2b6a04d 	movk	x13, #0xb502, lsl #16
+   15e40:	f2b9342c 	movk	x12, #0xc9a1, lsl #16
+   15e44:	ca0e01eb 	eor	x11, x15, x14
+   15e48:	f2c4e48d 	movk	x13, #0x2724, lsl #32
+   15e4c:	f2de6c2c 	movk	x12, #0xf361, lsl #32
+   15e50:	8b0b010b 	add	x11, x8, x11
+   15e54:	f2f44c2d 	movk	x13, #0xa261, lsl #48
+   15e58:	f2e905ec 	movk	x12, #0x482f, lsl #48
+   15e5c:	8b0b112b 	add	x11, x9, x11, lsl #4
+   15e60:	b24005af 	orr	x15, x13, #0x3
+   15e64:	b27e018e 	orr	x14, x12, #0x4
+   15e68:	ca0d01ed 	eor	x13, x15, x13
+   15e6c:	d299ff2f 	mov	x15, #0xcff9                	// #53241
+   15e70:	ca0c01cc 	eor	x12, x14, x12
+   15e74:	f9400a6e 	ldr	x14, [x19, #16]
+   15e78:	f2bb64ef 	movk	x15, #0xdb27, lsl #16
+   15e7c:	8b0d010d 	add	x13, x8, x13
+   15e80:	f2d4f7cf 	movk	x15, #0xa7be, lsl #32
+   15e84:	f2f77c4f 	movk	x15, #0xbbe2, lsl #48
+   15e88:	a900396c 	stp	x12, x14, [x11]
+   15e8c:	d283586e 	mov	x14, #0x1ac3                	// #6851
+   15e90:	8b0d112b 	add	x11, x9, x13, lsl #4
+   15e94:	91000dec 	add	x12, x15, #0x3
+   15e98:	f9400e6d 	ldr	x13, [x19, #24]
+   15e9c:	f2a6d90e 	movk	x14, #0x36c8, lsl #16
+   15ea0:	ca0f018c 	eor	x12, x12, x15
+   15ea4:	f2d2c9ee 	movk	x14, #0x964f, lsl #32
+   15ea8:	a900356c 	stp	x12, x13, [x11]
+   15eac:	d285ca0d 	mov	x13, #0x2e50                	// #11856
+   15eb0:	f2e18b4e 	movk	x14, #0xc5a, lsl #48
+   15eb4:	f2a6f1ad 	movk	x13, #0x378d, lsl #16
+   15eb8:	5280012c 	mov	w12, #0x9                   	// #9
+   15ebc:	b27e01cf 	orr	x15, x14, #0x4
+   15ec0:	f2c5908d 	movk	x13, #0x2c84, lsl #32
+   15ec4:	ca0e01eb 	eor	x11, x15, x14
+   15ec8:	f2fec82d 	movk	x13, #0xf641, lsl #48
+   15ecc:	d2810e4f 	mov	x15, #0x872                 	// #2162
+   15ed0:	8b0b010b 	add	x11, x8, x11
+   15ed4:	f940126e 	ldr	x14, [x19, #32]
+   15ed8:	aa0c01ac 	orr	x12, x13, x12
+   15edc:	8b0b112b 	add	x11, x9, x11, lsl #4
+   15ee0:	f2b35c2f 	movk	x15, #0x9ae1, lsl #16
+   15ee4:	ca0d018c 	eor	x12, x12, x13
+   15ee8:	f2c3b9cf 	movk	x15, #0x1dce, lsl #32
+   15eec:	528000ad 	mov	w13, #0x5                   	// #5
+   15ef0:	f2eea18f 	movk	x15, #0x750c, lsl #48
+   15ef4:	a900396c 	stp	x12, x14, [x11]
+   15ef8:	d283eb4c 	mov	x12, #0x1f5a                	// #8026
+   15efc:	aa0d01ed 	orr	x13, x15, x13
+   15f00:	f2b8f80c 	movk	x12, #0xc7c0, lsl #16
+   15f04:	ca0f01ab 	eor	x11, x13, x15
+   15f08:	f2c991ac 	movk	x12, #0x4c8d, lsl #32
+   15f0c:	d290b18d 	mov	x13, #0x858c                	// #34188
+   15f10:	f2f0012c 	movk	x12, #0x8009, lsl #48
+   15f14:	f2b3cbed 	movk	x13, #0x9e5f, lsl #16
+   15f18:	8b0b010b 	add	x11, x8, x11
+   15f1c:	f2c82aed 	movk	x13, #0x4157, lsl #32
+   15f20:	9100098e 	add	x14, x12, #0x2
+   15f24:	8b0b112b 	add	x11, x9, x11, lsl #4
+   15f28:	f2fcfb6d 	movk	x13, #0xe7db, lsl #48
+   15f2c:	ca0c01cc 	eor	x12, x14, x12
+   15f30:	91001dae 	add	x14, x13, #0x7
+   15f34:	8b0c0108 	add	x8, x8, x12
+   15f38:	d2884b0c 	mov	x12, #0x4258                	// #16984
+   15f3c:	ca0d01cd 	eor	x13, x14, x13
+   15f40:	f2bd35ac 	movk	x12, #0xe9ad, lsl #16
+   15f44:	f94007ee 	ldr	x14, [sp, #8]
+   15f48:	f2c28e0c 	movk	x12, #0x1470, lsl #32
+   15f4c:	8b081128 	add	x8, x9, x8, lsl #4
+   15f50:	f2eae7cc 	movk	x12, #0x573e, lsl #48
+   15f54:	a900396d 	stp	x13, x14, [x11]
+   15f58:	b2400989 	orr	x9, x12, #0x7
+   15f5c:	f9401a6b 	ldr	x11, [x19, #48]
+   15f60:	ca0c0129 	eor	x9, x9, x12
+   15f64:	a9002d09 	stp	x9, x11, [x8]
+   15f68:	a9077d5f 	stp	xzr, xzr, [x10, #112]
+   15f6c:	17fffed9 	b	15ad0 <__libc_init@plt-0xfdb0>
+
+LOADER final transfer
+
+/home/a1/twoyi-work/a0/apk-res/resources/lib/arm64-v8a/libloader.so:     file format elf64-littleaarch64
+
+
+Disassembly of section .text:
+
+0000000000010748 <.text+0xa918>:
+   10748:	d00000e8 	adrp	x8, 2e000 <dlerror@plt+0x8440>
+   1074c:	d00000e9 	adrp	x9, 2e000 <dlerror@plt+0x8440>
+   10750:	5289530b 	mov	w11, #0x4a98                	// #19096
+   10754:	b94c4508 	ldr	w8, [x8, #3140]
+   10758:	b94c4929 	ldr	w9, [x9, #3144]
+   1075c:	52914b8c 	mov	w12, #0x8a5c                	// #35420
+   10760:	5296acea 	mov	w10, #0xb567                	// #46439
+   10764:	72b516eb 	movk	w11, #0xa8b7, lsl #16
+   10768:	72aee72c 	movk	w12, #0x7739, lsl #16
+   1076c:	528eb46d 	mov	w13, #0x75a3                	// #30115
+   10770:	72aae90a 	movk	w10, #0x5748, lsl #16
+   10774:	4a0b010b 	eor	w11, w8, w11
+   10778:	72b118cd 	movk	w13, #0x88c6, lsl #16
+   1077c:	4a0c012c 	eor	w12, w9, w12
+   10780:	4a0a0108 	eor	w8, w8, w10
+   10784:	4a0d0129 	eor	w9, w9, w13
+   10788:	2a0c016a 	orr	w10, w11, w12
+   1078c:	f85f83a1 	ldur	x1, [x29, #-8]
+   10790:	2a2a03ea 	mvn	w10, w10
+   10794:	2a090108 	orr	w8, w8, w9
+   10798:	5285f9a9 	mov	w9, #0x2fcd                	// #12237
+   1079c:	2a280148 	orn	w8, w10, w8
+   107a0:	72ba5749 	movk	w9, #0xd2ba, lsl #16
+   107a4:	529ffd2a 	mov	w10, #0xffe9                	// #65513
+   107a8:	2a2803e8 	mvn	w8, w8
+   107ac:	72a07b0a 	movk	w10, #0x3d8, lsl #16
+   107b0:	d503201f 	nop
+   107b4:	10015562 	adr	x2, 13260 <__libc_init@plt-0x12620>
+   107b8:	0b090108 	add	w8, w8, w9
+   107bc:	528002c9 	mov	w9, #0x16                  	// #22
+   107c0:	72a784e9 	movk	w9, #0x3c27, lsl #16
+   107c4:	0a28014b 	bic	w11, w10, w8
+   107c8:	0a090109 	and	w9, w8, w9
+   107cc:	aa1e03e3 	mov	x3, x30
+   107d0:	94000b13 	bl	1341c <__libc_init@plt-0x12464>
+   107d4:	aa0303fe 	mov	x30, x3
+   107d8:	52977329 	mov	w9, #0xbb99                	// #48025
+   107dc:	72baa4c9 	movk	w9, #0xd526, lsl #16
+   107e0:	2a090108 	orr	w8, w8, w9
+   107e4:	529e56c9 	mov	w9, #0xf2b6                	// #62134
+   107e8:	72b5ff89 	movk	w9, #0xaffc, lsl #16
+   107ec:	6b09011f 	cmp	w8, w9
+   107f0:	94005414 	bl	25840 <__libc_init@plt-0x40>
+   107f4:	52887288 	mov	w8, #0x4394                	// #17300
+   107f8:	d503201f 	nop
+   107fc:	100ef321 	adr	x1, 2e660 <dlerror@plt+0x8aa0>
+   10800:	72b40408 	movk	w8, #0xa020, lsl #16
+   10804:	17fff5dc 	b	df74 <__libc_init@plt-0x1790c>
+
+LOADER trampoline
+
+/home/a1/twoyi-work/a0/apk-res/resources/lib/arm64-v8a/libloader.so:     file format elf64-littleaarch64
+
+
+Disassembly of section .text:
+
+0000000000025840 <.text+0x1fa10>:
+   25840:	9100003f 	mov	sp, x1
+   25844:	aa0003e1 	mov	x1, x0
+   25848:	aa0203e0 	mov	x0, x2
+   2584c:	d61f0020 	br	x1
+
+LOADER table helper
+
+/home/a1/twoyi-work/a0/apk-res/resources/lib/arm64-v8a/libloader.so:     file format elf64-littleaarch64
+
+
+Disassembly of section .text:
+
+0000000000025764 <.text+0x1f934>:
+   25764:	f9000348 	str	x8, [x26]
+   25768:	90000028 	adrp	x8, 29000 <dlerror@plt+0x3440>
+   2576c:	f9476d08 	ldr	x8, [x8, #3800]
+   25770:	f9000748 	str	x8, [x26, #8]
+   25774:	90000028 	adrp	x8, 29000 <dlerror@plt+0x3440>
+   25778:	f9477108 	ldr	x8, [x8, #3808]
+   2577c:	d65f03c0 	ret
+   25780:	910003e8 	mov	x8, sp
+   25784:	d1004115 	sub	x21, x8, #0x10
+   25788:	910002bf 	mov	sp, x21
+   2578c:	910003e9 	mov	x9, sp
+   25790:	d1004136 	sub	x22, x9, #0x10
+   25794:	910002df 	mov	sp, x22
+   25798:	d65f03c0 	ret
+   2579c:	d503201f 	nop
+   257a0:	10ff4168 	adr	x8, 23fcc <__libc_init@plt-0x18b4>
+   257a4:	a90dff48 	stp	x8, xzr, [x26, #216]
+   257a8:	1400005e 	b	25920 <__errno@plt>
+
+GUEST entry
+
+/home/a1/twoyi-work/extract/075/rootfs/system/bin/linker64:     file format elf64-littleaarch64
+
+
+Disassembly of section .text:
+
+00000000000237d0 <__dl__start>:
+   237d0:	910003e0 	mov	x0, sp
+   237d4:	97ffe2e2 	bl	1c35c <__dl___linker_init>
+   237d8:	d61f0000 	br	x0
+
+GUEST linker calls libc init
+
+/home/a1/twoyi-work/extract/075/rootfs/system/bin/linker64:     file format elf64-littleaarch64
+
+
+Disassembly of section .text:
+
+000000000001c4a8 <__dl___linker_init+0x14c>:
+   1c4a8:	910943e0 	add	x0, sp, #0x250
+   1c4ac:	94027b8a 	bl	bb2d4 <__dl____libc_init>
+   1c4b0:	910943e0 	add	x0, sp, #0x250
+   1c4b4:	940249d0 	bl	aebf4 <__dl__Z31__libc_init_main_thread_dynamicR19KernelArgumentBlock>

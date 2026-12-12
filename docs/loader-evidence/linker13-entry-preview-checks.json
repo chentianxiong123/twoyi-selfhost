@@ -1,0 +1,93 @@
+{
+  "scope": "Only direct getauxval calls in the two named Android 13 startup functions; no whole-callgraph absence claim",
+  "direct_auxv_calls": [
+    {
+      "file": "linker13-init.dis",
+      "tag": 7,
+      "instructions": [
+        "   b307c:\t528000e0 \tmov\tw0, #0x7                   \t// #7",
+        "   b3080:\t94012444 \tbl\tfc190 <__dl_getauxval>"
+      ]
+    },
+    {
+      "file": "linker13-init.dis",
+      "tag": 3,
+      "instructions": [
+        "   b3088:\t52800060 \tmov\tw0, #0x3                   \t// #3",
+        "   b308c:\t94012441 \tbl\tfc190 <__dl_getauxval>"
+      ]
+    },
+    {
+      "file": "linker13-init.dis",
+      "tag": 5,
+      "instructions": [
+        "   b3094:\t528000a0 \tmov\tw0, #0x5                   \t// #5",
+        "   b3098:\t9401243e \tbl\tfc190 <__dl_getauxval>"
+      ]
+    },
+    {
+      "file": "linker13-post-relocation.dis",
+      "tag": 9,
+      "instructions": [
+        "   b3498:\t52800120 \tmov\tw0, #0x9                   \t// #9",
+        "   b349c:\t9401233d \tbl\tfc190 <__dl_getauxval>"
+      ]
+    },
+    {
+      "file": "linker13-post-relocation.dis",
+      "tag": 26,
+      "instructions": [
+        "   b3600:\t52800340 \tmov\tw0, #0x1a                  \t// #26",
+        "   b3604:\t940122e3 \tbl\tfc190 <__dl_getauxval>"
+      ]
+    },
+    {
+      "file": "linker13-post-relocation.dis",
+      "tag": 23,
+      "instructions": [
+        "   b365c:\t528002e0 \tmov\tw0, #0x17                  \t// #23",
+        "   b3660:\t940122cc \tbl\tfc190 <__dl_getauxval>"
+      ]
+    },
+    {
+      "file": "linker13-post-relocation.dis",
+      "tag": 3,
+      "instructions": [
+        "   b3a44:\t52800060 \tmov\tw0, #0x3                   \t// #3",
+        "   b3a48:\t940121d2 \tbl\tfc190 <__dl_getauxval>"
+      ]
+    },
+    {
+      "file": "linker13-post-relocation.dis",
+      "tag": 5,
+      "instructions": [
+        "   b3a50:\t528000a0 \tmov\tw0, #0x5                   \t// #5",
+        "   b3a54:\t940121cf \tbl\tfc190 <__dl_getauxval>"
+      ]
+    },
+    {
+      "file": "linker13-post-relocation.dis",
+      "tag": 9,
+      "instructions": [
+        "   b3a5c:\t52800120 \tmov\tw0, #0x9                   \t// #9",
+        "   b3a60:\t940121cc \tbl\tfc190 <__dl_getauxval>"
+      ]
+    },
+    {
+      "file": "linker13-post-relocation.dis",
+      "tag": 33,
+      "instructions": [
+        "   b3cc0:\t52800420 \tmov\tw0, #0x21                  \t// #33",
+        "   b3cc4:\t94012133 \tbl\tfc190 <__dl_getauxval>"
+      ]
+    }
+  ],
+  "tag8_in_these_direct_calls": false,
+  "target_execution": false,
+  "sample_hashes": {
+    "/home/a1/twoyi-work/extract/075/rootfs/system/lib64/libc.so": "b62991e46998d06938546181d37d7a784cac2d2857f2a5590dc3bbbda5881d28",
+    "/home/a1/twoyi-work/extract/ios/erofs_out/apex/com.android.runtime/lib64/bionic/libc.so": "3c5c0666e26bda6c4411d4fe90f4e9b25a7c283216fef419f4203bbf9d82af65",
+    "/home/a1/twoyi-work/extract/075/rootfs/system/bin/linker64": "0069dc067b9fcb282fbe85fdbd8112e348486540cf7ca9a511d0b7ddeb79f34f",
+    "/home/a1/twoyi-work/extract/ios/erofs_out/apex/com.android.runtime/bin/linker64": "b63e87980bccd7cc2798ecbe3c892aee41e4db04ed5b9804ee15c5244b1e5038"
+  }
+}
