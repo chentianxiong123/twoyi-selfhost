@@ -3,7 +3,7 @@
 按用户要求，**上游项目源码不纳入本仓库**。包括两类，均在仓库外：
 
 ```
-/home/a1/upstream-src/
+/mnt/shared/ref-project/twoyi/
 ├── source-evidence/     # 整树/稀疏 checkout（twoyi、wayondroid、chroot-ng、waydroid、haven 等）
 └── docs-excerpts/       # 文档里保存的单文件源码摘录（AOSP13、反编译类、elfloader/cosmic/bifrost/idroid 等）
 ```
@@ -31,10 +31,10 @@
 
 | 旧路径 | 现位置 |
 |---|---|
-| `source-evidence/<dir>/...` | `/home/a1/upstream-src/source-evidence/<dir>/...` |
-| `web-evidence/2026-12-11/<上游文件>` | `/home/a1/upstream-src/docs-excerpts/web-evidence/2026-12-11/<上游文件>` |
-| `a0-evidence/*.java` | `/home/a1/upstream-src/docs-excerpts/a0-evidence/*.java` |
-| `loader-evidence/graphics-control/TwoyiControlService13.java` | `/home/a1/upstream-src/docs-excerpts/loader-evidence/graphics-control/TwoyiControlService13.java` |
+| `source-evidence/<dir>/...` | `/mnt/shared/ref-project/twoyi/source-evidence/<dir>/...` |
+| `web-evidence/2026-12-11/<上游文件>` | `/mnt/shared/ref-project/twoyi/docs-excerpts/web-evidence/2026-12-11/<上游文件>` |
+| `a0-evidence/*.java` | `/mnt/shared/ref-project/twoyi/docs-excerpts/a0-evidence/*.java` |
+| `loader-evidence/graphics-control/TwoyiControlService13.java` | `/mnt/shared/ref-project/twoyi/docs-excerpts/loader-evidence/graphics-control/TwoyiControlService13.java` |
 
 已移出的单文件摘录共 **101 个**、约 3.8 MB，前缀类别：
 `aosp13-*`、`art-*`、`baseline-*`、`bifrost-*`、`cosmic-*`、`elfloader-*`、`idroid-*`、

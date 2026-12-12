@@ -11,7 +11,7 @@
 > `~/桌面/两仪Twoyi项目参考与分析` 现已是指向 `docs/` 的软链，旧文档里的绝对路径仍可用。
 >
 > 上游**整树与单文件源码摘录都不入库**：完整 checkout 与 AOSP/反编译/参考实现源码分别在
-> `/home/a1/upstream-src/source-evidence/` 与 `/home/a1/upstream-src/docs-excerpts/`。
+> `/mnt/shared/ref-project/twoyi/source-evidence/` 与 `/mnt/shared/ref-project/twoyi/docs-excerpts/`。
 > 仓库内只保留指针 `docs/upstream-sources.md` 与逐文件校验 `docs/upstream-provenance/`；
 > 旧的 `source-evidence/<dir>/...`、`web-evidence/.../<上游文件>` 路径按该说明映射到外部目录。
 > 仅未入库的是 Python `__pycache__` 缓存与代码构建中间产物（见 `.gitignore`）。
@@ -81,7 +81,7 @@ adb -s 192.168.31.124:5555 shell cat /data/data/com.twoyi.sandboxprobe/files/use
 | 位置 | 内容 | 说明 |
 |---|---|---|
 | Debian `ssh debian:~/twoyi-work/` | 三版原始包、解包 rootfs（4.6G）、a0/ghidra 工程、tools | 体积大，按需重建；命令见 `docs/00-资产位置索引.md` 第二节 |
-| 本机 `/home/a1/upstream-src/` | `source-evidence/`（整树）与 `docs-excerpts/`（单文件源码摘录） | **按要求不入库**；来源与固定 commit 见 `docs/upstream-sources.md` |
+| 本机 `/mnt/shared/ref-project/twoyi/` | `source-evidence/`（整树）与 `docs-excerpts/`（单文件源码摘录） | **按要求不入库**；来源与固定 commit 见 `docs/upstream-sources.md` |
 | `~/文档/` 4 份历史归档 | 项目开始前的调研资料 | 只读归档，按项目约定不移动、不整理 |
 | 测试设备 | 探针 APK、App 私有 fixture | 只写 `/data` |
 
