@@ -1,4 +1,4 @@
-repo: /home/a1/upstream-src/source-evidence/wayondroid-99f64b19
+repo: /mnt/shared/ref-project/twoyi/source-evidence/wayondroid-99f64b19
 remote: https://github.com/yoro1836/wayondroid.git
 head: 99f64b19a62500f03ee3b82175fe06ebcf54299c
 branch: HEAD

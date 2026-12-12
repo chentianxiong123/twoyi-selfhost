@@ -1,4 +1,4 @@
-repo: /home/a1/upstream-src/source-evidence/twoyi-upstream-dd052a07a812
+repo: /mnt/shared/ref-project/twoyi/source-evidence/twoyi-upstream-dd052a07a812
 remote: https://github.com/twoyi/twoyi.git
 head: dd052a07a812e742ec7583da393466ccc066a8b1
 branch: HEAD
