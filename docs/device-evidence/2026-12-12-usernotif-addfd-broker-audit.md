@@ -263,3 +263,16 @@ adb -s 192.168.31.124:5555 shell '/data/local/tmp/ctest order /guest/file 0'
 | `2026-12-12-usernotif-addfd-broker-audit.md` | 本审查 |
 | `2026-12-12-usernotif-addfd-api-order-test.c` | §7 的最小验证工具源码 |
 | `2026-12-12-usernotif-addfd-ebadf-report.md` | 相邻的 A 交付（根因实验与修复），本审查引用其数据 |
+
+---
+
+## 10. 追加判断（2026-12-13）：ADDFD 对符号链接的语义缺口
+
+**J21【已证】USER_NOTIF/ADDFD 不能忠实服务 linker 的 `O_PATH|O_NOFOLLOW` 符号链接第一跳。**
+
+- Android 13 linker trace 的第一跳是 `openat(dirfd,"true",O_PATH|O_NOFOLLOW)` → `fstat` → `readlinkat(fd,"")="toybox"`（`path-trap/android13-true.strace:20-22`）。
+- 内核事实（3×设备实验，`path-trap/opath_symlink_semantics.c`）：只有 `O_PATH|O_NOFOLLOW` 能拿到“符号链接自身”；`O_RDONLY|O_NOFOLLOW` 返回 `ELOOP`；跟随则拿到目标文件、`readlinkat(fd,"")` 返回 `ENOENT`。
+- ADDFD 的 `fget()` 拒收 O_PATH，因此没有非 O_PATH 的等价物；`inject_flags &= ~O_PATH` 只对普通文件/目录成立，对符号链接是**语义性失配**，不是偶发 EBADF。
+- 现有 3 个 USER_NOTIF 用例不含符号链接，3/3 PASS 不覆盖真实 linker 路径。
+- 影响：P1 路径层应改为 **TRAP（handler 在 guest 进程内执行真实 openat/readlinkat）** 或 loader；USER_NOTIF 仅保留给非 O_PATH 的打开/注入。详细证据与任务 C 合约见 `2026-12-13-usernotif-opath-symlink-semantics.md`、`../2026-12-13-task-c-linker-path-fd-contract.md`。
+
