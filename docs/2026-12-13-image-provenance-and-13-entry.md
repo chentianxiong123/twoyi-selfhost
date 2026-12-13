@@ -76,6 +76,7 @@ ROOT=~/twoyi-work/selfhost-research/android13-path-overlay
 - **13 样本仍可作为 guest 侧 fixture：** stock AOSP 13 linker/libc/ART/framework/HAL 是真实的；用它验证路径层、exec、bootstrap 顺序、绝对软链策略是有价值的。
 - **真正的产品缺口是宿主/桥接层：** `/dev/vbinder`、`/dev/twoyi-display`、gfxstream minor 6、`TwoyiControlService` 的宿主侧契约。0.7.5 的 Android 宿主只到 8.1；要做 13 产品，需要新建或移植这一层。
 - **loader shim 的目标要改成 13 stock linker**（bootstrap/runtime），不是 0.7.5 的 147KB libloader；0.7.5 loader 只作为 8.1 参考。
+- M1 最小 rootfs 已落地：`docs/2026-12-13-guest13-min-rootfs.md`、`path-trap/tools/make_guest13_min.py`、`path-trap/guest13-min.manifest`（23 文件 / 8,726,339 B，QEMU_RC=0）。
 
 ## 5. 证据边界
 
