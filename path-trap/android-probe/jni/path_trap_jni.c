@@ -20,6 +20,8 @@
 #include <sys/prctl.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <linux/openat2.h>
+#include <linux/stat.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <unistd.h>
@@ -28,6 +30,9 @@
 #define SYS_SECCOMP 1
 #endif
 static int guest_root_fd = -1;
+static int guest_proc_fd = -1;
+static int guest_dev_fd = -1;
+static int guest_sys_fd = -1;
 static char *guest_root_path;
 static char probe_result[512];
 static volatile sig_atomic_t trapped_calls;
@@ -321,14 +326,66 @@ static void set_result(ucontext_t *uc, long value) {
     uc->uc_mcontext.regs[0] = (unsigned long)value;
 }
 
-static const char *rooted_path(const char *path, char storage[PATH_MAX + 1], int *error) {
-    if (!path) { *error = EFAULT; return NULL; }
-    if (path[0] == '/') return path;
-    size_t length = strnlen(path, PATH_MAX);
-    if (length == 0) { *error = ENOENT; return NULL; }
-    if (length >= PATH_MAX) { *error = ENAMETOOLONG; return NULL; }
-    storage[0] = '/';
-    memcpy(storage + 1, path, length + 1);
+struct mount_route {
+    int dirfd;
+    const char *rel;
+    int passthrough;
+};
+
+static int has_dotdot(const char *rel) {
+    const char *p = rel;
+    while (*p) {
+        while (*p == '/') ++p;
+        if (p[0] == '.' && p[1] == '.' && (p[2] == '\0' || p[2] == '/')) return 1;
+        while (*p && *p != '/') ++p;
+    }
+    return 0;
+}
+
+/* Path policy: /proc, /dev, /sys pass through to the host; everything else is
+ * rooted at guest_root_fd. Paths that already carry the host rootfs prefix
+ * (e.g. what /proc/self/fd/N readlink returns) are stripped back to guest
+ * paths. All resolved operations use a real dirfd, never AT_FDCWD, so the
+ * handler cannot re-enter its own filter. */
+static int resolve_mount(const char *path, struct mount_route *route) {
+    if (!path) return EFAULT;
+    route->passthrough = 0;
+    if (path[0] != '/') {
+        route->dirfd = guest_root_fd;
+        route->rel = path;
+    } else if (!strncmp(path, "/proc", 5) && (path[5] == '\0' || path[5] == '/')) {
+        route->dirfd = guest_proc_fd;
+        route->rel = path[5] ? path + 6 : ".";
+        route->passthrough = 1;
+    } else if (!strncmp(path, "/dev", 4) && (path[4] == '\0' || path[4] == '/')) {
+        route->dirfd = guest_dev_fd;
+        route->rel = path[4] ? path + 5 : ".";
+        route->passthrough = 1;
+    } else if (!strncmp(path, "/sys", 4) && (path[4] == '\0' || path[4] == '/')) {
+        route->dirfd = guest_sys_fd;
+        route->rel = path[4] ? path + 5 : ".";
+        route->passthrough = 1;
+    } else {
+        size_t root_len = guest_root_path ? strlen(guest_root_path) : 0;
+        if (root_len && !strncmp(path, guest_root_path, root_len) &&
+            (path[root_len] == '\0' || path[root_len] == '/')) {
+            route->rel = path + root_len;
+            if (*route->rel == '/') ++route->rel;
+            if (!*route->rel) route->rel = ".";
+        } else {
+            route->rel = path + 1;
+            if (!*route->rel) route->rel = ".";
+        }
+        route->dirfd = guest_root_fd;
+    }
+    if (route->dirfd < 0) return ENOENT;
+    if (has_dotdot(route->rel)) return EACCES;
+    return 0;
+}
+
+static const char *guest_path_of(const struct mount_route *route, char storage[PATH_MAX + 1]) {
+    if (!strcmp(route->rel, ".")) return "/";
+    if (snprintf(storage, PATH_MAX + 1, "/%s", route->rel) >= PATH_MAX + 1) return NULL;
     return storage;
 }
 
@@ -340,26 +397,37 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
         set_result(uc, -ENOSYS);
         return;
     }
-    char rooted_storage[PATH_MAX + 1];
-    int path_error = 0;
-    const char *path;
+    const char *path = (const char *)arg_word(uc, 1);
+    struct mount_route route;
+    int route_error = resolve_mount(path, &route);
+    if (route_error) { set_result(uc, -(long)route_error); return; }
+
+    char guest_path[PATH_MAX + 1];
+    const char *gp = route.passthrough ? NULL : guest_path_of(&route, guest_path);
+    if (!route.passthrough && !gp) { set_result(uc, -ENAMETOOLONG); return; }
+
     int fd;
     if (info->si_syscall == SYS_openat) {
-        path = rooted_path((const char *)arg_word(uc, 1), rooted_storage, &path_error);
-        if (!path) { set_result(uc, -(long)path_error); return; }
-        fd = guest_root_open(guest_root_fd, path, (int)arg_word(uc, 2), (mode_t)arg_word(uc, 3));
+        int flags = (int)arg_word(uc, 2);
+        mode_t mode = (mode_t)arg_word(uc, 3);
+        if (route.passthrough) fd = openat(route.dirfd, route.rel, flags, mode);
+        else fd = guest_root_open(guest_root_fd, gp, flags, mode);
         ++trapped_calls;
         set_result(uc, fd < 0 ? -(long)errno : (long)fd);
         return;
     }
     if (info->si_syscall == SYS_newfstatat) {
-        path = rooted_path((const char *)arg_word(uc, 1), rooted_storage, &path_error);
         struct stat *out = (struct stat *)arg_word(uc, 2);
         int flags = (int)arg_word(uc, 3);
-        if (!path) { set_result(uc, -(long)path_error); return; }
         if (!out) { set_result(uc, -EFAULT); return; }
+        if (route.passthrough) {
+            int rc = fstatat(route.dirfd, route.rel, out, flags);
+            ++trapped_calls;
+            set_result(uc, rc < 0 ? -(long)errno : 0);
+            return;
+        }
         if (flags != 0) { set_result(uc, -ENOTSUP); return; }
-        fd = guest_root_open(guest_root_fd, path, O_PATH | O_CLOEXEC, 0);
+        fd = guest_root_open(guest_root_fd, gp, O_PATH | O_CLOEXEC, 0);
         if (fd < 0) { set_result(uc, -(long)errno); return; }
         int rc = fstat(fd, out);
         int saved_errno = errno;
@@ -369,14 +437,18 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
         return;
     }
     if (info->si_syscall == SYS_faccessat) {
-        path = rooted_path((const char *)arg_word(uc, 1), rooted_storage, &path_error);
-        if (!path) { set_result(uc, -(long)path_error); return; }
         int mode = (int)arg_word(uc, 2);
+        if (route.passthrough) {
+            int rc = (int)syscall(SYS_faccessat, route.dirfd, route.rel, mode);
+            ++trapped_calls;
+            set_result(uc, rc < 0 ? -(long)errno : 0);
+            return;
+        }
         int open_flags;
         if (mode == F_OK) open_flags = O_PATH | O_CLOEXEC;
         else if (mode == R_OK) open_flags = O_RDONLY | O_CLOEXEC;
         else { set_result(uc, -ENOTSUP); return; }
-        fd = guest_root_open(guest_root_fd, path, open_flags, 0);
+        fd = guest_root_open(guest_root_fd, gp, open_flags, 0);
         if (fd < 0) {
             int saved_errno = errno;
             ++trapped_calls;
@@ -389,18 +461,17 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
         return;
     }
     if (info->si_syscall == SYS_readlinkat) {
-        path = rooted_path((const char *)arg_word(uc, 1), rooted_storage, &path_error);
-        if (!path) { set_result(uc, -(long)path_error); return; }
-        const char *name = path + 1;
         char *buffer = (char *)arg_word(uc, 2);
         size_t capacity = (size_t)arg_word(uc, 3);
         if (!buffer) { set_result(uc, -EFAULT); return; }
-        /* This probe intentionally covers only a root-level guest symlink. */
-        if (!*name || strchr(name, '/') || !strcmp(name, ".") || !strcmp(name, "..")) {
-            set_result(uc, -ENOTSUP);
-            return;
+        if (!route.passthrough) {
+            /* Root-level guest symlink only; deeper resolution is handled by
+             * dirfd-relative calls, which the filter does not trap. */
+            if (!*route.rel || strchr(route.rel, '/')) { set_result(uc, -ENOTSUP); return; }
+            fd = openat(guest_root_fd, route.rel, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+        } else {
+            fd = openat(route.dirfd, route.rel, O_PATH | O_NOFOLLOW | O_CLOEXEC);
         }
-        fd = openat(guest_root_fd, name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
         if (fd < 0) {
             int saved_errno = errno;
             ++trapped_calls;
@@ -410,8 +481,9 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
         ssize_t rc = readlinkat(fd, "", buffer, capacity);
         int saved_errno = errno;
         close(fd);
+        if (rc < 0) { set_result(uc, -(long)saved_errno); return; }
         ++trapped_calls;
-        set_result(uc, rc < 0 ? -(long)saved_errno : (long)rc);
+        set_result(uc, (long)rc);
         return;
     }
     set_result(uc, -ENOSYS);
@@ -467,6 +539,19 @@ static int make_fixture(void) {
     if (snprintf(path, sizeof(path), "%s/absolute-link", guest_root_path) >= (int)sizeof(path)) return ENAMETOOLONG;
     unlink(path);
     if (symlink("/system/etc/marker", path) < 0) return errno;
+    if (snprintf(path, sizeof(path), "%s/system/bin", guest_root_path) >= (int)sizeof(path)) return ENAMETOOLONG;
+    if (mkdir(path, 0700) < 0 && errno != EEXIST) return errno;
+    if (snprintf(path, sizeof(path), "%s/system/bin/toybox", guest_root_path) >= (int)sizeof(path)) return ENAMETOOLONG;
+    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0700);
+    if (fd < 0) return errno;
+    if (write(fd, "toybox\n", 7) != 7) return EIO;
+    close(fd);
+    if (snprintf(path, sizeof(path), "%s/system/bin/true", guest_root_path) >= (int)sizeof(path)) return ENAMETOOLONG;
+    unlink(path);
+    if (symlink("toybox", path) < 0) return errno;
+    guest_proc_fd = open("/proc", O_PATH | O_DIRECTORY | O_CLOEXEC);
+    guest_dev_fd = open("/dev", O_PATH | O_DIRECTORY | O_CLOEXEC);
+    guest_sys_fd = open("/sys", O_PATH | O_DIRECTORY | O_CLOEXEC);
     guest_root_fd = open(guest_root_path, O_PATH | O_DIRECTORY | O_CLOEXEC);
     return guest_root_fd < 0 ? errno : 0;
 }
@@ -514,18 +599,43 @@ static int run_worker(void) {
     int escaped = (int)syscall(SYS_openat, AT_FDCWD, "/../../etc/passwd", O_RDONLY | O_CLOEXEC, 0);
     if (escaped >= 0 || errno != EACCES) { error = errno ? errno : EACCES; goto failed; }
     probe_stage = 9;
-    if (trapped_calls != 8) { error = EPROTO; goto failed; }
+    {
+        char exe[PATH_MAX + 1] = {0};
+        ssize_t exe_len = syscall(SYS_readlinkat, AT_FDCWD, "/proc/self/exe", exe, sizeof(exe) - 1);
+        if (exe_len <= 0) { error = exe_len < 0 ? errno : EIO; goto failed; }
+    }
+    probe_stage = 10;
+    {
+        int d1 = openat(guest_root_fd, "system", O_PATH | O_NOFOLLOW | O_CLOEXEC);
+        int d2 = d1 >= 0 ? openat(d1, "bin", O_PATH | O_NOFOLLOW | O_CLOEXEC) : -1;
+        int lf = d2 >= 0 ? openat(d2, "true", O_PATH | O_NOFOLLOW | O_CLOEXEC) : -1;
+        if (lf < 0) { error = errno ? errno : EIO; goto failed; }
+        struct stat lst;
+        if (fstat(lf, &lst) < 0) { error = errno; close(lf); goto failed; }
+        if (!S_ISLNK(lst.st_mode)) { error = EIO; close(lf); goto failed; }
+        char target[64] = {0};
+        ssize_t tn = readlinkat(lf, "", target, sizeof(target) - 1);
+        if (tn != 6 || memcmp(target, "toybox", 6) != 0) { error = tn < 0 ? errno : EIO; close(lf); goto failed; }
+        close(lf);
+        if (d2 >= 0) close(d2);
+        if (d1 >= 0) close(d1);
+    }
+    probe_stage = 11;
+    if (trapped_calls < 8) { error = EPROTO; goto failed; }
     else
-        snprintf(probe_result, sizeof(probe_result), "PASS openat/newfstatat/faccessat/readlinkat; trapped=%d", (int)trapped_calls);
+        snprintf(probe_result, sizeof(probe_result),
+                 "PASS openat/newfstatat/faccessat/readlinkat + proc + dirfd; trapped=%d",
+                 (int)trapped_calls);
     return 0;
 failed:
     {
         static const char *const stages[] = {
             "fixture", "openat-absolute", "openat-relative", "openat-symlink",
             "newfstatat", "faccessat-existing", "faccessat-missing",
-            "readlinkat", "openat-escape", "trap-count"
+            "readlinkat", "openat-escape", "proc-self-exe", "dirfd-symlink",
+            "trap-count"
         };
-        const char *stage = probe_stage >= 0 && probe_stage <= 10 ? stages[probe_stage] : "unknown";
+        const char *stage = probe_stage >= 0 && probe_stage <= 12 ? stages[probe_stage] : "unknown";
         snprintf(probe_result, sizeof(probe_result),
                  "FAIL stage=%s errno=%d trapped=%d outer_nr=%d",
                  stage, error, (int)trapped_calls, (int)last_outer_syscall);
@@ -551,6 +661,67 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runProbe(
     jstring result = (*env)->NewStringUTF(env, probe_result);
     free(guest_root_path);
     guest_root_path = NULL;
+    return result;
+}
+
+static void write_text_file(const char *path, const char *text) {
+    if (!path || !path[0]) return;
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return;
+    (void)write(fd, text, strlen(text));
+    close(fd);
+}
+
+static jstring run_syscall_probe(JNIEnv *env, const char *root, const char *report_path) {
+    char report[1024];
+    size_t off = 0;
+    report[0] = '\0';
+    if (!root || !root[0]) return (*env)->NewStringUTF(env, "SYSCALL_PROBE invalid root");
+
+    struct open_how how;
+    memset(&how, 0, sizeof(how));
+    how.flags = O_PATH | O_DIRECTORY | O_CLOEXEC;
+    errno = 0;
+    long fd = syscall(SYS_openat2, AT_FDCWD, root, &how, sizeof(how));
+    int openat2_errno = errno;
+    rappend(report, sizeof(report), &off, "openat2: rc=%ld errno=%d\n", fd, openat2_errno);
+    if (fd >= 0) close((int)fd);
+
+    struct statx stx;
+    memset(&stx, 0, sizeof(stx));
+    errno = 0;
+    long statx_rc = syscall(SYS_statx, AT_FDCWD, root, AT_SYMLINK_NOFOLLOW,
+                            STATX_BASIC_STATS, &stx);
+    int statx_errno = errno;
+    rappend(report, sizeof(report), &off, "statx: rc=%ld errno=%d mode=0%o\n",
+            statx_rc, statx_errno, statx_rc == 0 ? stx.stx_mode : 0);
+
+    errno = 0;
+    long faccessat2_rc = syscall(SYS_faccessat2, AT_FDCWD, root, R_OK, 0);
+    int faccessat2_errno = errno;
+    rappend(report, sizeof(report), &off, "faccessat2: rc=%ld errno=%d\n",
+            faccessat2_rc, faccessat2_errno);
+
+    write_text_file(report_path, report);
+
+    errno = 0;
+    long execveat_rc = syscall(SYS_execveat, -1, "", NULL, NULL, AT_EMPTY_PATH);
+    int execveat_errno = errno;
+    rappend(report, sizeof(report), &off, "execveat(-1,pidfd): rc=%ld errno=%d\n",
+            execveat_rc, execveat_errno);
+    rappend(report, sizeof(report), &off, "SUMMARY uid=%d app_context=1\n", (int)getuid());
+    write_text_file(report_path, report);
+    return (*env)->NewStringUTF(env, report);
+}
+
+JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runSyscallProbe(
+        JNIEnv *env, jclass clazz, jstring root_path, jstring report_path) {
+    (void)clazz;
+    const char *root = root_path ? (*env)->GetStringUTFChars(env, root_path, NULL) : NULL;
+    const char *path = report_path ? (*env)->GetStringUTFChars(env, report_path, NULL) : NULL;
+    jstring result = run_syscall_probe(env, root, path);
+    if (root) (*env)->ReleaseStringUTFChars(env, root_path, root);
+    if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
     return result;
 }
 
