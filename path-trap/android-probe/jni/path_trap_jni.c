@@ -20,6 +20,7 @@
 #include <sys/prctl.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <linux/openat2.h>
 #include <linux/stat.h>
 #include <sys/syscall.h>
@@ -393,10 +394,25 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
     (void)signo;
     ucontext_t *uc = opaque;
     if (info) last_outer_syscall = info->si_syscall;
-    if (!info || info->si_code != SYS_SECCOMP || (int)arg_word(uc, 0) != AT_FDCWD) {
-        set_result(uc, -ENOSYS);
+    if (!info || info->si_code != SYS_SECCOMP) { set_result(uc, -ENOSYS); return; }
+    if (info->si_syscall == SYS_execve) {
+        const char *epath = (const char *)arg_word(uc, 0);
+        char *const *argv = (char *const *)arg_word(uc, 1);
+        char *const *envp = (char *const *)arg_word(uc, 2);
+        struct mount_route eroute;
+        int eroute_error = resolve_mount(epath, &eroute);
+        if (eroute_error) { set_result(uc, -(long)eroute_error); return; }
+        int efd = eroute.passthrough
+                ? openat(eroute.dirfd, eroute.rel, O_RDONLY | O_CLOEXEC)
+                : openat(guest_root_fd, eroute.rel, O_RDONLY | O_CLOEXEC);
+        if (efd < 0) { set_result(uc, -(long)errno); return; }
+        syscall(SYS_execveat, efd, "", argv, envp, AT_EMPTY_PATH);
+        int saved_errno = errno;
+        close(efd);
+        set_result(uc, -(long)saved_errno);
         return;
     }
+    if ((int)arg_word(uc, 0) != AT_FDCWD) { set_result(uc, -ENOSYS); return; }
     const char *path = (const char *)arg_word(uc, 1);
     struct mount_route route;
     int route_error = resolve_mount(path, &route);
@@ -515,6 +531,31 @@ static int install_filter(void) {
     memset(&sa, 0, sizeof(sa));
     sa.sa_sigaction = sigsys_handler;
     sa.sa_flags = SA_SIGINFO | SA_NODEFER;
+    sigemptyset(&sa.sa_mask);
+    if (sigaction(SIGSYS, &sa, NULL) < 0) return errno;
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0) return errno;
+    if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) < 0) return errno;
+    return 0;
+}
+
+static int install_exec_filter(void) {
+    struct sock_filter code[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_AARCH64, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_execve, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+    struct sock_fprog program = {
+        .len = (unsigned short)(sizeof(code) / sizeof(code[0])),
+        .filter = code,
+    };
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = sigsys_handler;
+    sa.sa_flags = SA_SIGINFO;
     sigemptyset(&sa.sa_mask);
     if (sigaction(SIGSYS, &sa, NULL) < 0) return errno;
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0) return errno;
@@ -720,6 +761,98 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runSyscallPro
     const char *root = root_path ? (*env)->GetStringUTFChars(env, root_path, NULL) : NULL;
     const char *path = report_path ? (*env)->GetStringUTFChars(env, report_path, NULL) : NULL;
     jstring result = run_syscall_probe(env, root, path);
+    if (root) (*env)->ReleaseStringUTFChars(env, root_path, root);
+    if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
+    return result;
+}
+
+static int copy_file(const char *src, const char *dst) {
+    int in = open(src, O_RDONLY | O_CLOEXEC);
+    if (in < 0) return -1;
+    int out = open(dst, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0700);
+    if (out < 0) { int saved = errno; close(in); errno = saved; return -1; }
+    char buf[65536];
+    for (;;) {
+        ssize_t n = read(in, buf, sizeof(buf));
+        if (n < 0) { int saved = errno; close(in); close(out); errno = saved; return -1; }
+        if (n == 0) break;
+        ssize_t done = 0;
+        while (done < n) {
+            ssize_t w = write(out, buf + done, (size_t)(n - done));
+            if (w < 0) { int saved = errno; close(in); close(out); errno = saved; return -1; }
+            done += w;
+        }
+    }
+    close(in);
+    close(out);
+    return 0;
+}
+
+static jstring run_exec_probe(JNIEnv *env, const char *root, const char *report_path) {
+    char report[1024];
+    size_t off = 0;
+    report[0] = '\0';
+    if (!root || !root[0]) return (*env)->NewStringUTF(env, "EXEC invalid root");
+    if (guest_root_fd < 0) guest_root_fd = open(root, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (guest_root_fd < 0) {
+        rappend(report, sizeof(report), &off, "EXEC root open errno=%d\n", errno);
+        write_text_file(report_path, report);
+        return (*env)->NewStringUTF(env, report);
+    }
+    free(guest_root_path);
+    guest_root_path = strdup(root);
+    if (!guest_root_path) return (*env)->NewStringUTF(env, "EXEC strdup failed");
+
+    char target[PATH_MAX + 1];
+    char marker[PATH_MAX + 1];
+    if (snprintf(target, sizeof(target), "%s/system/bin/exec_target", root) >= (int)sizeof(target) ||
+        snprintf(marker, sizeof(marker), "%s/exec_marker", root) >= (int)sizeof(marker)) {
+        rappend(report, sizeof(report), &off, "EXEC path too long\n");
+        write_text_file(report_path, report);
+        return (*env)->NewStringUTF(env, report);
+    }
+    unlink(marker);
+    if (copy_file("/system/bin/toybox", target) < 0) {
+        rappend(report, sizeof(report), &off, "EXEC copy toybox errno=%d\n", errno);
+        write_text_file(report_path, report);
+        return (*env)->NewStringUTF(env, report);
+    }
+    (void)chmod(target, 0700);
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        rappend(report, sizeof(report), &off, "EXEC fork errno=%d\n", errno);
+        write_text_file(report_path, report);
+        return (*env)->NewStringUTF(env, report);
+    }
+    if (pid == 0) {
+        if (install_exec_filter() < 0) _exit(110);
+        char *const argv[] = {(char *)"toybox", (char *)"touch", marker, NULL};
+        char *const envp[] = {(char *)"PATH=/system/bin", NULL};
+        syscall(SYS_execve, "/system/bin/exec_target", argv, envp);
+        _exit(120 + (errno & 0x3f));
+    }
+
+    int status = 0;
+    (void)waitpid(pid, &status, 0);
+    int marker_ok = access(marker, F_OK) == 0;
+    int exited = WIFEXITED(status);
+    int exit_code = exited ? WEXITSTATUS(status) : -1;
+    rappend(report, sizeof(report), &off,
+            "EXEC pid=%d status=0x%x exited=%d exit=%d marker=%d\n",
+            (int)pid, status, exited, exit_code, marker_ok);
+    rappend(report, sizeof(report), &off, "SUMMARY %s\n",
+            (exited && exit_code == 0 && marker_ok) ? "PASS" : "FAIL");
+    write_text_file(report_path, report);
+    return (*env)->NewStringUTF(env, report);
+}
+
+JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runExecProbe(
+        JNIEnv *env, jclass clazz, jstring root_path, jstring report_path) {
+    (void)clazz;
+    const char *root = root_path ? (*env)->GetStringUTFChars(env, root_path, NULL) : NULL;
+    const char *path = report_path ? (*env)->GetStringUTFChars(env, report_path, NULL) : NULL;
+    jstring result = run_exec_probe(env, root, path);
     if (root) (*env)->ReleaseStringUTFChars(env, root_path, root);
     if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
     return result;

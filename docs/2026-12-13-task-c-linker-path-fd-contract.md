@@ -58,7 +58,8 @@
 1. **P1 路径层选型：TRAP 优先（已用设备实验钉死）。** `path-trap/trap_opath_test.c` 3× 通过：dirfd 相对与绝对 `O_PATH|O_NOFOLLOW` 都拿到符号链接 fd，`fstat` 见 `S_IFLNK`，`readlinkat(fd,"")` 返回 `toybox`。与 ADDFD 的语义失配形成直接对照。
    - 实现要点：handler 里的 syscall 参数必须按 `int` 解读（`AT_FDCWD` 在 `seccomp_data.args[0]` 是零扩展的 `0xFFFFFF9C`）；handler 用 `openat2` 翻译以避免递归；`fstat`/`readlinkat` 不 trap。
 2. USER_NOTIF 的 EBADF 修复保留（普通文件/目录仍可用），但**不再作为 linker 路径层的主机制**。
-3. 下一批缺口：`newfstatat`/`faccessat`（用 `statx`/`faccessat2` 或 `openat2+fstat`）、`statx`、`openat2`、`faccessat2`、`/proc/self/fd` 透传、exec 后 handler 由 PT_INTERP loader 重装。
+3. 下一批缺口：`newfstatat`/`faccessat` 已用 dirfd 相对实现；`statx` 可用；`openat2`/`faccessat2` 在 App 内是 **ENOSYS（zygote seccomp）**，不能作为依赖；`/proc/self/fd` 透传与 exec 已通过 App 上下文 3× 验证（见 `device-evidence/2026-12-13-app-exec-proof.md`）。
+4. **下一缺口：最小 PT_INTERP loader shim。** 由 loader 在每个新进程入口自己安装 filter/handler（不是跨 exec 继承后重装），`mmap` rootfs 的真实 `linker64`，改写 auxv `AT_BASE` 后跳转。这样 exec 后不存在 handler 重置窗口。之后再做真实 13 文件树回归与 Enforcing 复测。
 
 ## 5. 复现
 
