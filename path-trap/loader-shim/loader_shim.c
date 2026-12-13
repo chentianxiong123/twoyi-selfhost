@@ -1,26 +1,45 @@
-/* M2a loader shim: map a guest ELF, build the initial stack/auxv, jump.
+/* Loader shim M2b.
  *
- * No seccomp yet. This milestone validates the hard part that the kernel
- * normally does for PT_INTERP: map the main image (and later a linker),
- * synthesize AT_PHDR/AT_ENTRY/AT_BASE/AT_EXECFN, and enter at e_entry.
+ * Raw mode (M2a regression):
+ *   loader_shim GUEST_ELF [args...]
  *
- * Build (prototype, Debian aarch64 gcc):
- *   aarch64-linux-gnu-gcc -O2 -static -o loader_shim loader_shim.c
- * Run:
- *   qemu-aarch64 ./loader_shim ./guest_ok
+ * Root mode (M2b):
+ *   loader_shim --root ROOT EXE_REL [guest args...]
+ *   - maps ROOT/EXE_REL (main) and ROOT/system/bin/bootstrap/linker64
+ *   - sets AT_BASE to the linker, AT_PHDR/ENTRY to the main
+ *   - installs an AT_FDCWD-only seccomp TRAP for
+ *     openat/newfstatat/faccessat/readlinkat
+ *   - fakes /proc/self/exe = /system/bin/bootstrap/linker64
+ *   - jumps to the linker entry (no exec, so the SIGSYS handler survives)
+ *
+ * Set SHIM_NO_TRAP=1 to skip seccomp (QEMU / debugging).
  */
 #define _GNU_SOURCE
 #include <elf.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <signal.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/auxv.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/types.h>
+#include <ucontext.h>
 #include <unistd.h>
+
+#ifndef SYS_SECCOMP
+#define SYS_SECCOMP 1
+#endif
 
 #define STACK_SIZE (1UL << 20)
 #define PAGE_MASK  (~0xfffUL)
@@ -35,11 +54,11 @@ struct image {
 
 static int elf_load(const char *path, struct image *img) {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) { perror("open guest"); return -1; }
+    if (fd < 0) { fprintf(stderr, "open %s: %s\n", path, strerror(errno)); return -1; }
     struct stat st;
-    if (fstat(fd, &st) < 0) { perror("fstat guest"); close(fd); return -1; }
+    if (fstat(fd, &st) < 0) { perror("fstat"); close(fd); return -1; }
     void *map = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
-    if (map == MAP_FAILED) { perror("mmap guest"); close(fd); return -1; }
+    if (map == MAP_FAILED) { perror("mmap elf"); close(fd); return -1; }
 
     const Elf64_Ehdr *eh = map;
     if (memcmp(eh->e_ident, ELFMAG, SELFMAG) != 0 ||
@@ -58,7 +77,7 @@ static int elf_load(const char *path, struct image *img) {
         if (s < min_v) min_v = s;
         if (e > max_v) max_v = e;
     }
-    if (max_v <= min_v) { fprintf(stderr, "no PT_LOAD\n"); munmap(map, (size_t)st.st_size); close(fd); return -1; }
+    if (max_v <= min_v) { fprintf(stderr, "no PT_LOAD: %s\n", path); munmap(map, (size_t)st.st_size); close(fd); return -1; }
     size_t span = max_v - min_v;
 
     uintptr_t bias;
@@ -73,7 +92,7 @@ static int elf_load(const char *path, struct image *img) {
         if (reserve == MAP_FAILED) { perror("reserve exec"); munmap(map, (size_t)st.st_size); close(fd); return -1; }
         bias = 0;
     } else {
-        fprintf(stderr, "unsupported ELF type %u\n", eh->e_type);
+        fprintf(stderr, "unsupported ELF type %u: %s\n", eh->e_type, path);
         munmap(map, (size_t)st.st_size); close(fd); return -1;
     }
 
@@ -131,13 +150,14 @@ static int build_stack(int argc, char **argv, char **envp,
     if (stk == MAP_FAILED) { perror("mmap stack"); return -1; }
     uintptr_t p = (uintptr_t)stk + STACK_SIZE;
 
-    /* strings: argv/env, platform, random */
     char *exe = push_str(&p, argv[0]);
     char **argp = calloc((size_t)argc, sizeof(char *));
+    if (!argp) return -1;
     for (int i = 0; i < argc; i++) argp[i] = push_str(&p, argv[i]);
     int envc = 0;
     while (envp && envp[envc]) envc++;
-    char **envpp = calloc((size_t)envc, sizeof(char *));
+    char **envpp = calloc((size_t)(envc ? envc : 1), sizeof(char *));
+    if (!envpp) return -1;
     for (int i = 0; i < envc; i++) envpp[i] = push_str(&p, envp[i]);
     char *platform = push_str(&p, "aarch64");
 
@@ -176,15 +196,12 @@ static int build_stack(int argc, char **argv, char **envp,
     p &= ~0xfUL;
     p -= (uintptr_t)n * sizeof(struct aux_ent);
     memcpy((void *)p, a, (size_t)n * sizeof(struct aux_ent));
-    uintptr_t aux_start = p;
 
     p -= (uintptr_t)(envc + 1) * sizeof(uintptr_t);
     uintptr_t *ep = (uintptr_t *)p;
     for (int i = 0; i < envc; i++) ep[i] = (uintptr_t)envpp[i];
     ep[envc] = 0;
 
-    /* keep argv[] immediately after argc; pad before argv only (envp pointer
-       is explicit, so a gap between envp and argv is harmless). */
     size_t argv_bytes = (size_t)(argc + 1) * sizeof(uintptr_t);
     uintptr_t argv_start = (p - argv_bytes) & ~0xfUL;
     if (((argv_start - 8) & 0xfUL) != 0) argv_start -= 8;
@@ -194,7 +211,6 @@ static int build_stack(int argc, char **argv, char **envp,
 
     uintptr_t sp = argv_start - sizeof(uintptr_t);
     *(uintptr_t *)sp = (uintptr_t)argc;
-    (void)aux_start;
     *sp_out = sp;
     return 0;
 }
@@ -204,8 +220,262 @@ static void __attribute__((noreturn)) jump_to(uintptr_t sp, uintptr_t entry) {
     __builtin_unreachable();
 }
 
+/* ---------------- seccomp TRAP ---------------- */
+
+static int guest_root_fd = -1;
+static int host_root_fd = -1;
+static int report_fd = -1;
+static char root_prefix[PATH_MAX];
+static size_t root_prefix_len;
+static char guest_linker[PATH_MAX] = "/system/bin/bootstrap/linker64";
+static size_t guest_linker_len = 30;
+
+static inline long raw6(long n, long a, long b, long c, long d, long e, long f) {
+    register long x8 __asm__("x8") = n;
+    register long x0 __asm__("x0") = a;
+    register long x1 __asm__("x1") = b;
+    register long x2 __asm__("x2") = c;
+    register long x3 __asm__("x3") = d;
+    register long x4 __asm__("x4") = e;
+    register long x5 __asm__("x5") = f;
+    __asm__ volatile("svc #0"
+                     : "+r"(x0)
+                     : "r"(x1), "r"(x2), "r"(x3), "r"(x4), "r"(x5), "r"(x8)
+                     : "memory");
+    return x0;
+}
+
+static size_t sl_strnlen(const char *s, size_t max) {
+    size_t n = 0;
+    while (n < max && s[n]) n++;
+    return n;
+}
+static int sl_memcmp(const void *a, const void *b, size_t n) {
+    const unsigned char *x = a, *y = b;
+    for (size_t i = 0; i < n; i++) if (x[i] != y[i]) return x[i] - y[i];
+    return 0;
+}
+static void sl_memcpy(void *d, const void *s, size_t n) {
+    unsigned char *x = d; const unsigned char *y = s;
+    for (size_t i = 0; i < n; i++) x[i] = y[i];
+}
+
+/* path -> relative path + which root fd. Returns 0 or -errno. */
+static int translate(const char *path, char *out, size_t outsz, int *pass_host) {
+    if (!path) return -EFAULT;
+    size_t n = sl_strnlen(path, PATH_MAX);
+    if (n >= PATH_MAX) return -ENAMETOOLONG;
+    *pass_host = 0;
+    const char *p = path;
+    if (n >= 5 && sl_memcmp(p, "/proc", 5) == 0 && (n == 5 || p[5] == '/')) {
+        *pass_host = 1;
+    } else if (n >= 4 && sl_memcmp(p, "/dev", 4) == 0 && (n == 4 || p[4] == '/')) {
+        *pass_host = 1;
+    } else if (n >= 4 && sl_memcmp(p, "/sys", 4) == 0 && (n == 4 || p[4] == '/')) {
+        *pass_host = 1;
+    } else if (root_prefix_len && n >= root_prefix_len &&
+               sl_memcmp(p, root_prefix, root_prefix_len) == 0 &&
+               (n == root_prefix_len || p[root_prefix_len] == '/')) {
+        *pass_host = 1;
+    }
+
+    if (*pass_host || p[0] == '/') p++;
+
+    /* reject traversal components; the min root is trusted, but keep the clamp */
+    const char *q = p;
+    while (*q) {
+        const char *s = q;
+        while (*q && *q != '/') q++;
+        size_t len = (size_t)(q - s);
+        if (len == 2 && s[0] == '.' && s[1] == '.') return -EACCES;
+        if (*q == '/') q++;
+    }
+    while (*p == '/') p++;
+    size_t m = sl_strnlen(p, PATH_MAX);
+    if (m == 0) {
+        if (outsz < 2) return -ENAMETOOLONG;
+        out[0] = '.'; out[1] = 0;
+        return 0;
+    }
+    if (m + 1 > outsz) return -ENAMETOOLONG;
+    sl_memcpy(out, p, m + 1);
+    return 0;
+}
+
+static void trap_report(void) {
+    if (report_fd >= 0) {
+        const char t = 'T';
+        raw6(SYS_write, report_fd, (long)&t, 1, 0, 0, 0);
+    }
+}
+
+static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
+    (void)signo;
+    if (!info || info->si_code != SYS_SECCOMP) {
+        raw6(SYS_exit_group, 128 + SIGSYS, 0, 0, 0, 0, 0);
+    }
+    ucontext_t *uc = opaque;
+    long nr = (long)uc->uc_mcontext.regs[8];
+    char rel[PATH_MAX];
+    int host = 0;
+    int rc;
+    long ret;
+
+    if (nr == SYS_openat) {
+        const char *path = (const char *)uc->uc_mcontext.regs[1];
+        int flags = (int)uc->uc_mcontext.regs[2];
+        mode_t mode = (mode_t)uc->uc_mcontext.regs[3];
+        rc = translate(path, rel, sizeof(rel), &host);
+        if (rc < 0) ret = rc;
+        else ret = raw6(SYS_openat, host ? host_root_fd : guest_root_fd,
+                        (long)rel, flags, mode, 0, 0);
+    } else if (nr == SYS_newfstatat) {
+        const char *path = (const char *)uc->uc_mcontext.regs[1];
+        void *st = (void *)uc->uc_mcontext.regs[2];
+        int flags = (int)uc->uc_mcontext.regs[3];
+        rc = translate(path, rel, sizeof(rel), &host);
+        if (rc < 0) ret = rc;
+        else ret = raw6(SYS_newfstatat, host ? host_root_fd : guest_root_fd,
+                        (long)rel, (long)st, flags, 0, 0);
+    } else if (nr == SYS_faccessat) {
+        const char *path = (const char *)uc->uc_mcontext.regs[1];
+        int mode = (int)uc->uc_mcontext.regs[2];
+        int flags = (int)uc->uc_mcontext.regs[3];
+        rc = translate(path, rel, sizeof(rel), &host);
+        if (rc < 0) ret = rc;
+        else ret = raw6(SYS_faccessat, host ? host_root_fd : guest_root_fd,
+                        (long)rel, mode, flags, 0, 0);
+    } else if (nr == SYS_readlinkat) {
+        const char *path = (const char *)uc->uc_mcontext.regs[1];
+        char *buf = (char *)uc->uc_mcontext.regs[2];
+        size_t sz = (size_t)uc->uc_mcontext.regs[3];
+        if (path && sl_strnlen(path, PATH_MAX) == 14 &&
+            sl_memcmp(path, "/proc/self/exe", 14) == 0) {
+            if (sz > guest_linker_len) {
+                sl_memcpy(buf, guest_linker, guest_linker_len);
+                ret = (long)guest_linker_len;
+            } else {
+                ret = -ERANGE;
+            }
+        } else {
+            rc = translate(path, rel, sizeof(rel), &host);
+            if (rc < 0) ret = rc;
+            else ret = raw6(SYS_readlinkat, host ? host_root_fd : guest_root_fd,
+                            (long)rel, (long)buf, sz, 0, 0);
+        }
+    } else {
+        ret = -ENOSYS;
+    }
+
+    trap_report();
+    uc->uc_mcontext.regs[0] = (uint64_t)ret;
+    uc->uc_mcontext.pc += 4;
+}
+
+static void install_trap(void) {
+    if (getenv("SHIM_NO_TRAP")) {
+        if (report_fd >= 0) dprintf(report_fd, "TRAP_SKIPPED\n");
+        return;
+    }
+    struct sock_filter code[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_AARCH64, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_openat, 0, 3),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)AT_FDCWD, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_newfstatat, 0, 3),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)AT_FDCWD, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_faccessat, 0, 3),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)AT_FDCWD, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_readlinkat, 0, 3),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)AT_FDCWD, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+    struct sock_fprog prog = {
+        .len = (unsigned short)(sizeof(code) / sizeof(code[0])),
+        .filter = code,
+    };
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = sigsys_handler;
+    sa.sa_flags = SA_SIGINFO | SA_NODEFER;
+    sigemptyset(&sa.sa_mask);
+    if (sigaction(SIGSYS, &sa, NULL) < 0) { perror("sigaction"); return; }
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0) { perror("no_new_privs"); return; }
+    if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) < 0) { perror("seccomp"); return; }
+    if (report_fd >= 0) dprintf(report_fd, "TRAP_INSTALLED\n");
+}
+
 int main(int argc, char **argv, char **envp) {
-    if (argc < 2) { fprintf(stderr, "usage: %s GUEST_ELF [args...]\n", argv[0]); return 2; }
+    const char *rp = getenv("SHIM_REPORT");
+    if (rp) report_fd = open(rp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+
+    if (argc >= 4 && strcmp(argv[1], "--root") == 0) {
+        const char *root = argv[2];
+        const char *exe_rel = argv[3];
+        while (*exe_rel == '/') exe_rel++;
+
+        char root_abs[PATH_MAX];
+        if (!realpath(root, root_abs)) {
+            fprintf(stderr, "realpath %s: %s\n", root, strerror(errno));
+            return 2;
+        }
+        size_t rl = strlen(root_abs);
+        while (rl > 1 && root_abs[rl - 1] == '/') root_abs[--rl] = 0;
+        snprintf(root_prefix, sizeof(root_prefix), "%s", root_abs);
+        root_prefix_len = strlen(root_prefix);
+        guest_linker_len = strlen(guest_linker);
+
+        guest_root_fd = open(root_abs, O_PATH | O_DIRECTORY | O_CLOEXEC);
+        host_root_fd = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
+        if (guest_root_fd < 0 || host_root_fd < 0) {
+            fprintf(stderr, "open roots: %s\n", strerror(errno));
+            return 2;
+        }
+
+        char main_path[PATH_MAX], linker_path[PATH_MAX], exe_guest[PATH_MAX];
+        snprintf(main_path, sizeof(main_path), "%s/%s", root_abs, exe_rel);
+        snprintf(linker_path, sizeof(linker_path), "%s/system/bin/bootstrap/linker64", root_abs);
+        snprintf(exe_guest, sizeof(exe_guest), "/%s", exe_rel);
+
+        struct image main_img, linker_img;
+        if (elf_load(main_path, &main_img) < 0) return 2;
+        if (elf_load(linker_path, &linker_img) < 0) return 2;
+
+        int gac = 1 + (argc > 4 ? argc - 4 : 0);
+        char **gav = calloc((size_t)gac + 1, sizeof(char *));
+        if (!gav) return 2;
+        gav[0] = exe_guest;
+        for (int i = 4; i < argc; i++) gav[i - 3] = argv[i];
+
+        uintptr_t sp;
+        if (build_stack(gac, gav, envp, &main_img, linker_img.bias, &sp) < 0) return 2;
+        if (report_fd >= 0) {
+            dprintf(report_fd,
+                    "MODE=root\nROOT=%s\nEXE=%s\nLINKER=%s\n"
+                    "MAIN_BASE=0x%lx\nMAIN_ENTRY=0x%lx\nLINKER_BASE=0x%lx\nLINKER_ENTRY=0x%lx\nSP=0x%lx\n",
+                    root_abs, exe_guest, guest_linker,
+                    (unsigned long)main_img.bias, (unsigned long)main_img.entry,
+                    (unsigned long)linker_img.bias, (unsigned long)linker_img.entry,
+                    (unsigned long)sp);
+        }
+        install_trap();
+        jump_to(sp, linker_img.entry);
+    }
+
+    if (argc < 2) { fprintf(stderr, "usage: %s [--root ROOT EXE_REL] GUEST_ELF [args...]\n", argv[0]); return 2; }
     struct image img;
     if (elf_load(argv[1], &img) < 0) return 2;
     uintptr_t sp;
