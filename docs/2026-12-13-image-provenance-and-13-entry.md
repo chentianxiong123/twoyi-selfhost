@@ -7,6 +7,7 @@
 3. **13 的 linker 层是 stock AOSP：** `system/bin/init` 的 PT_INTERP 是 `/system/bin/bootstrap/linker64`；`toybox`/`app_process64` 用 `/system/bin/linker64`，后者是指向 `/apex/com.android.runtime/bin/linker64` 的绝对符号链接。两仪对 13 的定制在 framework/HAL（`TwoyiControlService`、`TwoyiDisplayCutout`、`/dev/vbinder`、`/dev/twoyi-display`、gfxstream），不在 linker。
 4. **资产里没有 Android 13 宿主 loader。** IPA 主二进制是 Mach-O（478,766,736 B），IPA 内没有任何 Android `.so`/`AndroidManifest.xml`。13 的宿主是 iOS 1.5.1 引擎；Android 自研若要承接这份 guest，必须自建宿主/桥接层。
 5. **trace 的 `libc.so not found` 是绝对符号链接假象。** 实体存在（1,024,032 B）；原因是 `system/lib64/libc.so -> /apex/...` 被内核按宿主根解析。把链接相对化后，stock bootstrap linker 执行 `true` 退出 0。
+6. **`TYLOADER` 只属于 0.5.4。** 054 guest linker 含 `TYLOADER=`；075 guest linker 含 `__twoyi_ksu_*` / `TWOYI_KSU_DRIVER_V1`；13 的 init/linker 都不含 `TYLOADER`，13 init 用 virtual uid/groups + `/dev/twoyi-display`。详见 §1.1。
 
 ## 1. 资产对照
 
@@ -19,6 +20,18 @@
 - `a0/apk-res/resources/lib/arm64-v8a/libloader.so` 的 SHA-256 与 0.7.5 一致，**不是 0.5.4**。
 - 0.7.5 loader 是混淆过的：静态可见的两仪串只有 `TWOYI_ROOTFS_EXEC=GRB_V2:CODE_OPEN:EXEC_SEALED`；Ghidra 产物在 `a0/evidence/loader075-contracts.c`、`libtwoyi075-direct-launcher.c`。不能把它的路径表直接外推到 13。
 - 13 镜像里的 framework/HAL 证据：`a0/evidence/guest13-custom-boundaries.json`（`services.jar` 有 `TwoyiControlService`、`framework.jar` 有 `TwoyiDisplayCutout`、字符串 `ro.twoyi.bringup_minimal`）。
+
+## 1.1 版本矩阵：TYLOADER / KSU / virtual uid 三条线
+
+| 版本 | guest | 宿主 loader | guest linker 关键串 | exec/身份机制 | root 依赖 |
+|---|---|---|---|---|---|
+| 0.5.4 | Android 8.1 | `libloader.so` 51,040 B / 17 导入 | `TYLOADER=`、`TYLOADER` | `TYLOADER` 环境协议 | **rootless 线**（未发现 KSU） |
+| 0.7.5 | Android 8.1 | `libloader.so` 147,768 B / 88 导入；`TWOYI_ROOTFS_EXEC=GRB_V2:CODE_OPEN:EXEC_SEALED` | `__twoyi_ksu_begin_exec`、`__twoyi_ksu_prepare_exec`、`__twoyi_ksu_redirect_su_path`、`TWOYI_KSU_DRIVER_V1` | KernelSU 驱动重定向 exec/su | **需要 KSU/root** |
+| 1.5.1 (iOS) | Android 13 | iOS Mach-O 引擎（无 Android loader） | 无 TYLOADER、无 KSU；stock AOSP bootstrap/APEX | init 的 `virtual uid`/`supplementary groups` + `/dev/twoyi-display` | **rootless virtual uid**（宿主是 iOS） |
+
+- 因此原问题“13 rootfs init 是否用 TYLOADER”答案是 **否**：`TYLOADER` 是 0.5.4 的 8.1 协议；0.7.5 换成了 KSU；13 换成 stock linker + virtual uid。
+- 对“不给 su”的硬约束：**0.7.5 这条线不能作为产品基座**；0.5.4 和 13 是 rootless 线。0.5.4 是 Android 8.1 的 rootless loader 参考；13 是 Android 13 的 rootless guest，但宿主是 iOS，Android 宿主/桥接层仍需自建。
+- 这也解释了为什么 0.7.5 的 88 导入、147KB 混淆 loader 与 13 的 stock linker 对不上：它们不是同一条演进线。
 
 ## 2. 13 入口的静态事实
 
