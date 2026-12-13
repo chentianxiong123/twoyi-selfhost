@@ -15,3 +15,6 @@ path-trap/android-probe/build/base.apk
 
 # 上游源码禁止入库（见 docs/upstream-sources.md）
 /docs/source-evidence/
+
+# assets/</file_modules: APK guest13-flat is DERIVED (make_guest13_min.py --flatten), keep out of git
+path-trap/android-probe/assets/

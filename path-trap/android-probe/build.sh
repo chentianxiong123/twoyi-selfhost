@@ -12,12 +12,14 @@ mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/gen" "$OUT/stage/lib/arm64-v8a"
 
 "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang" \
   -fPIC -shared -O2 -Wall -Wextra -Werror -std=c11 ${EXTRA_CFLAGS:-} \
+  -DSHIM_LIB \
   -I"$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include" \
   -o "$OUT/stage/lib/arm64-v8a/libpathtrap_probe.so" \
-  "$APP/jni/path_trap_jni.c" "$P0/guest_root.c"
+  "$APP/jni/path_trap_jni.c" "$P0/guest_root.c" "$ROOT/loader-shim/loader_shim.c"
 
 "$BT/aapt2" link -o "$OUT/base.apk" --manifest "$APP/AndroidManifest.xml" \
   -I "$PLATFORM" --min-sdk-version 29 --target-sdk-version 35 \
+  -A "$APP/assets" \
   --java "$OUT/gen"
 
 javac -source 8 -target 8 -classpath "$PLATFORM" -d "$OUT/classes" \

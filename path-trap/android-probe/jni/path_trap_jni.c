@@ -30,6 +30,10 @@
 #ifndef SYS_SECCOMP
 #define SYS_SECCOMP 1
 #endif
+
+/* Loader shim (companion translation unit). */
+int shim_run_root(const char *root, const char *exe_rel_in,
+                  int nargs, char **nargv, char **envp);
 static int guest_root_fd = -1;
 static int guest_proc_fd = -1;
 static int guest_dev_fd = -1;
@@ -865,4 +869,56 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runUserNotifP
     jstring result = run_user_notification_probe(env, path);
     if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
     return result;
+}
+
+/* M3: fork a child and jump into the guest stock linker via the shim.
+ * No execve of an app-data ELF is used (Android may reject that under
+ * Enforcing); the child calls shim_run_root() in-process and never returns. */
+JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runShim(
+        JNIEnv *env, jclass clazz, jstring root_path, jstring report_path) {
+    (void)clazz;
+    const char *root = root_path ? (*env)->GetStringUTFChars(env, root_path, NULL) : NULL;
+    const char *path = report_path ? (*env)->GetStringUTFChars(env, report_path, NULL) : NULL;
+    char report[512];
+    if (!root || !path) {
+        snprintf(report, sizeof(report), "SHIM FAIL null-arg");
+        if (root) (*env)->ReleaseStringUTFChars(env, root_path, root);
+        if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
+        return (*env)->NewStringUTF(env, report);
+    }
+    pid_t pid = fork();
+    if (pid == 0) {
+        setenv("SHIM_REPORT", path, 1);
+        if (getenv("SHIM_NO_TRAP")) setenv("SHIM_NO_TRAP", "1", 1);
+        char *argv0 = (char *)"system/bin/true";
+        shim_run_root(root, "system/bin/true", 0, NULL, NULL);
+        (void)argv0;
+        _exit(2);
+    }
+    if (pid < 0) {
+        snprintf(report, sizeof(report), "SHIM_E fork errno=%d\n", errno);
+        (*env)->ReleaseStringUTFChars(env, root_path, root);
+        (*env)->ReleaseStringUTFChars(env, report_path, path);
+        return (*env)->NewStringUTF(env, report);
+    }
+    int status = 0;
+    pid_t w = waitpid(pid, &status, 0);
+    int exited = (w > 0 && WIFEXITED(status));
+    int code = exited ? WEXITSTATUS(status) : -1;
+    /* Read the shim report file if present. */
+    char buf[4096] = {0};
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        ssize_t n = read(fd, buf, sizeof(buf) - 1);
+        if (n > 0) buf[n] = 0;
+        close(fd);
+    }
+    char out[5192];
+    snprintf(out, sizeof(out),
+             "SHIM pid=%d status=0x%x exited=%d exit=%d\n%s\nSUMMARY %s",
+             (int)pid, (unsigned)status, exited, code, buf,
+             (exited && code == 0 && buf[0]) ? "PASS" : "FAIL");
+    (*env)->ReleaseStringUTFChars(env, root_path, root);
+    (*env)->ReleaseStringUTFChars(env, report_path, path);
+    return (*env)->NewStringUTF(env, out);
 }

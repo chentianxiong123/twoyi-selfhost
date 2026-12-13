@@ -10,6 +10,10 @@ twoyi 1.5.1 (iOS) system image.
 
 Usage (on Debian):
   python3 make_guest13_min.py <extract/ios/erofs_out> <out_dir> [--qemu PATH]
+  python3 make_guest13_min.py <extract/ios/erofs_out> <out_dir> --flatten
+
+--flatten materializes every symlink as a real file copy, so the tree can be
+shipped as Android APK assets (assets do not preserve symlinks).
 """
 import hashlib
 import os
@@ -134,6 +138,8 @@ def sha256(path):
 def main():
     argv = sys.argv[1:]
     qemu = DEFAULT_QEMU
+    flatten = "--flatten" in argv
+    argv = [a for a in argv if a != "--flatten"]
     if "--qemu" in argv:
         i = argv.index("--qemu")
         qemu = argv[i + 1]
@@ -183,6 +189,20 @@ def main():
     for alias, target in ALIASES:
         make_alias(out, alias, target)
 
+    if flatten:
+        total = 0
+        for dirpath, dirnames, filenames in os.walk(out):
+            for name in filenames:
+                p = os.path.join(dirpath, name)
+                if os.path.islink(p):
+                    tgt = os.path.realpath(p)
+                    if not os.path.exists(tgt):
+                        sys.exit("dangling symlink in flatten: %s -> %s" % (p, tgt))
+                    os.unlink(p)
+                    shutil.copy2(tgt, p)
+                    total += 1
+        print("FLATTENED %d symlinks" % total)
+
     # Manifest.
     manifest = os.path.join(out + ".manifest")
     lines = []
@@ -201,7 +221,10 @@ def main():
     with open(manifest, "w") as f:
         f.write("\n".join(lines) + "\n")
 
-    print("SUMMARY files=%d bytes=%d manifest=%s" % (len(lines), total, manifest))
+    kind = "F"
+    if flatten:
+        lines = [l.replace("L ", "F ") for l in lines]
+    print("SUMMARY files=%d bytes=%d manifest=%s flatten=%d" % (len(lines), total, manifest, 1 if flatten else 0))
     for line in lines:
         print(line)
 

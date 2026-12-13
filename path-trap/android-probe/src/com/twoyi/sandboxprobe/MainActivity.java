@@ -1,6 +1,7 @@
 package com.twoyi.sandboxprobe;
 
 import android.app.Activity;
+import android.content.res.AssetManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
@@ -12,9 +13,52 @@ public final class MainActivity extends Activity {
     private static native String runSyscallProbe(String rootPath, String reportPath);
     private static native String runExecProbe(String rootPath, String reportPath);
     private static native String runUserNotifProbe(String reportPath);
+    private static native String runShim(String rootPath, String reportPath);
+
+    private String guestRoot = null;
+
+    private synchronized String ensureGuestRoot() {
+        if (guestRoot != null) return guestRoot;
+        java.io.File root = new java.io.File(getFilesDir(), "guest13-min");
+        try {
+            copyAssetDir("guest13-flat", root);
+            guestRoot = root.getAbsolutePath();
+            android.util.Log.i("SHIM", "guest root at " + guestRoot);
+            return guestRoot;
+        } catch (java.io.IOException e) {
+            android.util.Log.e("SHIM", "extract failed", e);
+            return null;
+        }
+    }
+
+    private void copyAssetDir(String assetPath, java.io.File dest) throws java.io.IOException {
+        AssetManager am = getAssets();
+        String[] names = am.list(assetPath);
+        if (names != null && names.length > 0) {
+            dest.mkdirs();
+            for (String name : names) copyAssetDir(assetPath + "/" + name, new java.io.File(dest, name));
+        } else {
+            java.io.InputStream in = am.open(assetPath);
+            java.io.FileOutputStream out = new java.io.FileOutputStream(dest);
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.close();
+            in.close();
+            dest.setReadable(true, false);
+        }
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        String shim;
+        String root = ensureGuestRoot();
+        if (root == null) {
+            shim = "SHIM FAIL asset extract failed";
+        } else {
+            shim = runShim(root, getFilesDir().getAbsolutePath() + "/shim_report.txt");
+        }
+        writeText("shim_probe_report.txt", shim);
         String probe = runProbe(getFilesDir().getAbsolutePath());
         writeText("path_probe_report.txt", probe);
         String syscall = runSyscallProbe(getFilesDir().getAbsolutePath(),
@@ -25,7 +69,7 @@ public final class MainActivity extends Activity {
         String result = "Android API " + Build.VERSION.SDK_INT
                 + " / target " + getApplicationInfo().targetSdkVersion
                 + " / uid " + Process.myUid() + "\n\n"
-                + probe + "\n\n" + syscall + "\n\n" + exec + "\n\n" + notif;
+                + shim + "\n\n" + probe + "\n\n" + syscall + "\n\n" + exec + "\n\n" + notif;
         TextView view = new TextView(this);
         view.setText(result);
         view.setTextSize(16);

@@ -216,7 +216,10 @@ static int build_stack(int argc, char **argv, char **envp,
 }
 
 static void __attribute__((noreturn)) jump_to(uintptr_t sp, uintptr_t entry) {
-    __asm__ volatile("mov sp, %0\n\tbr %1" :: "r"(sp), "r"(entry) : "memory");
+    /* The kernel's ELF loader hands the interpreter stack pointer in x0;
+       __dl___linker_init reads argc from [x0]. Mirror that exactly. */
+    __asm__ volatile("mov x0, %0\n\tmov sp, %0\n\tbr %1"
+                     :: "r"(sp), "r"(entry) : "memory");
     __builtin_unreachable();
 }
 
@@ -302,6 +305,20 @@ static int translate(const char *path, char *out, size_t outsz, int *pass_host) 
     return 0;
 }
 
+static void trap_num(long v, char *buf, size_t bufsz, int *out_len) {
+    char rev[32];
+    int ri = 0;
+    int neg = v < 0;
+    unsigned long uv = neg ? (unsigned long)(-v) : (unsigned long)v;
+    if (uv == 0) rev[ri++] = '0';
+    while (uv && ri < (int)sizeof(rev)) { rev[ri++] = (char)('0' + (int)(uv % 10)); uv /= 10; }
+    int n = 0;
+    if (neg && n < (int)bufsz - 1) buf[n++] = '-';
+    while (ri > 0 && n < (int)bufsz - 1) buf[n++] = rev[--ri];
+    buf[n] = 0;
+    *out_len = n;
+}
+
 static void trap_report(void) {
     if (report_fd >= 0) {
         const char t = 'T';
@@ -320,6 +337,25 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
     int host = 0;
     int rc;
     long ret;
+    const char *path_arg = (const char *)uc->uc_mcontext.regs[1];
+    if (report_fd >= 0) {
+        static long trap_index = 0;
+        char num[24];
+        int tp = 0;
+        trap_index++;
+        raw6(SYS_write, report_fd, (long)"\nTRAP ", 6, 0, 0, 0);
+        trap_num(trap_index, num, sizeof(num), &tp);
+        raw6(SYS_write, report_fd, (long)" nr=", 4, 0, 0, 0);
+        raw6(SYS_write, report_fd, (long)num, tp, 0, 0, 0);
+        trap_num(nr, num, sizeof(num), &tp);
+        raw6(SYS_write, report_fd, (long)" path=", 6, 0, 0, 0);
+        if (path_arg) {
+            size_t pl = sl_strnlen(path_arg, 96);
+            raw6(SYS_write, report_fd, (long)path_arg, pl, 0, 0, 0);
+        } else {
+            raw6(SYS_write, report_fd, (long)"(null)", 6, 0, 0, 0);
+        }
+    }
 
     if (nr == SYS_openat) {
         const char *path = (const char *)uc->uc_mcontext.regs[1];
@@ -367,13 +403,58 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
         ret = -ENOSYS;
     }
 
-    trap_report();
     uc->uc_mcontext.regs[0] = (uint64_t)ret;
     uc->uc_mcontext.pc += 4;
+    if (report_fd >= 0) {
+        char num[24];
+        int tp = 0;
+        raw6(SYS_write, report_fd, (long)" -> ", 4, 0, 0, 0);
+        trap_num(ret, num, sizeof(num), &tp);
+        raw6(SYS_write, report_fd, (long)num, tp, 0, 0, 0);
+        raw6(SYS_write, report_fd, (long)"\n", 1, 0, 0, 0);
+    }
+    trap_report();
+}
+
+static void raw_put(const char *s, size_t n) {
+    if (report_fd >= 0) raw6(SYS_write, report_fd, (long)s, n, 0, 0, 0);
+}
+static void raw_hex(unsigned long v) {
+    char buf[20];
+    int i = 0;
+    if (v == 0) { buf[i++] = '0'; }
+    while (v) { int d = v & 0xf; buf[i++] = d < 10 ? '0' + d : 'a' + (d - 10); v >>= 4; }
+    char rev[20];
+    for (int j = 0; j < i; j++) rev[j] = buf[i - 1 - j];
+    if (report_fd >= 0) raw6(SYS_write, report_fd, (long)rev, i, 0, 0, 0);
+}
+
+static void sigsegv_handler(int signo, siginfo_t *info, void *opaque) {
+    (void)signo;
+    ucontext_t *uc = opaque;
+    raw_put("\nSEGV pc=0x", 10);
+    raw_hex(uc ? uc->uc_mcontext.pc : 0);
+    raw_put(" addr=0x", 8);
+    raw_hex((unsigned long)(info ? info->si_addr : 0));
+    raw_put("\n", 1);
+    raw6(SYS_exit_group, 139, 0, 0, 0, 0, 0);
 }
 
 static void install_trap(void) {
-    if (getenv("SHIM_NO_TRAP")) {
+    /* Diagnostic SEGV capture must be armed first: if the crash happens before
+       the first trapped syscall we still need PC/address. */
+    struct sigaction segv;
+    memset(&segv, 0, sizeof(segv));
+    segv.sa_sigaction = sigsegv_handler;
+    segv.sa_flags = SA_SIGINFO | SA_NODEFER;
+    sigemptyset(&segv.sa_mask);
+    sigaction(SIGSEGV, &segv, NULL);
+#ifdef SHIM_NO_TRAP_DEFAULT
+    if (1)
+#else
+    if (getenv("SHIM_NO_TRAP"))
+#endif
+    {
         if (report_fd >= 0) dprintf(report_fd, "TRAP_SKIPPED\n");
         return;
     }
@@ -418,61 +499,82 @@ static void install_trap(void) {
     if (report_fd >= 0) dprintf(report_fd, "TRAP_INSTALLED\n");
 }
 
+/* Build guest argv/stack and jump into the linker. Never returns on success.
+ * Exported for the Android JNI probe: the fork child calls it directly, so no
+ * execve(2) of an app-data ELF is needed (Android blocks that on Enforcing). */
+int shim_run_root(const char *root, const char *exe_rel_in,
+                         int nargs, char **nargv, char **envp) {
+    const char *rp = getenv("SHIM_REPORT");
+    if (rp && report_fd < 0)
+        report_fd = open(rp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    const char *exe_rel = exe_rel_in;
+    while (*exe_rel == '/') exe_rel++;
+
+    char root_abs[PATH_MAX];
+    if (!realpath(root, root_abs)) {
+        fprintf(stderr, "realpath %s: %s\n", root, strerror(errno));
+        return -1;
+    }
+    size_t rl = strlen(root_abs);
+    while (rl > 1 && root_abs[rl - 1] == '/') root_abs[--rl] = 0;
+    snprintf(root_prefix, sizeof(root_prefix), "%s", root_abs);
+    root_prefix_len = strlen(root_prefix);
+    guest_linker_len = strlen(guest_linker);
+
+    guest_root_fd = open(root_abs, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    host_root_fd = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (guest_root_fd < 0 || host_root_fd < 0) {
+        fprintf(stderr, "open roots: %s\n", strerror(errno));
+        return -1;
+    }
+
+    char main_path[PATH_MAX], linker_path[PATH_MAX], exe_guest[PATH_MAX];
+    snprintf(main_path, sizeof(main_path), "%s/%s", root_abs, exe_rel);
+    snprintf(linker_path, sizeof(linker_path), "%s/system/bin/bootstrap/linker64", root_abs);
+    snprintf(exe_guest, sizeof(exe_guest), "/%s", exe_rel);
+
+    struct image main_img, linker_img;
+    if (elf_load(main_path, &main_img) < 0) return -1;
+    if (elf_load(linker_path, &linker_img) < 0) return -1;
+
+    int gac = 1 + nargs;
+    char **gav = calloc((size_t)gac + 1, sizeof(char *));
+    if (!gav) return -1;
+    gav[0] = exe_guest;
+    for (int i = 0; i < nargs; i++) gav[i + 1] = nargv[i];
+
+    uintptr_t sp;
+    if (build_stack(gac, gav, envp, &main_img, linker_img.bias, &sp) < 0) return -1;
+    if (report_fd >= 0) {
+        dprintf(report_fd,
+                "MODE=root\nROOT=%s\nEXE=%s\nLINKER=%s\n"
+                "MAIN_BASE=0x%lx\nMAIN_ENTRY=0x%lx\nLINKER_BASE=0x%lx\nLINKER_ENTRY=0x%lx\nSP=0x%lx\n",
+                root_abs, exe_guest, guest_linker,
+                (unsigned long)main_img.bias, (unsigned long)main_img.entry,
+                (unsigned long)linker_img.bias, (unsigned long)linker_img.entry,
+                (unsigned long)sp);
+    }
+    install_trap();
+    if (report_fd >= 0) {
+        raw_put("\nJUMP pc=0x", 10);
+        raw_hex((unsigned long)linker_img.entry);
+        raw_put(" sp=0x", 6);
+        raw_hex((unsigned long)sp);
+        raw_put("\n", 1);
+    }
+    jump_to(sp, linker_img.entry);
+}
+
+#ifndef SHIM_LIB
 int main(int argc, char **argv, char **envp) {
     const char *rp = getenv("SHIM_REPORT");
     if (rp) report_fd = open(rp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
 
     if (argc >= 4 && strcmp(argv[1], "--root") == 0) {
-        const char *root = argv[2];
-        const char *exe_rel = argv[3];
-        while (*exe_rel == '/') exe_rel++;
-
-        char root_abs[PATH_MAX];
-        if (!realpath(root, root_abs)) {
-            fprintf(stderr, "realpath %s: %s\n", root, strerror(errno));
-            return 2;
-        }
-        size_t rl = strlen(root_abs);
-        while (rl > 1 && root_abs[rl - 1] == '/') root_abs[--rl] = 0;
-        snprintf(root_prefix, sizeof(root_prefix), "%s", root_abs);
-        root_prefix_len = strlen(root_prefix);
-        guest_linker_len = strlen(guest_linker);
-
-        guest_root_fd = open(root_abs, O_PATH | O_DIRECTORY | O_CLOEXEC);
-        host_root_fd = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
-        if (guest_root_fd < 0 || host_root_fd < 0) {
-            fprintf(stderr, "open roots: %s\n", strerror(errno));
-            return 2;
-        }
-
-        char main_path[PATH_MAX], linker_path[PATH_MAX], exe_guest[PATH_MAX];
-        snprintf(main_path, sizeof(main_path), "%s/%s", root_abs, exe_rel);
-        snprintf(linker_path, sizeof(linker_path), "%s/system/bin/bootstrap/linker64", root_abs);
-        snprintf(exe_guest, sizeof(exe_guest), "/%s", exe_rel);
-
-        struct image main_img, linker_img;
-        if (elf_load(main_path, &main_img) < 0) return 2;
-        if (elf_load(linker_path, &linker_img) < 0) return 2;
-
-        int gac = 1 + (argc > 4 ? argc - 4 : 0);
-        char **gav = calloc((size_t)gac + 1, sizeof(char *));
-        if (!gav) return 2;
-        gav[0] = exe_guest;
-        for (int i = 4; i < argc; i++) gav[i - 3] = argv[i];
-
-        uintptr_t sp;
-        if (build_stack(gac, gav, envp, &main_img, linker_img.bias, &sp) < 0) return 2;
-        if (report_fd >= 0) {
-            dprintf(report_fd,
-                    "MODE=root\nROOT=%s\nEXE=%s\nLINKER=%s\n"
-                    "MAIN_BASE=0x%lx\nMAIN_ENTRY=0x%lx\nLINKER_BASE=0x%lx\nLINKER_ENTRY=0x%lx\nSP=0x%lx\n",
-                    root_abs, exe_guest, guest_linker,
-                    (unsigned long)main_img.bias, (unsigned long)main_img.entry,
-                    (unsigned long)linker_img.bias, (unsigned long)linker_img.entry,
-                    (unsigned long)sp);
-        }
-        install_trap();
-        jump_to(sp, linker_img.entry);
+        (void)shim_run_root(argv[2], argv[3],
+                            argc > 4 ? argc - 4 : 0,
+                            argc > 4 ? &argv[4] : NULL, envp);
+        return 2;
     }
 
     if (argc < 2) { fprintf(stderr, "usage: %s [--root ROOT EXE_REL] GUEST_ELF [args...]\n", argv[0]); return 2; }
@@ -484,3 +586,4 @@ int main(int argc, char **argv, char **envp) {
             (unsigned long)img.entry, (unsigned long)img.phdr, (unsigned long)sp);
     jump_to(sp, img.entry);
 }
+#endif /* SHIM_LIB */
