@@ -1,0 +1,64 @@
+qemu=qemu-aarch64-static (version: qemu-aarch64 version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1))
+workdir=/tmp/binder13-repro.3392619
+arm-cc=aarch64-linux-gnu-gcc-14
+== ELF ==
+/tmp/binder13-repro.3392619/binder_probe.arm64: ELF 64-bit LSB executable, ARM aarch64, version 1 (GNU/Linux), statically linked, BuildID[sha1]=eeb5176db410c4d60fdebffb8ecc0e03e53e501c, for GNU/Linux 3.7.0, not stripped
+sha256=7b739ba230e4b39f492cabc9eda6f9358cc5d3e0a4de5e102a9b17e62ec1e88e  /tmp/binder13-repro.3392619/binder_probe.arm64
+
+== ABI constants: probe (arm64, qemu) vs kernel uapi (x86_64 host) ==
+BINDER13_ABI WRITE_READ=0xc0306201 VERSION=0xc0046209 SETCTX=0x40046207 SETCTX_EXT=0x4018620d TRANSACTION=0x40406300 REPLY=0x80407203 BR_DEAD_BINDER=0x8008720f
+BINDER13_ABI_SIZES wwr=48 txn=64 fbo=24 ver=4
+BINDER13_ABI WRITE_READ=0xc0306201 VERSION=0xc0046209 SETCTX=0x40046207 SETCTX_EXT=0x4018620d TRANSACTION=0x40406300 REPLY=0x80407203 BR_DEAD_BINDER=0x8008720f
+BINDER13_ABI_SIZES wwr=48 txn=64 fbo=24 ver=4
+ABI_MATCH=yes
+
+== host view (x86_64 native) ==
+BINDER13_OPEN path=/dev/binder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/vndbinder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/hwbinder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/vbinder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/binderfs/binder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/anbox-binder mode=open-only
+BINDER13_OPEN_FAIL errno=13
+BINDER13_OPEN path=/dev/anbox-hwbinder mode=open-only
+BINDER13_OPEN_FAIL errno=13
+BINDER13_OPEN path=/dev/anbox-vndbinder mode=open-only
+BINDER13_OPEN_FAIL errno=13
+
+== host view (arm64 binary under qemu-user, syscalls pass through) ==
+BINDER13_OPEN path=/dev/binder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/vndbinder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/hwbinder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/vbinder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/binderfs/binder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/anbox-binder mode=open-only
+BINDER13_OPEN_FAIL errno=13
+BINDER13_OPEN path=/dev/anbox-hwbinder mode=open-only
+BINDER13_OPEN_FAIL errno=13
+BINDER13_OPEN path=/dev/anbox-vndbinder mode=open-only
+BINDER13_OPEN_FAIL errno=13
+
+== minimal-/dev bwrap view (mirrors QEMU/bwrap slice: no binder anywhere; /dev is empty tmpfs) ==
+BINDER13_OPEN path=/dev/binder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/vndbinder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/hwbinder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+BINDER13_OPEN path=/dev/vbinder mode=open-only
+BINDER13_OPEN_FAIL errno=2
+
+== guest-image view: erofs_out has EMPTY dev/vbinder and dev/hwbinder DIRECTORIES ==
+erofs dev dir not found at /home/a1/twoyi-work/extract/ios/erofs_out/dev (set EROFS=...); skipped
+
+== exit codes: 3=open failed, 4=BINDER_VERSION failed, 6=mmap failed, 0=reached payload ==
