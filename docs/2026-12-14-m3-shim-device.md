@@ -171,8 +171,9 @@ timeout 20 qemu-aarch64 -L /usr/aarch64-linux-gnu \
 
 ## 8. 下一步
 
-1. 把 `execve` 的 TRAP handler 接进 loader shim，验证 guest 内 fork/exec 链
-   （`true` 之后第一个真实场景）。
+1. ~~把 `execve` 的 TRAP handler 接进 loader shim，验证 guest 内 fork/exec 链。~~
+   已完成，见 `docs/2026-12-14-m4-exec-in-process-handoff.md`（3× 真机 PASS；
+   边界：单线程动态 PIE guest）。
 2. 以 `init` 为目标扩展最小 rootfs 与 syscall 白名单，记录第一批被原有
    zygote seccomp 拒绝的 syscall。
 3. 系统化路径语义：符号链接解析、`O_PATH`/`readlinkat(fd,"")`、`/proc/self/fd`
@@ -184,5 +185,6 @@ timeout 20 qemu-aarch64 -L /usr/aarch64-linux-gnu \
 - 本文件
 - `docs/device-evidence/2026-12-14-m3-trap-run{1,2,3}.txt`
 - `docs/device-evidence/2026-12-14-m3-strace-excerpt.txt`
+- `docs/2026-12-14-m4-exec-in-process-handoff.md`（M4：execve 二次 handoff）
 - `docs/2026-12-13-m3-shim-device-handoff.md`（旧断点，已被本文取代）
 - `docs/2026-12-13-loader-shim-m2b.md`（无 TRAP handoff 基线）

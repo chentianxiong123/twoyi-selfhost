@@ -871,54 +871,148 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runUserNotifP
     return result;
 }
 
-/* M3: fork a child and jump into the guest stock linker via the shim.
- * No execve of an app-data ELF is used (Android may reject that under
- * Enforcing); the child calls shim_run_root() in-process and never returns. */
+enum shim_case { BASELINE, STATIC_EXIT, STATIC_TRAP, DYNAMIC_FORK };
+
+static int shim_evidence(const char *log, enum shim_case test, pid_t pid) {
+    const char *start = strstr(log, "TRAP_INSTALLED\n");
+    if (!start) return 0;
+    if (test == BASELINE) return strstr(start, "JUMP pc=0x") != NULL;
+    if (test == STATIC_EXIT || test == STATIC_TRAP) {
+        const char *target = test == STATIC_EXIT ? "/system/bin/exec-exit" : "/system/bin/exec-path-trap";
+        const char *trap = strstr(start, "TRAP nr=0xdd path=");
+        if (!trap || !strstr(trap, target)) return 0;
+        const char *control = strstr(trap, "EXEC_KERNEL_CONTROL\n");
+        return control && (test == STATIC_EXIT || strstr(control, "STATIC_BEFORE_OPENAT\n"));
+    }
+    const char *markers[] = {
+        "TRAP nr=0xdd path=/system/bin/exec-dynamic-return\n",
+        "EXEC_GUEST_BEGIN\n", "EXEC_GUEST_ENTER\n", "EXEC_PID=0x",
+        "EXEC_LOAD_MAIN\n", "EXEC_LOAD_LINKER\n", "EXEC_LOAD_DONE\n", "EXEC_STACK_DONE\n",
+        "EXEC_HANDOFF exe=/system/bin/exec-dynamic-return entry=0x",
+        "TRAP nr=0x38 path=/system/bin/exec-dynamic-launcher -> "
+    };
+    for (size_t i = 0; i < sizeof(markers) / sizeof(markers[0]); ++i) {
+        start = strstr(start, markers[i]);
+        if (!start) return 0;
+        start += strlen(markers[i]);
+        if (!strcmp(markers[i], "EXEC_PID=0x")) {
+            long child = strtol(start, NULL, 16);
+            if (child <= 0 || child == pid) return 0;
+        }
+    }
+    return *start != '-';
+}
+
+static jstring run_shim_target(JNIEnv *env, const char *root, const char *path,
+                               enum shim_case test) {
+    char report[512];
+    if (!root || !path) return (*env)->NewStringUTF(env, "SHIM FAIL null-arg");
+    const int control = test == STATIC_EXIT || test == STATIC_TRAP;
+    const int expected_exit = test == STATIC_EXIT ? 42 : test == DYNAMIC_FORK ? 7 : 0;
+    const int expected_signal = test == STATIC_TRAP ? SIGSYS : 0;
+    const char *exe_rel = control ? "system/bin/exec-launcher" :
+            test == DYNAMIC_FORK ? "system/bin/exec-dynamic-launcher" : "system/bin/true";
+    if (unlink(path) < 0 && errno != ENOENT)
+        return (*env)->NewStringUTF(env, "SHIM FAIL stale report");
+    pid_t pid = fork();
+    if (pid == 0) {
+        setenv("SHIM_REPORT", path, 1);
+        if (control) setenv("SHIM_KERNEL_EXEC_CONTROL", "1", 1);
+        char *args[] = {"posttrap", NULL};
+        shim_run_root(root, exe_rel, test == STATIC_TRAP, args, NULL);
+        _exit(2);
+    }
+    if (pid < 0) {
+        snprintf(report, sizeof(report), "SHIM_E fork errno=%d\n", errno);
+        return (*env)->NewStringUTF(env, report);
+    }
+    int status = 0;
+    pid_t w;
+    do { w = waitpid(pid, &status, 0); } while (w < 0 && errno == EINTR);
+    int exited = (w > 0 && WIFEXITED(status));
+    int code = exited ? WEXITSTATUS(status) : -1;
+    int signaled = (w > 0 && WIFSIGNALED(status));
+    int signal = signaled ? WTERMSIG(status) : 0;
+    int pass = expected_signal
+            ? (signaled && signal == expected_signal)
+            : (exited && code == expected_exit);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    struct stat st;
+    if (fd < 0 || fstat(fd, &st) < 0 || st.st_size <= 0 || st.st_size > 1024 * 1024) {
+        if (fd >= 0) close(fd);
+        return (*env)->NewStringUTF(env, "SHIM invalid report size or open error\nSUMMARY FAIL");
+    }
+    size_t size = (size_t)st.st_size;
+    char *out = malloc(size + 512);
+    if (!out) {
+        close(fd);
+        return (*env)->NewStringUTF(env, "SHIM allocation failed\nSUMMARY FAIL");
+    }
+    int header = snprintf(out, 400,
+             "SHIM pid=%d status=0x%x exited=%d exit=%d signaled=%d signal=%d expected_exit=%d expected_signal=%d uid=%d bytes=%zu\n",
+             (int)pid, (unsigned)status, exited, code, signaled, signal,
+             expected_exit, expected_signal, (int)getuid(), size);
+    char *buf = out + header;
+    size_t used = 0;
+    while (used < size) {
+        ssize_t n = read(fd, buf + used, size - used);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        used += (size_t)n;
+    }
+    close(fd);
+    buf[used] = 0;
+    if (used != size || memchr(buf, 0, used)) {
+        strcpy(buf, "SHIM short read or embedded NUL\nSUMMARY FAIL");
+    } else {
+        pass = pass && shim_evidence(buf, test, pid);
+        strcpy(buf + used, pass ? "\nSUMMARY PASS" : "\nSUMMARY FAIL");
+    }
+    jstring result = (*env)->NewStringUTF(env, out);
+    free(out);
+    return result;
+}
+
 JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runShim(
         JNIEnv *env, jclass clazz, jstring root_path, jstring report_path) {
     (void)clazz;
     const char *root = root_path ? (*env)->GetStringUTFChars(env, root_path, NULL) : NULL;
     const char *path = report_path ? (*env)->GetStringUTFChars(env, report_path, NULL) : NULL;
-    char report[512];
-    if (!root || !path) {
-        snprintf(report, sizeof(report), "SHIM FAIL null-arg");
-        if (root) (*env)->ReleaseStringUTFChars(env, root_path, root);
-        if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
-        return (*env)->NewStringUTF(env, report);
-    }
-    pid_t pid = fork();
-    if (pid == 0) {
-        setenv("SHIM_REPORT", path, 1);
-        if (getenv("SHIM_NO_TRAP")) setenv("SHIM_NO_TRAP", "1", 1);
-        char *argv0 = (char *)"system/bin/true";
-        shim_run_root(root, "system/bin/true", 0, NULL, NULL);
-        (void)argv0;
-        _exit(2);
-    }
-    if (pid < 0) {
-        snprintf(report, sizeof(report), "SHIM_E fork errno=%d\n", errno);
-        (*env)->ReleaseStringUTFChars(env, root_path, root);
-        (*env)->ReleaseStringUTFChars(env, report_path, path);
-        return (*env)->NewStringUTF(env, report);
-    }
-    int status = 0;
-    pid_t w = waitpid(pid, &status, 0);
-    int exited = (w > 0 && WIFEXITED(status));
-    int code = exited ? WEXITSTATUS(status) : -1;
-    /* Read the shim report file if present. */
-    char buf[4096] = {0};
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd >= 0) {
-        ssize_t n = read(fd, buf, sizeof(buf) - 1);
-        if (n > 0) buf[n] = 0;
-        close(fd);
-    }
-    char out[5192];
-    snprintf(out, sizeof(out),
-             "SHIM pid=%d status=0x%x exited=%d exit=%d\n%s\nSUMMARY %s",
-             (int)pid, (unsigned)status, exited, code, buf,
-             (exited && code == 0 && buf[0]) ? "PASS" : "FAIL");
-    (*env)->ReleaseStringUTFChars(env, root_path, root);
-    (*env)->ReleaseStringUTFChars(env, report_path, path);
-    return (*env)->NewStringUTF(env, out);
+    jstring result = run_shim_target(env, root, path, BASELINE);
+    if (root) (*env)->ReleaseStringUTFChars(env, root_path, root);
+    if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
+    return result;
+}
+
+JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runShimExec(
+        JNIEnv *env, jclass clazz, jstring root_path, jstring report_path) {
+    (void)clazz;
+    const char *root = root_path ? (*env)->GetStringUTFChars(env, root_path, NULL) : NULL;
+    const char *path = report_path ? (*env)->GetStringUTFChars(env, report_path, NULL) : NULL;
+    jstring result = run_shim_target(env, root, path, STATIC_EXIT);
+    if (root) (*env)->ReleaseStringUTFChars(env, root_path, root);
+    if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
+    return result;
+}
+
+JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runShimExecTrap(
+        JNIEnv *env, jclass clazz, jstring root_path, jstring report_path) {
+    (void)clazz;
+    const char *root = root_path ? (*env)->GetStringUTFChars(env, root_path, NULL) : NULL;
+    const char *path = report_path ? (*env)->GetStringUTFChars(env, report_path, NULL) : NULL;
+    jstring result = run_shim_target(env, root, path, STATIC_TRAP);
+    if (root) (*env)->ReleaseStringUTFChars(env, root_path, root);
+    if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
+    return result;
+}
+
+JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runShimExecDynamic(
+        JNIEnv *env, jclass clazz, jstring root_path, jstring report_path) {
+    (void)clazz;
+    const char *root = root_path ? (*env)->GetStringUTFChars(env, root_path, NULL) : NULL;
+    const char *path = report_path ? (*env)->GetStringUTFChars(env, report_path, NULL) : NULL;
+    jstring result = run_shim_target(env, root, path, DYNAMIC_FORK);
+    if (root) (*env)->ReleaseStringUTFChars(env, root_path, root);
+    if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
+    return result;
 }

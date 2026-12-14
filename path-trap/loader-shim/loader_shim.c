@@ -1,4 +1,4 @@
-/* Loader shim M2b.
+/* Loader shim M2b–M4.
  *
  * Raw mode (M2a regression):
  *   loader_shim GUEST_ELF [args...]
@@ -9,6 +9,7 @@
  *   - sets AT_BASE to the linker, AT_PHDR/ENTRY to the main
  *   - installs an AT_FDCWD-only seccomp TRAP for
  *     openat/newfstatat/faccessat/readlinkat
+ *   - traps execve for a second guest handoff (single-threaded PIE probe)
  *   - fakes /proc/self/exe = /system/bin/bootstrap/linker64
  *   - jumps to the linker entry (no exec, so the SIGSYS handler survives)
  *
@@ -239,6 +240,8 @@ static char root_prefix[PATH_MAX];
 static size_t root_prefix_len;
 static char guest_linker[PATH_MAX] = "/system/bin/bootstrap/linker64";
 static size_t guest_linker_len = 30;
+static int kernel_exec_control;
+static int shim_exec_guest(const char *rel, char *const argv[], char *const envp[]);
 
 static inline long raw6(long n, long a, long b, long c, long d, long e, long f) {
     register long x8 __asm__("x8") = n;
@@ -316,6 +319,8 @@ static void raw_put(const char *s, size_t n) {
     if (report_fd >= 0) raw6(SYS_write, report_fd, (long)s, n, 0, 0, 0);
 }
 
+#define RAW_PUT_LITERAL(lit) raw_put((lit), sizeof(lit) - 1)
+
 static void raw_hex(unsigned long v) {
     static const char digits[] = "0123456789abcdef";
     char buf[2 * sizeof(unsigned long)];
@@ -340,25 +345,48 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
     int host = 0;
     int rc;
     long ret;
-    const char *path_arg = (const char *)uc->uc_mcontext.regs[1];
+    const char *path_arg = (const char *)uc->uc_mcontext.regs[
+            nr == SYS_execve ? 0 : 1];
     if (report_fd >= 0) {
-        raw_put("\nTRAP nr=0x", 11);
+        RAW_PUT_LITERAL("\nTRAP nr=0x");
         raw_hex((unsigned long)nr);
         if (nr == SYS_rt_sigaction) {
-            raw_put(" sig=0x", 7);
+            RAW_PUT_LITERAL(" sig=0x");
             raw_hex((unsigned long)uc->uc_mcontext.regs[0]);
         } else {
-            raw_put(" path=", 6);
+            RAW_PUT_LITERAL(" path=");
             if (path_arg) {
                 size_t pl = sl_strnlen(path_arg, 96);
                 raw_put(path_arg, pl);
             } else {
-                raw_put("(null)", 6);
+                RAW_PUT_LITERAL("(null)");
             }
         }
     }
 
-    if (nr == SYS_openat) {
+    if (nr == SYS_execve) {
+        const char *path = (const char *)uc->uc_mcontext.regs[0];
+        char *const *argv = (char *const *)uc->uc_mcontext.regs[1];
+        char *const *envp = (char *const *)uc->uc_mcontext.regs[2];
+        rc = translate(path, rel, sizeof(rel), &host);
+        if (rc < 0 || host) {
+            ret = rc < 0 ? rc : -EACCES;
+        } else if (kernel_exec_control) {
+            /* Static control only. Kernel exec resets caught signals. */
+            long fd = raw6(SYS_openat, guest_root_fd, (long)rel,
+                           O_RDONLY | O_CLOEXEC, 0, 0, 0);
+            ret = fd;
+            if (fd >= 0) {
+                RAW_PUT_LITERAL("\nEXEC_KERNEL_CONTROL\n");
+                ret = raw6(SYS_execveat, fd, (long)"", (long)argv,
+                           (long)envp, AT_EMPTY_PATH, 0);
+                raw6(SYS_close, fd, 0, 0, 0, 0, 0);
+            }
+        } else {
+            RAW_PUT_LITERAL("\nEXEC_GUEST_BEGIN\n");
+            ret = shim_exec_guest(rel, argv, envp);
+        }
+    } else if (nr == SYS_openat) {
         const char *path = (const char *)uc->uc_mcontext.regs[1];
         int flags = (int)uc->uc_mcontext.regs[2];
         mode_t mode = (mode_t)uc->uc_mcontext.regs[3];
@@ -414,31 +442,31 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
      * skip the instruction following the trapped syscall. */
     uc->uc_mcontext.regs[0] = (uint64_t)ret;
     if (report_fd >= 0) {
-        raw_put(" -> ", 4);
+        RAW_PUT_LITERAL(" -> ");
         if (ret < 0) {
-            raw_put("-", 1);
+            RAW_PUT_LITERAL("-");
             raw_hex((unsigned long)(-ret));
         } else {
             raw_hex((unsigned long)ret);
         }
-        raw_put("\n", 1);
+        RAW_PUT_LITERAL("\n");
     }
 }
 
 static void sigsegv_handler(int signo, siginfo_t *info, void *opaque) {
     (void)signo;
     ucontext_t *uc = opaque;
-    raw_put("\nSEGV pc=0x", 10);
+    RAW_PUT_LITERAL("\nSEGV pc=0x");
     raw_hex(uc ? uc->uc_mcontext.pc : 0);
-    raw_put(" addr=0x", 8);
+    RAW_PUT_LITERAL(" addr=0x");
     raw_hex((unsigned long)(info ? info->si_addr : 0));
-    raw_put(" x0=0x", 6);
+    RAW_PUT_LITERAL(" x0=0x");
     raw_hex(uc ? (unsigned long)uc->uc_mcontext.regs[0] : 0);
-    raw_put(" x30=0x", 7);
+    RAW_PUT_LITERAL(" x30=0x");
     raw_hex(uc ? (unsigned long)uc->uc_mcontext.regs[30] : 0);
-    raw_put(" sp=0x", 6);
+    RAW_PUT_LITERAL(" sp=0x");
     raw_hex(uc ? (unsigned long)uc->uc_mcontext.sp : 0);
-    raw_put("\n", 1);
+    RAW_PUT_LITERAL("\n");
     raw6(SYS_exit_group, 139, 0, 0, 0, 0, 0);
 }
 
@@ -485,6 +513,9 @@ static void install_trap(void) {
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)AT_FDCWD, 0, 1),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_execve, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_rt_sigaction, 0, 3),
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SIGSYS, 0, 1),
@@ -514,6 +545,9 @@ int shim_run_root(const char *root, const char *exe_rel_in,
     const char *rp = getenv("SHIM_REPORT");
     if (rp && report_fd < 0)
         report_fd = open(rp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    kernel_exec_control = getenv("SHIM_KERNEL_EXEC_CONTROL") != NULL;
+    if (kernel_exec_control && report_fd >= 0 && dup2(report_fd, STDOUT_FILENO) < 0)
+        return -1;
     const char *exe_rel = exe_rel_in;
     while (*exe_rel == '/') exe_rel++;
 
@@ -563,11 +597,56 @@ int shim_run_root(const char *root, const char *exe_rel_in,
     }
     install_trap();
     if (report_fd >= 0) {
-        raw_put("\nJUMP pc=0x", 10);
+        RAW_PUT_LITERAL("\nJUMP pc=0x");
         raw_hex((unsigned long)linker_img.entry);
-        raw_put(" sp=0x", 6);
+        RAW_PUT_LITERAL(" sp=0x");
         raw_hex((unsigned long)sp);
-        raw_put("\n", 1);
+        RAW_PUT_LITERAL("\n");
+    }
+    jump_to(sp, linker_img.entry);
+}
+
+static int shim_exec_guest(const char *rel, char *const argv[], char *const envp[]) {
+    RAW_PUT_LITERAL("EXEC_GUEST_ENTER\n");
+    RAW_PUT_LITERAL("EXEC_PID=0x");
+    raw_hex(raw6(SYS_getpid, 0, 0, 0, 0, 0, 0));
+    RAW_PUT_LITERAL("\n");
+    char main_path[PATH_MAX];
+    char linker_path[PATH_MAX];
+    char exe_guest[PATH_MAX];
+    if (snprintf(main_path, sizeof(main_path), "%s/%s", root_prefix, rel)
+            >= (int)sizeof(main_path) ||
+        snprintf(linker_path, sizeof(linker_path),
+                 "%s/system/bin/bootstrap/linker64", root_prefix)
+            >= (int)sizeof(linker_path) ||
+        snprintf(exe_guest, sizeof(exe_guest), "/%s", rel)
+            >= (int)sizeof(exe_guest)) return -ENAMETOOLONG;
+
+    struct image main_img, linker_img;
+    RAW_PUT_LITERAL("EXEC_LOAD_MAIN\n");
+    if (elf_load(main_path, &main_img) < 0) return -(errno ? errno : ENOEXEC);
+    RAW_PUT_LITERAL("EXEC_LOAD_LINKER\n");
+    if (elf_load(linker_path, &linker_img) < 0) return -(errno ? errno : ENOEXEC);
+    RAW_PUT_LITERAL("EXEC_LOAD_DONE\n");
+
+    char *fallback_argv[2] = {exe_guest, NULL};
+    if (!argv || !argv[0]) argv = fallback_argv;
+    int argc = 0;
+    while (argv[argc]) {
+        if (++argc >= 4096) return -E2BIG;
+    }
+    uintptr_t sp;
+    if (build_stack(argc, (char **)argv, (char **)envp,
+                    &main_img, linker_img.bias, &sp) < 0)
+        return -(errno ? errno : ENOMEM);
+    RAW_PUT_LITERAL("EXEC_STACK_DONE\n");
+
+    if (report_fd >= 0) {
+        RAW_PUT_LITERAL("\nEXEC_HANDOFF exe=");
+        raw_put(exe_guest, sl_strnlen(exe_guest, sizeof(exe_guest)));
+        RAW_PUT_LITERAL(" entry=0x");
+        raw_hex((unsigned long)linker_img.entry);
+        RAW_PUT_LITERAL("\n");
     }
     jump_to(sp, linker_img.entry);
 }

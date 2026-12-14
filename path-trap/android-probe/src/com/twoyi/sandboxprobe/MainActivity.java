@@ -14,6 +14,9 @@ public final class MainActivity extends Activity {
     private static native String runExecProbe(String rootPath, String reportPath);
     private static native String runUserNotifProbe(String reportPath);
     private static native String runShim(String rootPath, String reportPath);
+    private static native String runShimExec(String rootPath, String reportPath);
+    private static native String runShimExecTrap(String rootPath, String reportPath);
+    private static native String runShimExecDynamic(String rootPath, String reportPath);
 
     private String guestRoot = null;
 
@@ -46,19 +49,46 @@ public final class MainActivity extends Activity {
             out.close();
             in.close();
             dest.setReadable(true, false);
+            if (assetPath.startsWith("guest13-flat/system/bin/")) {
+                dest.setExecutable(true, false);
+            }
         }
     }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         String shim;
+        String shimExec;
+        String shimExecTrap;
+        String shimExecDynamic;
         String root = ensureGuestRoot();
         if (root == null) {
             shim = "SHIM FAIL asset extract failed";
+            shimExec = "SHIM EXEC FAIL asset extract failed";
+            shimExecTrap = "SHIM EXEC TRAP FAIL asset extract failed";
+            shimExecDynamic = "SHIM EXEC DYNAMIC FAIL asset extract failed";
         } else {
             shim = runShim(root, getFilesDir().getAbsolutePath() + "/shim_report.txt");
+            shimExec = runShimExec(root,
+                    getFilesDir().getAbsolutePath() + "/shim_exec_report.txt");
+            shimExecTrap = runShimExecTrap(root,
+                    getFilesDir().getAbsolutePath() + "/shim_exec_trap_report.txt");
+            shimExecDynamic = runShimExecDynamic(root,
+                    getFilesDir().getAbsolutePath() + "/shim_exec_dynamic_report.txt");
         }
         writeText("shim_probe_report.txt", shim);
+        writeText("shim_exec_probe_report.txt", shimExec);
+        writeText("shim_exec_trap_probe_report.txt", shimExecTrap);
+        writeText("shim_exec_dynamic_probe_report.txt", shimExecDynamic);
+        if (getIntent().getBooleanExtra("shim_only", false)) {
+            TextView view = new TextView(this);
+            view.setText("Shim UID " + Process.myUid() + "\n" + shim.substring(shim.lastIndexOf('\n') + 1)
+                    + "\n" + shimExec.substring(shimExec.lastIndexOf('\n') + 1)
+                    + "\n" + shimExecTrap.substring(shimExecTrap.lastIndexOf('\n') + 1)
+                    + "\n" + shimExecDynamic.substring(shimExecDynamic.lastIndexOf('\n') + 1));
+            setContentView(view);
+            return;
+        }
         String probe = runProbe(getFilesDir().getAbsolutePath());
         writeText("path_probe_report.txt", probe);
         String syscall = runSyscallProbe(getFilesDir().getAbsolutePath(),
@@ -69,7 +99,9 @@ public final class MainActivity extends Activity {
         String result = "Android API " + Build.VERSION.SDK_INT
                 + " / target " + getApplicationInfo().targetSdkVersion
                 + " / uid " + Process.myUid() + "\n\n"
-                + shim + "\n\n" + probe + "\n\n" + syscall + "\n\n" + exec + "\n\n" + notif;
+                + shim + "\n\n" + shimExec + "\n\n" + shimExecTrap + "\n\n"
+                + shimExecDynamic + "\n\n" + probe + "\n\n"
+                + syscall + "\n\n" + exec + "\n\n" + notif;
         TextView view = new TextView(this);
         view.setText(result);
         view.setTextSize(16);

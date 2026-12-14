@@ -10,7 +10,26 @@ P0="$ROOT/../p0"
 OUT="$APP/build"
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/gen" "$OUT/stage/lib/arm64-v8a"
 
-"$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang" \
+CLANG="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+FIXTURE_OUT="$OUT/guest-fixtures"
+mkdir -p "$FIXTURE_OUT" "$APP/assets/guest13-flat/system/bin"
+"$CLANG" -fPIE -pie -O2 -Wall -Wextra -Werror -o "$FIXTURE_OUT/exec_launcher" \
+  "$APP/guest-fixtures/exec_launcher.c"
+"$CLANG" -nostdlib -static -Wl,-e,_start -Wl,--build-id=none \
+  -o "$FIXTURE_OUT/exec-exit" "$APP/guest-fixtures/exec_exit.S"
+"$CLANG" -nostdlib -static -Wl,-e,_start -Wl,--build-id=none \
+  -o "$FIXTURE_OUT/exec-path-trap" "$APP/guest-fixtures/exec-path-trap.S"
+"$CLANG" -fPIE -pie -O2 -Wall -Wextra -Werror \
+  -o "$FIXTURE_OUT/exec-dynamic-return" "$APP/guest-fixtures/exec_dynamic_return.c"
+"$CLANG" -fPIE -pie -O2 -Wall -Wextra -Werror \
+  -o "$FIXTURE_OUT/exec-dynamic-launcher" "$APP/guest-fixtures/exec_dynamic_launcher.c"
+cp "$FIXTURE_OUT/exec_launcher" "$APP/assets/guest13-flat/system/bin/exec-launcher"
+cp "$FIXTURE_OUT/exec-exit" "$APP/assets/guest13-flat/system/bin/exec-exit"
+cp "$FIXTURE_OUT/exec-path-trap" "$APP/assets/guest13-flat/system/bin/exec-path-trap"
+cp "$FIXTURE_OUT/exec-dynamic-return" "$APP/assets/guest13-flat/system/bin/exec-dynamic-return"
+cp "$FIXTURE_OUT/exec-dynamic-launcher" "$APP/assets/guest13-flat/system/bin/exec-dynamic-launcher"
+
+"$CLANG" \
   -fPIC -shared -O2 -Wall -Wextra -Werror -std=c11 ${EXTRA_CFLAGS:-} \
   -DSHIM_LIB \
   -I"$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include" \
