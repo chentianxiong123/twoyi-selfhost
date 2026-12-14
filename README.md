@@ -87,4 +87,4 @@ adb -s 192.168.31.124:5555 shell cat /data/data/com.twoyi.sandboxprobe/files/use
 
 ## 当前启动目标
 
-[M5 Debian/QEMU](docs/2026-12-14-m5-zygote.md) 已从真实 init 推进到 Java ZygoteInit，447 项切片可复现。两个 socket 已监听，当前停在 fork 前的线程等待。system_server、桌面及手机端 M5 尚未验证。宿主采样仍有一条 QEMU 辅助线程，需核实这条线程与等待的因果关系。
+[M5 Debian/QEMU](docs/2026-12-15-m5-system-server.md) 的 892 项切片已复现 Zygote fork 和 SystemServer 进入 DisplayManager。开启诊断后，SurfaceFlinger 通过自研端点创建 Vulkan 实例并枚举到一个软件设备，当前在读取设备属性时退出。尚无首帧、桌面或手机 M5 证据。

@@ -536,6 +536,11 @@ static void install_trap(void) {
     if (getenv("SHIM_NO_TRAP"))
 #endif
     {
+        /* A direct linker jump does not apply FD_CLOEXEC. The diagnostic
+           without path translation has no further use for either root. */
+        close(guest_root_fd);
+        close(host_root_fd);
+        guest_root_fd = host_root_fd = -1;
         if (report_fd >= 0) dprintf(report_fd, "TRAP_SKIPPED\n");
         return;
     }
@@ -675,6 +680,10 @@ int shim_run_root(const char *root, const char *exe_rel_in,
         RAW_PUT_LITERAL(" sp=0x");
         raw_hex((unsigned long)sp);
         RAW_PUT_LITERAL("\n");
+        if (guest_root_fd < 0) {
+            close(report_fd);
+            report_fd = -1;
+        }
     }
     jump_to(sp, linker_img.entry);
 }

@@ -5,9 +5,11 @@ The guest has a private /dev and /data. A temporary file captures guest service
 diagnostics. An optional socket receives early Android log datagrams. No Android service or readiness flag is emulated.
 """
 import argparse
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import socket
+import struct
 import subprocess
 import tempfile
 import threading
@@ -58,11 +60,17 @@ def trace(args):
     if args.ids:
         cmd.extend(['--ro-bind', str(args.ids), '/init_ids.so',
                     '--setenv', 'LD_PRELOAD', '/init_ids.so'])
+    if args.qemu_zygote:
+        # System-server's real DropCapabilitiesBoundingSet() needs this inside
+        # the private user namespace; it is not granted on the phone or host.
+        cmd.extend(['--cap-add', 'CAP_SETPCAP', '--setenv', 'TWOYI_QEMU_ZYGOTE', '1'])
     if args.cpu:
         cmd.extend(['--setenv', 'QEMU_CPU', args.cpu])
     for name, value in launch['environment'].items():
         cmd.extend(['--setenv', name, value])
-    with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as log:
+    with ExitStack() as stack:
+        tmp = stack.enter_context(tempfile.TemporaryDirectory())
+        log = stack.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM))
         capture = args.trace.with_name(args.trace.name + '.d')
         capture.mkdir(mode=0o700)
         data_dir = Path(tmp) / 'data'
@@ -70,7 +78,25 @@ def trace(args):
         # QEMU's /proc/self/exe names the shim. The image's ld.config.txt
         # assigns /data to [system], while /shim selects the fallback lookup.
         cmd.extend(['--bind', str(data_dir), '/data', '--bind', str(capture), '/capture',
-                    '--ro-bind', str(args.shim), '/data/diagnostic-shim'])
+                    '--ro-bind', str(args.shim), '/data/diagnostic-shim',
+                    '--ro-bind', str(args.shim), '/data/local/tests/vendor/diagnostic-shim'])
+        if args.qemu_zygote:
+            cmd.extend(['--ro-bind', str(args.qemu_zygote),
+                        '/data/qemu-zygote.so'])
+        if args.display_caps:
+            props = dict(row.split('=', 1) for row in (args.root / 'system/build.prop').read_text().splitlines()
+                         if row.startswith('ro.twoyi.display.') and '=' in row)
+            width, height = (int(props['ro.twoyi.display.' + key]) for key in ('width', 'height'))
+            if not (0 < width <= 8192 and 0 < height <= 8192):
+                raise ValueError('unexpected display dimensions')
+            descriptor = Path(tmp) / 'display'
+            descriptor.write_bytes(struct.pack('<IIIIQQ', 1, 1, width, height, width * height * 4, 0))
+            cmd.extend(['--bind', str(descriptor), '/dev/twoyi-display',
+                        '--ro-bind', str(args.display_caps), '/odm/lib64/display-caps.so',
+                        '--setenv', 'TWOYI_QEMU_DISPLAY', '1'])
+        if args.gfx_capture:
+            from qemu_gfxstream import gfx_capture
+            stack.enter_context(gfx_capture(cmd, tmp, capture))
         path = tmp + '/logdw'
         log.bind(path)
         log.settimeout(0.1)
@@ -131,6 +157,17 @@ if __name__ == '__main__':
     parser.add_argument('--seconds', type=int, default=15, choices=range(1, 61), metavar='1..60')
     parser.add_argument('--capture-logdw', action='store_true', help='early failure only, occupies logd socket')
     parser.add_argument('--ids', type=Path, help='optional pre-service guest identity diagnostic')
+    parser.add_argument('--qemu-zygote', type=Path,
+                        help='QEMU Zygote diagnostic with guest IDs and private namespace CAP_SETPCAP')
+    parser.add_argument('--display-caps', type=Path,
+                        help='composer-only diagnostic for HWC capability queries, no presentation')
+    parser.add_argument('--gfx-capture', action='store_true',
+                        help='trace gfxstream 1.6 and use host Vulkan for instance creation and device enumeration')
     parser.add_argument('--ipa', type=Path, default=WORK / 'dl/twoyi_1.5.1.ipa')
     parser.add_argument('--qemu', type=Path, default=WORK / 'tools/qemu-user-10.0.13/qemu-aarch64')
-    raise SystemExit(trace(parser.parse_args()))
+    args = parser.parse_args()
+    if args.display_caps and not args.ids:
+        parser.error('--display-caps requires --ids')
+    if args.qemu_zygote and not args.ids:
+        parser.error('--qemu-zygote requires --ids')
+    raise SystemExit(trace(args))

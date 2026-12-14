@@ -81,11 +81,12 @@ int getgroups(int size, gid_t *list) {
     return (int)count;
 }
 
-/* Keep this diagnostic local to init, even if it spawns other programs. */
-__attribute__((constructor)) static void init_only(void) {
+/* A new exec must explicitly opt into a fresh identity. */
+__attribute__((constructor)) static void clear_preload(void) {
     unsetenv("LD_PRELOAD");
 }
 
+#ifndef GUEST_IDS_ONLY
 /* bwrap maps the runner to uid/gid 0. In the single-ID diagnostic only,
  * retain the two root-owned zygote sockets with the runner's group. */
 int lchown(const char *path, uid_t uid, gid_t gid) {
@@ -152,18 +153,33 @@ ssize_t fgetxattr(int fd, const char *name, void *value, size_t size) {
 /* Debian qemu-user does not dispatch the next ARM64 ELF on an x86 exec.
  * Re-enter the same static shim with the service's own interpreter. */
 int execv(const char *path, char *const argv[]) {
-    if (strcmp(path, "/system/bin/servicemanager") && strcmp(path, "/system/bin/logd") &&
+    if (strcmp(path, "/system/bin/surfaceflinger") &&
+        strcmp(path, "/vendor/bin/hw/android.hardware.graphics.allocator@2.0-service") &&
+        strcmp(path, "/vendor/bin/hw/android.hardware.graphics.composer@2.1-service") &&
+        strcmp(path, "/vendor/bin/hw/android.hardware.configstore@1.1-service") &&
+        strcmp(path, "/system/bin/servicemanager") && strcmp(path, "/system/bin/logd") &&
+        strcmp(path, "/system/bin/hwservicemanager") && strcmp(path, "/system/bin/installd") &&
         strcmp(path, "/system/bin/sh") && strcmp(path, "/system/bin/app_process64") &&
         strcmp(path, "/apex/com.android.sdkext/bin/derive_classpath"))
         return invalid(ENOTSUP);
     if (!argv[0] || strcmp(path, argv[0])) return invalid(EINVAL);
     char *args[64] = {"/qemu", "-strace", "/data/diagnostic-shim", "--root", "/"};
+    /* Match the image's dir.vendor before its generic /data system rule. */
+    if (!strncmp(path, "/vendor/bin/", 12))
+        args[2] = "/data/local/tests/vendor/diagnostic-shim";
     size_t n = 0;
     while (argv[n]) {
         if (n >= sizeof(args) / sizeof(*args) - 6) return invalid(E2BIG);
         args[5 + n] = argv[n];
         n++;
     }
+    /* Only the root Zygote entry opts into the QEMU diagnostic. */
+    if (!strcmp(path, "/system/bin/app_process64") && getenv("TWOYI_QEMU_ZYGOTE") &&
+        setenv("LD_PRELOAD", "/data/qemu-zygote.so", 1) < 0)
+        return -1;
+    if (!strcmp(path, "/vendor/bin/hw/android.hardware.graphics.composer@2.1-service") &&
+        getenv("TWOYI_QEMU_DISPLAY") && setenv("LD_PRELOAD", "/odm/lib64/display-caps.so", 1) < 0)
+        return -1;
     /* init sends service stderr to /dev/null or a shared kmsg. Keep each
        diagnostic separate, including repeated launches of the same binary. */
     char log[128];
@@ -174,3 +190,4 @@ int execv(const char *path, char *const argv[]) {
     close(fd);
     return execve(args[0], args, environ);
 }
+#endif /* GUEST_IDS_ONLY */

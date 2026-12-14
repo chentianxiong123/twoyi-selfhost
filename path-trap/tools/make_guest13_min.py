@@ -34,6 +34,7 @@ SEEDS = [
     "/system/bin/bootstrap/linker64",
     "/apex/com.android.runtime/bin/linker64",
 ]
+PARTITIONS = ('vendor', 'product', 'system_ext')
 # Guest-absolute symlink aliases we want to keep as aliases, not copies.
 ALIASES = [
     ("/system/bin/true", "toybox"),
@@ -197,9 +198,11 @@ def extra_files(root, args):
         for log in capture.glob('*.trace'):
             with log.open(errors='replace') as stream:
                 for line in stream:
+                    if line.startswith(('EXE=/system/bin/', 'EXE=/vendor/bin/')):
+                        paths.add(line[4:].strip())
                     match = opened.search(line)
                     if match:
-                        paths.add(match[1])
+                        paths.add(match[1].rstrip('/'))
         paths.add('/system/bin/app_process64')
         for line in (capture / 'classpath').read_text().splitlines():
             op, name, jars = line.split()
@@ -223,6 +226,8 @@ def main():
     parser.add_argument("--qemu", default=DEFAULT_QEMU)
     parser.add_argument("--flatten", action="store_true")
     parser.add_argument("--early-init", action="store_true")
+    parser.add_argument('--partition-aliases', action='store_true',
+                        help='expose all selected system partition files under their image aliases')
     parser.add_argument('--zygote-trace', type=Path, help='capture directory from a full-tree init run')
     parser.add_argument('--extra-manifest', type=Path, help='additional guest paths, generated manifest, or ART TSV')
     args = parser.parse_args()
@@ -277,6 +282,23 @@ def main():
                 copy_real(root, out, real2)
                 queue.append(real2)
 
+    # The linker can search /vendor for a file observed only under /system/vendor.
+    # Materialize both views for assets and manifest replay. Check the source
+    # mapping first, so a standalone partition is never merged into /system.
+    if args.partition_aliases:
+        for name in PARTITIONS:
+            alias = '/' + name
+            target = '/system' + alias
+            resolved = resolve_guest(root, alias)
+            if not resolved or resolved[0] != target:
+                sys.exit('unexpected partition alias: ' + alias)
+            for req, real in list(requested.items()):
+                for path in (req, real):
+                    if path.startswith(target + '/'):
+                        requested[path[len('/system'):]] = real
+                    elif path.startswith(alias + '/'):
+                        requested['/system' + path] = real
+
     # Turn every requested path into a relative symlink to its real path.
     for req, real in requested.items():
         if req == real:
@@ -287,7 +309,8 @@ def main():
             os.unlink(dst)
         # Directory aliases such as /vendor must not become leaf symlinks:
         # init opens property contexts and imported RC files with O_NOFOLLOW.
-        if req in configs:
+        if req in configs or (args.partition_aliases and real == '/system' + req and
+                              req.split('/')[1] in PARTITIONS):
             os.link(os.path.join(out, real.lstrip("/")), dst)
             continue
         rel = os.path.relpath(os.path.join(out, real.lstrip("/")), os.path.dirname(dst))
