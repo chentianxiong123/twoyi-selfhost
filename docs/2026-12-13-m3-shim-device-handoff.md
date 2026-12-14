@@ -1,5 +1,11 @@
 # M3 设备集成：进度与断点（2026-12-13 夜）
 
+> **已被取代（2026-12-14）**：本文记录的「JUMP 后 SIGSEGV、未定位」断点已经闭环。
+> 两个真实根因（RET_TRAP 的 PC 不能再 +4；guest linker 覆盖 SIGSYS handler）已修复，
+> 13 guest shim 在真机 3× 通过，guest `/system/bin/true` 退出 0。
+> 最新结论、证据表和风险见 [M3 设备验收：13 guest loader shim 3× 通过](2026-12-14-m3-shim-device.md)。
+> 本文保留作排查历史。
+
 ## 0. 一句话状态
 
 M3 的**工程链路已全部打通**（assets 提取 → fork → shim 进程内 handoff → 报告回传），但 guest linker 在 `JUMP` 之后立刻以 **SIGSEGV（status=0xb）** 死亡，**第一个被 trap 的 syscall 之前**就崩，一个 `TRAP` 都没记录。已定位到一个真实缺陷（入口 `x0` 未设）并修复，但修复后仍崩，崩溃点尚未定位。**下一步就是抓这个 SEGV 的 pc**（代码已改好、未验证）。

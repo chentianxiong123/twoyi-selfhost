@@ -193,23 +193,28 @@ static int build_stack(int argc, char **argv, char **envp,
     A(AT_NULL, 0);
 #undef A
 
-    p &= ~0xfUL;
-    p -= (uintptr_t)n * sizeof(struct aux_ent);
-    memcpy((void *)p, a, (size_t)n * sizeof(struct aux_ent));
+    /* Keep the initial stack in the kernel's contiguous layout:
+     * argc, argv[], NULL, envp[], NULL, auxv[].  In particular, envp[] must
+     * start immediately after argv's NULL; padding there makes the linker
+     * read the wrong words as the environment and auxv. */
+    uintptr_t aux_start = (p - (uintptr_t)n * sizeof(struct aux_ent)) & ~0xfUL;
+    if (((argc + envc) & 1) == 0) aux_start -= sizeof(uintptr_t);
+    if (aux_start < (uintptr_t)stk) return -1;
+    memcpy((void *)aux_start, a, (size_t)n * sizeof(struct aux_ent));
 
-    p -= (uintptr_t)(envc + 1) * sizeof(uintptr_t);
-    uintptr_t *ep = (uintptr_t *)p;
+    uintptr_t env_start = aux_start - (uintptr_t)(envc + 1) * sizeof(uintptr_t);
+    uintptr_t *ep = (uintptr_t *)env_start;
     for (int i = 0; i < envc; i++) ep[i] = (uintptr_t)envpp[i];
     ep[envc] = 0;
 
     size_t argv_bytes = (size_t)(argc + 1) * sizeof(uintptr_t);
-    uintptr_t argv_start = (p - argv_bytes) & ~0xfUL;
-    if (((argv_start - 8) & 0xfUL) != 0) argv_start -= 8;
+    uintptr_t argv_start = env_start - argv_bytes;
     uintptr_t *ap = (uintptr_t *)argv_start;
     for (int i = 0; i < argc; i++) ap[i] = (uintptr_t)argp[i];
     ap[argc] = 0;
 
     uintptr_t sp = argv_start - sizeof(uintptr_t);
+    if (sp & 0xfUL) return -1;
     *(uintptr_t *)sp = (uintptr_t)argc;
     *sp_out = sp;
     return 0;
@@ -218,8 +223,10 @@ static int build_stack(int argc, char **argv, char **envp,
 static void __attribute__((noreturn)) jump_to(uintptr_t sp, uintptr_t entry) {
     /* The kernel's ELF loader hands the interpreter stack pointer in x0;
        __dl___linker_init reads argc from [x0]. Mirror that exactly. */
-    __asm__ volatile("mov x0, %0\n\tmov sp, %0\n\tbr %1"
-                     :: "r"(sp), "r"(entry) : "memory");
+    register uintptr_t stack __asm__("x0") = sp;
+    register uintptr_t target __asm__("x1") = entry;
+    __asm__ volatile("mov sp, %0\n\tbr %1"
+                     :: "r"(stack), "r"(target) : "memory");
     __builtin_unreachable();
 }
 
@@ -305,25 +312,21 @@ static int translate(const char *path, char *out, size_t outsz, int *pass_host) 
     return 0;
 }
 
-static void trap_num(long v, char *buf, size_t bufsz, int *out_len) {
-    char rev[32];
-    int ri = 0;
-    int neg = v < 0;
-    unsigned long uv = neg ? (unsigned long)(-v) : (unsigned long)v;
-    if (uv == 0) rev[ri++] = '0';
-    while (uv && ri < (int)sizeof(rev)) { rev[ri++] = (char)('0' + (int)(uv % 10)); uv /= 10; }
-    int n = 0;
-    if (neg && n < (int)bufsz - 1) buf[n++] = '-';
-    while (ri > 0 && n < (int)bufsz - 1) buf[n++] = rev[--ri];
-    buf[n] = 0;
-    *out_len = n;
+static void raw_put(const char *s, size_t n) {
+    if (report_fd >= 0) raw6(SYS_write, report_fd, (long)s, n, 0, 0, 0);
 }
 
-static void trap_report(void) {
-    if (report_fd >= 0) {
-        const char t = 'T';
-        raw6(SYS_write, report_fd, (long)&t, 1, 0, 0, 0);
-    }
+static void raw_hex(unsigned long v) {
+    static const char digits[] = "0123456789abcdef";
+    char buf[2 * sizeof(unsigned long)];
+    int i = 0;
+    do {
+        buf[i++] = digits[v & 0xf];
+        v >>= 4;
+    } while (v);
+    char rev[2 * sizeof(unsigned long)];
+    for (int j = 0; j < i; j++) rev[j] = buf[i - 1 - j];
+    raw_put(rev, (size_t)i);
 }
 
 static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
@@ -332,28 +335,26 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
         raw6(SYS_exit_group, 128 + SIGSYS, 0, 0, 0, 0, 0);
     }
     ucontext_t *uc = opaque;
-    long nr = (long)uc->uc_mcontext.regs[8];
+    long nr = info->si_syscall;
     char rel[PATH_MAX];
     int host = 0;
     int rc;
     long ret;
     const char *path_arg = (const char *)uc->uc_mcontext.regs[1];
     if (report_fd >= 0) {
-        static long trap_index = 0;
-        char num[24];
-        int tp = 0;
-        trap_index++;
-        raw6(SYS_write, report_fd, (long)"\nTRAP ", 6, 0, 0, 0);
-        trap_num(trap_index, num, sizeof(num), &tp);
-        raw6(SYS_write, report_fd, (long)" nr=", 4, 0, 0, 0);
-        raw6(SYS_write, report_fd, (long)num, tp, 0, 0, 0);
-        trap_num(nr, num, sizeof(num), &tp);
-        raw6(SYS_write, report_fd, (long)" path=", 6, 0, 0, 0);
-        if (path_arg) {
-            size_t pl = sl_strnlen(path_arg, 96);
-            raw6(SYS_write, report_fd, (long)path_arg, pl, 0, 0, 0);
+        raw_put("\nTRAP nr=0x", 11);
+        raw_hex((unsigned long)nr);
+        if (nr == SYS_rt_sigaction) {
+            raw_put(" sig=0x", 7);
+            raw_hex((unsigned long)uc->uc_mcontext.regs[0]);
         } else {
-            raw6(SYS_write, report_fd, (long)"(null)", 6, 0, 0, 0);
+            raw_put(" path=", 6);
+            if (path_arg) {
+                size_t pl = sl_strnlen(path_arg, 96);
+                raw_put(path_arg, pl);
+            } else {
+                raw_put("(null)", 6);
+            }
         }
     }
 
@@ -399,34 +400,29 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
             else ret = raw6(SYS_readlinkat, host ? host_root_fd : guest_root_fd,
                             (long)rel, (long)buf, sz, 0, 0);
         }
+    } else if (nr == SYS_rt_sigaction &&
+               (int)uc->uc_mcontext.regs[0] == SIGSYS) {
+        /* The guest linker installs bionic's debuggerd SIGSYS handler after
+         * startup. Keep ours in place; a later seccomp path trap must reach
+         * this handler, not the guest crash reporter. */
+        ret = 0;
     } else {
         ret = -ENOSYS;
     }
 
+    /* arm64 seccomp trap context already points past svc; advancing pc would
+     * skip the instruction following the trapped syscall. */
     uc->uc_mcontext.regs[0] = (uint64_t)ret;
-    uc->uc_mcontext.pc += 4;
     if (report_fd >= 0) {
-        char num[24];
-        int tp = 0;
-        raw6(SYS_write, report_fd, (long)" -> ", 4, 0, 0, 0);
-        trap_num(ret, num, sizeof(num), &tp);
-        raw6(SYS_write, report_fd, (long)num, tp, 0, 0, 0);
-        raw6(SYS_write, report_fd, (long)"\n", 1, 0, 0, 0);
+        raw_put(" -> ", 4);
+        if (ret < 0) {
+            raw_put("-", 1);
+            raw_hex((unsigned long)(-ret));
+        } else {
+            raw_hex((unsigned long)ret);
+        }
+        raw_put("\n", 1);
     }
-    trap_report();
-}
-
-static void raw_put(const char *s, size_t n) {
-    if (report_fd >= 0) raw6(SYS_write, report_fd, (long)s, n, 0, 0, 0);
-}
-static void raw_hex(unsigned long v) {
-    char buf[20];
-    int i = 0;
-    if (v == 0) { buf[i++] = '0'; }
-    while (v) { int d = v & 0xf; buf[i++] = d < 10 ? '0' + d : 'a' + (d - 10); v >>= 4; }
-    char rev[20];
-    for (int j = 0; j < i; j++) rev[j] = buf[i - 1 - j];
-    if (report_fd >= 0) raw6(SYS_write, report_fd, (long)rev, i, 0, 0, 0);
 }
 
 static void sigsegv_handler(int signo, siginfo_t *info, void *opaque) {
@@ -436,6 +432,12 @@ static void sigsegv_handler(int signo, siginfo_t *info, void *opaque) {
     raw_hex(uc ? uc->uc_mcontext.pc : 0);
     raw_put(" addr=0x", 8);
     raw_hex((unsigned long)(info ? info->si_addr : 0));
+    raw_put(" x0=0x", 6);
+    raw_hex(uc ? (unsigned long)uc->uc_mcontext.regs[0] : 0);
+    raw_put(" x30=0x", 7);
+    raw_hex(uc ? (unsigned long)uc->uc_mcontext.regs[30] : 0);
+    raw_put(" sp=0x", 6);
+    raw_hex(uc ? (unsigned long)uc->uc_mcontext.sp : 0);
     raw_put("\n", 1);
     raw6(SYS_exit_group, 139, 0, 0, 0, 0, 0);
 }
@@ -481,6 +483,11 @@ static void install_trap(void) {
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_readlinkat, 0, 3),
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)AT_FDCWD, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_rt_sigaction, 0, 3),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SIGSYS, 0, 1),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
     };
