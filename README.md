@@ -1,10 +1,10 @@
 # twoyi-selfhost
 
-自研移动端运行层（Agent 原生 OS 方向）的工作仓库。两仪（Twoyi）是参考实现与零件来源，不是终点。
+自研移动端运行层（Agent 原生 OS 方向）的工作仓库。沿两仪（Twoyi）的启动机制自研 loader 和运行层。唯一在用的 Android 13 样本来自 Debian 上两仪 iOS 1.5.1 的解包树 `~/twoyi-work/extract/ios/erofs_out/`。
 
 - 目标与硬约束：`docs/01-交接书-Agent原生OS.md`
 - 资产索引（先读）：`docs/00-资产位置索引.md`
-- 当前任务计划：`docs/2026-12-12-并行任务拆分与验收计划.md`
+- 设备进度见 [M3](docs/2026-12-14-m3-shim-device.md) 和 [M4](docs/2026-12-14-m4-exec-in-process-handoff.md)。普通 App UID 10450、Permissive 下，guest `true` 和单线程动态 PIE 的 fork/exec 交接各通过三轮。
 - P1 设备验证记录：`docs/2026-12-11-P1运行期路径Trap原型与设备验证门槛.md`
 
 > 目录说明：本仓库是唯一聚合目录。原桌面路径
@@ -25,7 +25,7 @@
 | `broker/` | 自有 Unix request/reply 原型（**不是 Binder**） |
 | `path-trap/` | Android 探针（JNI/APK 构建）、`android13-true.strace`、主机侧工具 |
 
-## 当前已验证（2026-12-12/13）
+## 早期验证（2026-12-12/13）
 
 | 项 | 等级 | 证据 |
 |---|---|---|
@@ -48,7 +48,7 @@
 2. 必须可发行、能上架；不给 su、不做深度 hook；对外口径是合规的中性沙箱/环境。
 3. 共享宿主内核；不以 namespace/chroot/proot 为主路线。
 4. 窄目标：现代 Android 13 guest + agent 原生入口 + 可发行；不追两仪全部产品形态。
-5. 设备实验只写 `/data`，不 remount、不改系统分区/系统配置；root 只作诊断。
+5. 手机只有临时 root，所有设备操作限于 `/data`。禁止试写系统分区、remount、修改 SELinux 或系统配置。
 
 ## 证据纪律
 
@@ -85,9 +85,6 @@ adb -s 192.168.31.124:5555 shell cat /data/data/com.twoyi.sandboxprobe/files/use
 | `~/文档/` 4 份历史归档 | 项目开始前的调研资料 | 只读归档，按项目约定不移动、不整理 |
 | 测试设备 | 探针 APK、App 私有 fixture | 只写 `/data` |
 
-## 下一步
+## 当前启动目标
 
-1. 回写 `docs/00-资产位置索引.md`、`docs/01-交接书-Agent原生OS.md`、`docs/2026-12-11-P1...md` 的滞后状态（EBADF 已修复、Debian 已恢复）。
-2. 补任务 C：从 `path-trap/android13-true.strace` 抽 path/FD 合约（离线）。
-3. 修 broker 审查中的三个硬伤：未应答通知 join 死锁、ADDFD 成功后 EMFILE 漏 fd、缺 ID_VALID。
-4. 真实 linker 早期路径集 → 设备复测；随后 Android 12 / Enforcing。
+沿镜像内 `system/etc/init/hw/init.twoyi.rc` 的实际顺序，先处理 `init`、`logd`、`servicemanager /dev/vbinder` 及 `servicemanager.ready=true` 的等待条件。完整启动还需要属性服务、Binder、ART 与图形等运行时能力。
