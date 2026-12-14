@@ -888,7 +888,7 @@ static int shim_evidence(const char *log, enum shim_case test, pid_t pid) {
         "TRAP nr=0xdd path=/system/bin/exec-dynamic-return\n",
         "EXEC_GUEST_BEGIN\n", "EXEC_GUEST_ENTER\n", "EXEC_PID=0x",
         "EXEC_LOAD_MAIN\n", "EXEC_LOAD_LINKER\n", "EXEC_LOAD_DONE\n", "EXEC_STACK_DONE\n",
-        "EXEC_HANDOFF exe=/system/bin/exec-dynamic-return entry=0x",
+        "EXEC_HANDOFF exe=/system/bin/exec-dynamic-return linker=/system/bin/linker64 entry=0x",
         "TRAP nr=0x38 path=/system/bin/exec-dynamic-launcher -> "
     };
     for (size_t i = 0; i < sizeof(markers) / sizeof(markers[0]); ++i) {

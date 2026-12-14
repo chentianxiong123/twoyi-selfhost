@@ -5,12 +5,12 @@
  *
  * Root mode (M2b):
  *   loader_shim --root ROOT EXE_REL [guest args...]
- *   - maps ROOT/EXE_REL (main) and ROOT/system/bin/bootstrap/linker64
+ *   - maps ROOT/EXE_REL and the Android linker named by its PT_INTERP
  *   - sets AT_BASE to the linker, AT_PHDR/ENTRY to the main
  *   - installs an AT_FDCWD-only seccomp TRAP for
  *     openat/newfstatat/faccessat/readlinkat
  *   - traps execve for a second guest handoff (single-threaded PIE probe)
- *   - fakes /proc/self/exe = /system/bin/bootstrap/linker64
+ *   - reports the selected guest linker for /proc/self/exe
  *   - jumps to the linker entry (no exec, so the SIGSYS handler survives)
  *
  * Set SHIM_NO_TRAP=1 to skip seccomp (QEMU / debugging).
@@ -51,6 +51,7 @@ struct image {
     uintptr_t phdr;
     uint16_t phnum;
     uint16_t phentsize;
+    const char *interp;
 };
 
 static int elf_load(const char *path, struct image *img) {
@@ -58,6 +59,7 @@ static int elf_load(const char *path, struct image *img) {
     if (fd < 0) { fprintf(stderr, "open %s: %s\n", path, strerror(errno)); return -1; }
     struct stat st;
     if (fstat(fd, &st) < 0) { perror("fstat"); close(fd); return -1; }
+    if (st.st_size < (off_t)sizeof(Elf64_Ehdr)) { close(fd); errno = ENOEXEC; return -1; }
     void *map = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
     if (map == MAP_FAILED) { perror("mmap elf"); close(fd); return -1; }
 
@@ -65,11 +67,37 @@ static int elf_load(const char *path, struct image *img) {
     if (memcmp(eh->e_ident, ELFMAG, SELFMAG) != 0 ||
         eh->e_ident[EI_CLASS] != ELFCLASS64 ||
         eh->e_machine != EM_AARCH64 ||
-        eh->e_phentsize != sizeof(Elf64_Phdr)) {
+        eh->e_phentsize != sizeof(Elf64_Phdr) ||
+        eh->e_phoff > (size_t)st.st_size ||
+        eh->e_phnum > ((size_t)st.st_size - eh->e_phoff) / sizeof(Elf64_Phdr)) {
         fprintf(stderr, "not an aarch64 ELF64: %s\n", path);
         munmap(map, (size_t)st.st_size); close(fd); return -1;
     }
     const Elf64_Phdr *ph = (const Elf64_Phdr *)((const char *)map + eh->e_phoff);
+    /* Store a stable pointer before releasing the ELF header mapping. Only
+       these two interpreters are provided in the relocatable guest tree. */
+    static const char bootstrap[] = "/system/bin/bootstrap/linker64";
+    static const char runtime[] = "/system/bin/linker64";
+    img->interp = NULL;
+    for (int i = 0; i < eh->e_phnum; i++) {
+        if (ph[i].p_type != PT_INTERP) continue;
+        size_t off = ph[i].p_offset, len = ph[i].p_filesz;
+        if (!img->interp && off <= (size_t)st.st_size && len <= (size_t)st.st_size - off) {
+            const char *name = (const char *)map + off;
+            if (len == sizeof(bootstrap) && !memcmp(name, bootstrap, len)) {
+                img->interp = bootstrap;
+                continue;
+            }
+            if (len == sizeof(runtime) && !memcmp(name, runtime, len)) {
+                img->interp = runtime;
+                continue;
+            }
+        }
+        munmap(map, (size_t)st.st_size);
+        close(fd);
+        errno = ENOEXEC;
+        return -1;
+    }
     uintptr_t min_v = ~0UL, max_v = 0;
     for (int i = 0; i < eh->e_phnum; i++) {
         if (ph[i].p_type != PT_LOAD) continue;
@@ -145,21 +173,34 @@ static char *push_str(uintptr_t *pp, const char *s) {
 }
 
 static int build_stack(int argc, char **argv, char **envp,
-                       const struct image *img, uintptr_t base, uintptr_t *sp_out) {
-    void *stk = mmap(NULL, STACK_SIZE, PROT_READ | PROT_WRITE,
-                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+                       const struct image *img, uintptr_t base, uintptr_t *sp_out, void *stk) {
+    /* Reserve auxv, padding, random bytes, platform, argc and both NULLs.
+       Bound the strings and pointers together before writing to the stack. */
+    if (argc < 1 || !argv || !argv[0]) { errno = EINVAL; return -1; }
+    size_t room = STACK_SIZE - 32 * sizeof(struct aux_ent) - 128;
+    int envc = 0;
+    for (int i = -1; i < argc; ++i) {
+        size_t n = strlen(argv[i < 0 ? 0 : i]) + 1; /* include AT_EXECFN */
+        if (room < sizeof(char *) || n > room - sizeof(char *)) goto too_big;
+        room -= n + sizeof(char *);
+    }
+    while (envp && envp[envc]) {
+        size_t n = strlen(envp[envc++]) + 1;
+        if (room < sizeof(char *) || n > room - sizeof(char *)) goto too_big;
+        room -= n + sizeof(char *);
+    }
+    if (!stk) stk = mmap(NULL, STACK_SIZE, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (stk == MAP_FAILED) { perror("mmap stack"); return -1; }
     uintptr_t p = (uintptr_t)stk + STACK_SIZE;
 
     char *exe = push_str(&p, argv[0]);
-    char **argp = calloc((size_t)argc, sizeof(char *));
-    if (!argp) return -1;
-    for (int i = 0; i < argc; i++) argp[i] = push_str(&p, argv[i]);
-    int envc = 0;
-    while (envp && envp[envc]) envc++;
-    char **envpp = calloc((size_t)(envc ? envc : 1), sizeof(char *));
-    if (!envpp) return -1;
-    for (int i = 0; i < envc; i++) envpp[i] = push_str(&p, envp[i]);
+    /* AndroidRuntime::setArgv0 clears the entire argument block starting at
+       argv[0]. As on Linux the strings must be consecutive in ascending order. */
+    for (int i = envc; i-- > 0;) push_str(&p, envp[i]);
+    uintptr_t env_strings = p;
+    for (int i = argc; i-- > 0;) push_str(&p, argv[i]);
+    uintptr_t arg_strings = p;
     char *platform = push_str(&p, "aarch64");
 
     p -= 16;
@@ -205,13 +246,19 @@ static int build_stack(int argc, char **argv, char **envp,
 
     uintptr_t env_start = aux_start - (uintptr_t)(envc + 1) * sizeof(uintptr_t);
     uintptr_t *ep = (uintptr_t *)env_start;
-    for (int i = 0; i < envc; i++) ep[i] = (uintptr_t)envpp[i];
+    for (int i = 0; i < envc; i++) {
+        ep[i] = env_strings;
+        env_strings += strlen((const char *)env_strings) + 1;
+    }
     ep[envc] = 0;
 
     size_t argv_bytes = (size_t)(argc + 1) * sizeof(uintptr_t);
     uintptr_t argv_start = env_start - argv_bytes;
     uintptr_t *ap = (uintptr_t *)argv_start;
-    for (int i = 0; i < argc; i++) ap[i] = (uintptr_t)argp[i];
+    for (int i = 0; i < argc; i++) {
+        ap[i] = arg_strings;
+        arg_strings += strlen((const char *)arg_strings) + 1;
+    }
     ap[argc] = 0;
 
     uintptr_t sp = argv_start - sizeof(uintptr_t);
@@ -219,6 +266,10 @@ static int build_stack(int argc, char **argv, char **envp,
     *(uintptr_t *)sp = (uintptr_t)argc;
     *sp_out = sp;
     return 0;
+
+too_big:
+    errno = E2BIG;
+    return -1;
 }
 
 static void __attribute__((noreturn)) jump_to(uintptr_t sp, uintptr_t entry) {
@@ -238,8 +289,8 @@ static int host_root_fd = -1;
 static int report_fd = -1;
 static char root_prefix[PATH_MAX];
 static size_t root_prefix_len;
-static char guest_linker[PATH_MAX] = "/system/bin/bootstrap/linker64";
-static size_t guest_linker_len = 30;
+static const char *guest_linker;
+static size_t guest_linker_len;
 static int kernel_exec_control;
 static int shim_exec_guest(const char *rel, char *const argv[], char *const envp[]);
 
@@ -537,6 +588,20 @@ static void install_trap(void) {
     if (report_fd >= 0) dprintf(report_fd, "TRAP_INSTALLED\n");
 }
 
+static int load_interpreter(const struct image *main_img, struct image *linker_img) {
+    if (!main_img->interp) return -ENOEXEC;
+    char path[PATH_MAX];
+    int n = snprintf(path, sizeof(path), "%s%s", root_prefix, main_img->interp);
+    if (n < 0 || n >= (int)sizeof(path)) return -ENAMETOOLONG;
+    if (elf_load(path, linker_img) < 0) return -(errno ? errno : ENOEXEC);
+    return 0;
+}
+
+static void select_interpreter(const struct image *main_img) {
+    guest_linker = main_img->interp;
+    guest_linker_len = strlen(guest_linker);
+}
+
 /* Build guest argv/stack and jump into the linker. Never returns on success.
  * Exported for the Android JNI probe: the fork child calls it directly, so no
  * execve(2) of an app-data ELF is needed (Android blocks that on Enforcing). */
@@ -544,7 +609,8 @@ int shim_run_root(const char *root, const char *exe_rel_in,
                          int nargs, char **nargv, char **envp) {
     const char *rp = getenv("SHIM_REPORT");
     if (rp && report_fd < 0)
-        report_fd = open(rp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        report_fd = !strcmp(rp, "/dev/stderr") ? fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3)
+            : open(rp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     kernel_exec_control = getenv("SHIM_KERNEL_EXEC_CONTROL") != NULL;
     if (kernel_exec_control && report_fd >= 0 && dup2(report_fd, STDOUT_FILENO) < 0)
         return -1;
@@ -560,7 +626,6 @@ int shim_run_root(const char *root, const char *exe_rel_in,
     while (rl > 1 && root_abs[rl - 1] == '/') root_abs[--rl] = 0;
     snprintf(root_prefix, sizeof(root_prefix), "%s", root_abs);
     root_prefix_len = strlen(root_prefix);
-    guest_linker_len = strlen(guest_linker);
 
     guest_root_fd = open(root_abs, O_PATH | O_DIRECTORY | O_CLOEXEC);
     host_root_fd = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
@@ -569,14 +634,15 @@ int shim_run_root(const char *root, const char *exe_rel_in,
         return -1;
     }
 
-    char main_path[PATH_MAX], linker_path[PATH_MAX], exe_guest[PATH_MAX];
+    char main_path[PATH_MAX], exe_guest[PATH_MAX];
     snprintf(main_path, sizeof(main_path), "%s/%s", root_abs, exe_rel);
-    snprintf(linker_path, sizeof(linker_path), "%s/system/bin/bootstrap/linker64", root_abs);
     snprintf(exe_guest, sizeof(exe_guest), "/%s", exe_rel);
 
     struct image main_img, linker_img;
     if (elf_load(main_path, &main_img) < 0) return -1;
-    if (elf_load(linker_path, &linker_img) < 0) return -1;
+    int rc = load_interpreter(&main_img, &linker_img);
+    if (rc < 0) return rc;
+    select_interpreter(&main_img);
 
     int gac = 1 + nargs;
     char **gav = calloc((size_t)gac + 1, sizeof(char *));
@@ -585,7 +651,14 @@ int shim_run_root(const char *root, const char *exe_rel_in,
     for (int i = 0; i < nargs; i++) gav[i + 1] = nargv[i];
 
     uintptr_t sp;
-    if (build_stack(gac, gav, envp, &main_img, linker_img.bias, &sp) < 0) return -1;
+    /* ART derives the main thread bounds from /proc/self/stat. Keep the
+       standalone handoff on that thread's real stack. JNI and repeated
+       handoffs have different stack budgets and retain separate mappings. */
+    void *initial = NULL;
+#ifndef SHIM_LIB
+    if (getenv("SHIM_MAIN_STACK")) initial = __builtin_alloca(STACK_SIZE);
+#endif
+    if (build_stack(gac, gav, envp, &main_img, linker_img.bias, &sp, initial) < 0) return -1;
     if (report_fd >= 0) {
         dprintf(report_fd,
                 "MODE=root\nROOT=%s\nEXE=%s\nLINKER=%s\n"
@@ -612,13 +685,9 @@ static int shim_exec_guest(const char *rel, char *const argv[], char *const envp
     raw_hex(raw6(SYS_getpid, 0, 0, 0, 0, 0, 0));
     RAW_PUT_LITERAL("\n");
     char main_path[PATH_MAX];
-    char linker_path[PATH_MAX];
     char exe_guest[PATH_MAX];
     if (snprintf(main_path, sizeof(main_path), "%s/%s", root_prefix, rel)
             >= (int)sizeof(main_path) ||
-        snprintf(linker_path, sizeof(linker_path),
-                 "%s/system/bin/bootstrap/linker64", root_prefix)
-            >= (int)sizeof(linker_path) ||
         snprintf(exe_guest, sizeof(exe_guest), "/%s", rel)
             >= (int)sizeof(exe_guest)) return -ENAMETOOLONG;
 
@@ -626,7 +695,8 @@ static int shim_exec_guest(const char *rel, char *const argv[], char *const envp
     RAW_PUT_LITERAL("EXEC_LOAD_MAIN\n");
     if (elf_load(main_path, &main_img) < 0) return -(errno ? errno : ENOEXEC);
     RAW_PUT_LITERAL("EXEC_LOAD_LINKER\n");
-    if (elf_load(linker_path, &linker_img) < 0) return -(errno ? errno : ENOEXEC);
+    int rc = load_interpreter(&main_img, &linker_img);
+    if (rc < 0) return rc;
     RAW_PUT_LITERAL("EXEC_LOAD_DONE\n");
 
     char *fallback_argv[2] = {exe_guest, NULL};
@@ -637,13 +707,16 @@ static int shim_exec_guest(const char *rel, char *const argv[], char *const envp
     }
     uintptr_t sp;
     if (build_stack(argc, (char **)argv, (char **)envp,
-                    &main_img, linker_img.bias, &sp) < 0)
+                    &main_img, linker_img.bias, &sp, NULL) < 0)
         return -(errno ? errno : ENOMEM);
+    select_interpreter(&main_img);
     RAW_PUT_LITERAL("EXEC_STACK_DONE\n");
 
     if (report_fd >= 0) {
         RAW_PUT_LITERAL("\nEXEC_HANDOFF exe=");
         raw_put(exe_guest, sl_strnlen(exe_guest, sizeof(exe_guest)));
+        RAW_PUT_LITERAL(" linker=");
+        raw_put(guest_linker, guest_linker_len);
         RAW_PUT_LITERAL(" entry=0x");
         raw_hex((unsigned long)linker_img.entry);
         RAW_PUT_LITERAL("\n");
@@ -654,7 +727,8 @@ static int shim_exec_guest(const char *rel, char *const argv[], char *const envp
 #ifndef SHIM_LIB
 int main(int argc, char **argv, char **envp) {
     const char *rp = getenv("SHIM_REPORT");
-    if (rp) report_fd = open(rp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (rp) report_fd = !strcmp(rp, "/dev/stderr") ? fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3)
+            : open(rp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
 
     if (argc >= 4 && strcmp(argv[1], "--root") == 0) {
         (void)shim_run_root(argv[2], argv[3],
@@ -667,7 +741,7 @@ int main(int argc, char **argv, char **envp) {
     struct image img;
     if (elf_load(argv[1], &img) < 0) return 2;
     uintptr_t sp;
-    if (build_stack(argc - 1, &argv[1], envp, &img, 0, &sp) < 0) return 2;
+    if (build_stack(argc - 1, &argv[1], envp, &img, 0, &sp, NULL) < 0) return 2;
     fprintf(stderr, "SHIM: entry=0x%lx phdr=0x%lx sp=0x%lx\n",
             (unsigned long)img.entry, (unsigned long)img.phdr, (unsigned long)sp);
     jump_to(sp, img.entry);

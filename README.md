@@ -87,4 +87,4 @@ adb -s 192.168.31.124:5555 shell cat /data/data/com.twoyi.sandboxprobe/files/use
 
 ## 当前启动目标
 
-沿镜像内 `system/etc/init/hw/init.twoyi.rc` 的实际顺序，先处理 `init`、`logd`、`servicemanager /dev/vbinder` 及 `servicemanager.ready=true` 的等待条件。完整启动还需要属性服务、Binder、ART 与图形等运行时能力。
+[M5 Debian/QEMU](docs/2026-12-14-m5-zygote.md) 已从真实 init 推进到 Java ZygoteInit，447 项切片可复现。两个 socket 已监听，当前停在 fork 前的线程等待。system_server、桌面及手机端 M5 尚未验证。宿主采样仍有一条 QEMU 辅助线程，需核实这条线程与等待的因果关系。

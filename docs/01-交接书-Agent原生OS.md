@@ -2,7 +2,7 @@
 
 > **2026-12-14 当前路线**　自研运行层沿两仪的启动机制推进。当前唯一的 Android 13 样本是 Debian `~/twoyi-work/extract/ios/erofs_out/`（两仪 iOS 1.5.1）。公开源码用于核对，运行层由本项目实现。手机只有临时 root，所有设备操作限于 `/data`，禁止试写系统分区、remount、修改 SELinux 或系统配置。
 >
-> **已证**　[自研 shim 运行 guest true](2026-12-14-m3-shim-device.md) 和 [单线程动态 PIE 的 fork/exec 交接](2026-12-14-m4-exec-in-process-handoff.md) 各通过三轮，设备为 Android 13、UID 10450、Permissive。目录 FD 的 EBADF 已[修复](device-evidence/2026-12-12-usernotif-addfd-ebadf-report.md)，Debian SSH 已恢复。**未验证**　完整 init、zygote、system_server、首帧及 Enforcing。下方旧记录仅反映当日状态。
+> **已证**　[自研 shim 运行 guest true](2026-12-14-m3-shim-device.md) 和 [单线程动态 PIE 的 fork/exec 交接](2026-12-14-m4-exec-in-process-handoff.md) 各通过三轮，设备为 Android 13、UID 10450、Permissive。目录 FD 的 EBADF 已[修复](device-evidence/2026-12-12-usernotif-addfd-ebadf-report.md)，Debian SSH 已恢复。[M5 Debian/QEMU](2026-12-14-m5-zygote.md) 已从真实 init 推进到 Java ZygoteInit，447 项切片可复现。两个 socket 已监听，当前停在 fork 前的线程等待。system_server、桌面及手机端 M5 尚未验证。Enforcing 尚未验证。下方旧记录仅反映当日状态。
 
 > **用户提供的设备背景（2026-12-11）**：【已证，用户提供】用户称另有一台 Android 12 Root 手机并装过两仪；具体型号、系统属性和 ADB 连通情况需以实际连接核验。当前连通的 192.168.31.124 实测为 Android 13/API33，不应混为同一设备。Root 仅作诊断，不是运行层前提。
 > **设备只读核验更新（2026-12-11，当日状态）**：【已证，ADB 只读】192.168.31.124 为宿主 Android 13/API33（型号 23049RAD8C，arm64-v8a），ADB shell 临时 root、SELinux Permissive。已安装两仪 0.7.5-11131322/versionCode 10375，guest rootfs 为 Android 8.1.0/SDK27；当日记录为两仪未运行且探针尚未启动。后续设备写入限制和探针结果见 P1 记录。
