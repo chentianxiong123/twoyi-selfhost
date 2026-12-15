@@ -120,7 +120,12 @@ def trace(args):
         reader = threading.Thread(target=collect_logdw, daemon=True)
         debug = Path(tmp) / 'kmsg_debug'
         debug.touch()
-        cmd.extend(['--bind', str(debug), '/dev/kmsg_debug', '/qemu', '-strace',
+        cmd.extend(['--bind', str(debug), '/dev/kmsg_debug'])
+        if args.vbinder_probe:
+            launcher, probe = args.vbinder_probe
+            cmd.extend(['--ro-bind', str(launcher), '/vbinder-launch',
+                        '--ro-bind', str(probe), '/data/vbinder-probe', '/vbinder-launch'])
+        cmd.extend(['/qemu', '-strace',
                     '/shim', '--root', '/', *launch['argv']])
         with args.trace.open('xb') as output:
             if args.capture_logdw:
@@ -161,6 +166,8 @@ if __name__ == '__main__':
                         help='QEMU Zygote diagnostic with guest IDs and private namespace CAP_SETPCAP')
     parser.add_argument('--display-caps', type=Path,
                         help='composer-only diagnostic for HWC capability queries, no presentation')
+    parser.add_argument('--vbinder-probe', type=Path, nargs=2, metavar=('LAUNCHER', 'PROBE'),
+                        help='start guest Binder server and client alongside init in the private namespace')
     parser.add_argument('--gfx-capture', action='store_true',
                         help='trace gfxstream 1.6 and use host Vulkan for instance creation and device enumeration')
     parser.add_argument('--ipa', type=Path, default=WORK / 'dl/twoyi_1.5.1.ipa')

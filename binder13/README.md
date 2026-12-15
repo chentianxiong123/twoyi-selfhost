@@ -1,5 +1,10 @@
 # Binder business-communication verification for the Android 13 Twoyi guest
 
+**2026-12-15 update.** The separate [guest test](#guest-test) passed registration,
+remote lookup, synchronous reply and a death callback on Debian/QEMU. It uses
+Android 13's own `libbinder_ndk.so` in the M5 slice. Sections 1–7 below document
+the older raw kernel probe only.
+
 **Status: independent diagnostic (Debian/QEMU + host), 2026-12-14. Result: a real
 Binder device is absent in every diagnostic environment tried, so the full
 register/query/transaction/death chain cannot be completed here. Nothing is
@@ -278,3 +283,47 @@ Env knobs: `PREBUILT` (skip ARM build), `X86PREBUILT`, `QEMU=...`,
   anywhere in this task. Exit codes and errnos are printed, never masked.
 - **Not proven**: vbinder protocol on the wire; phone-side behaviour;
   anything requiring a running guest.
+
+## Guest test
+
+`diagnostic/vbinder_launch.c` runs inside the disposable bwrap environment. It
+starts two extra ARM64 processes and execs the normal M5 init command. The
+probe waits for the guest servicemanager, then uses the guest platform exports
+from `libbinder_ndk.so`. Each process opened that library, found `/dev/vbinder`
+and connected to Unix sockets. The server registered `selfhost.vbinder.echo`.
+The client required a remote object, subscribed to death, sent an integer and
+checked the returned server PID and XOR result. A second one-way request made
+the test server exit. PASS requires the client's `AIBinder_DeathRecipient`
+callback. A ready property alone cannot pass the test.
+
+From the repository root, use the variables and prepared 892-entry replay from
+[the M5 instructions](../docs/2026-12-15-m5-system-server.md). The launcher is
+a static x86_64 Linux executable. The probe is an Android ARM64 PIE.
+
+```bash
+cc -static -O2 -Wall -Wextra -Werror binder13/diagnostic/vbinder_launch.c -o "$build13/vbinder-launch"
+"$cc13" "${flags13[@]}" binder13/diagnostic/vbinder_probe.c -lbinder_ndk -ldl -o "$build13/vbinder-probe"
+scp "$build13"/vbinder-{launch,probe} "debian:$run13/"
+ssh debian "cd $run13 && python3 trace_guest13_init.py replay shim binder.trace --ids init.so --qemu-zygote zygote.so --capture-logdw --cpu cortex-a76 --seconds 12 --vbinder-probe vbinder-launch vbinder-probe"
+ssh debian "grep -E '^client pid=[0-9]+ death callback received PASS$' $run13/binder.trace.d/vbinder"
+```
+
+The outer capture normally times out with 124. Check the PASS line separately.
+The recorded run also enabled the M5 display and Vulkan diagnostics. Debian
+`~/twoyi-work/selfhost-research/display13.BJEehL66/binder.trace.d/vbinder`
+(SHA-256 `cd7bcc7396bf58bc764ff8e5b822922a8aafdc36aa7a2895a50721c39e81892e`)
+contained the following output.
+
+```text
+client pid=4 started
+server pid=3 started
+server pid=3 registered selfhost.vbinder.echo
+server pid=3 received=1193042
+client pid=4 remote=3 sent=1193042 reply=1192257
+server pid=3 exit requested
+client pid=4 death callback received PASS
+```
+
+Both probe processes used the same namespace UID. Cross-UID policy, FD transfer,
+other Android services and phone operation remain untested. This uses the image's
+existing transport. It does not implement a replacement vbinder backend.
