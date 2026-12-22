@@ -202,6 +202,15 @@ static VkDeviceMemory g_vulkan_written_memory = VK_NULL_HANDLE;
 static unsigned g_present_frame = 0;
 static int g_vulkan_sync_fd = -1;
 static PFN_vkQueueWaitIdle g_vkQueueWaitIdle = NULL;
+typedef struct {
+    AHardwareBuffer *ahb;
+    VkImage image;
+    VkDeviceMemory memory;
+    int sync_fd;
+} AhbSlot;
+static AhbSlot g_ahb_slots[2];
+static unsigned g_ahb_slot_count = 0;
+static unsigned g_ahb_slot_current = 0;
 
 static void probe_vulkan(void) {
     gvk = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
@@ -1548,19 +1557,34 @@ static void probe_surface_present(JNIEnv *env, jobject java_surface) {
     eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroySurface(dpy, surf); eglDestroyContext(dpy, ctx);
     eglTerminate(dpy); ANativeWindow_release(window);
+    g_ahb_slots[g_ahb_slot_current].sync_fd = g_vulkan_sync_fd;
     if (g_present_frame < 2) {
         g_present_frame++;
+        if (g_ahb_slot_count == 2) {
+            g_ahb_slot_current = (g_ahb_slot_current + 1) % 2;
+            AhbSlot *next = &g_ahb_slots[g_ahb_slot_current];
+            if (next->sync_fd >= 0) close(next->sync_fd);
+            g_vulkan_written_ahb = next->ahb;
+            g_vulkan_written_image = next->image;
+            g_vulkan_written_memory = next->memory;
+            g_vulkan_sync_fd = -1;
+        }
         probe_ahb_vulkan_rewrite(g_present_frame);
+        g_ahb_slots[g_ahb_slot_current].sync_fd = g_vulkan_sync_fd;
         probe_surface_present(env, java_surface);
     } else {
-        if (vkDestroyImageFn && g_vulkan_written_image)
-            vkDestroyImageFn(g_dev, g_vulkan_written_image, NULL);
-        if (vkFreeMemoryFn && g_vulkan_written_memory)
-            vkFreeMemoryFn(g_dev, g_vulkan_written_memory, NULL);
-        if (g_vulkan_written_ahb) AHardwareBuffer_release(g_vulkan_written_ahb);
+        for (unsigned i = 0; i < g_ahb_slot_count; i++) {
+            if (g_ahb_slots[i].sync_fd >= 0) close(g_ahb_slots[i].sync_fd);
+            if (vkDestroyImageFn && g_ahb_slots[i].image)
+                vkDestroyImageFn(g_dev, g_ahb_slots[i].image, NULL);
+            if (vkFreeMemoryFn && g_ahb_slots[i].memory)
+                vkFreeMemoryFn(g_dev, g_ahb_slots[i].memory, NULL);
+            if (g_ahb_slots[i].ahb) AHardwareBuffer_release(g_ahb_slots[i].ahb);
+        }
         g_vulkan_written_image = VK_NULL_HANDLE;
         g_vulkan_written_memory = VK_NULL_HANDLE;
         g_vulkan_written_ahb = NULL;
+        g_ahb_slot_count = 0;
     }
 }
 
@@ -1583,6 +1607,33 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runProbe(JNIEnv *
         g_vulkan_sync_fd = -1;
         if (g_vkQueueWaitIdle) g_vkQueueWaitIdle(g_q);
         probe_ahb_vulkan_rewrite(0);
+        g_ahb_slots[0] = (AhbSlot){g_vulkan_written_ahb, g_vulkan_written_image,
+                                    g_vulkan_written_memory, g_vulkan_sync_fd};
+        g_ahb_slot_count = 1;
+        g_ahb_slot_current = 0;
+        // A second independent import gives the presenter two backing stores.
+        // If allocation/import fails, preserve the proven single-slot path.
+        g_vulkan_written_ahb = NULL;
+        g_vulkan_written_image = VK_NULL_HANDLE;
+        g_vulkan_written_memory = VK_NULL_HANDLE;
+        g_vulkan_sync_fd = -1;
+        probe_ahb_vulkan_import();
+        if (g_vulkan_written_ahb && g_vulkan_written_image && g_vulkan_written_memory) {
+            g_ahb_slots[1] = (AhbSlot){g_vulkan_written_ahb, g_vulkan_written_image,
+                                        g_vulkan_written_memory, g_vulkan_sync_fd};
+            g_ahb_slot_count = 2;
+            g_vulkan_written_ahb = g_ahb_slots[0].ahb;
+            g_vulkan_written_image = g_ahb_slots[0].image;
+            g_vulkan_written_memory = g_ahb_slots[0].memory;
+            g_vulkan_sync_fd = g_ahb_slots[0].sync_fd;
+            PASSD("ahb_ring", "two independent AHB slots ready");
+        } else {
+            g_vulkan_written_ahb = g_ahb_slots[0].ahb;
+            g_vulkan_written_image = g_ahb_slots[0].image;
+            g_vulkan_written_memory = g_ahb_slots[0].memory;
+            g_vulkan_sync_fd = g_ahb_slots[0].sync_fd;
+            FAILD("ahb_ring", "second slot unavailable; using one slot");
+        }
     }
     probe_surface_present(env, surface);
     LINE("GFXPROBE_DONE");

@@ -114,3 +114,7 @@ marble / Android 13 / Adreno 725 实测：分配 GPU sampled/color-output AHardw
 ## 紧凑 Surface 三帧复测（2026-12-22）
 
 报告：[128×128 Surface 真机报告](evidence/2026-12-22-marble-compact-surface-report.txt)。SurfaceView 显示区域设为居中 128dp，native 侧调用 `ANativeWindow_setBuffersGeometry(128, 128, WINDOW_FORMAT_RGBA_8888)`，返回 0；EGL 查询到的窗口 buffer 为 128×128。三帧 Vulkan 写入 AHB 的像素依次匹配蓝、绿、红预期值，每帧 `eglSwapBuffers` 成功，native fence 均 signaled。探针正常写出 `GFXPROBE_DONE` 后已停止并回到 launcher。该改动把闪动限制在小 Surface 区域；当前三帧实现仍逐帧重建 EGL 对象，尚待改为稳定的单 Surface 生命周期和双 AHB 轮换。
+
+## 双 AHB 槽位轮换（2026-12-22）
+
+报告：[双槽真机报告](evidence/2026-12-22-marble-ahb-two-slot-report.txt)。探针创建两个独立的 Vulkan-imported AHardwareBuffer/VkImage/VkDeviceMemory 槽位，在 128×128 Surface 上按 0→1→0 轮换。每帧先把当前槽从 FOREIGN 交给 Vulkan 写入，再交回 FOREIGN，由 EGLImage/GLES 采样；蓝、绿、红像素均匹配，三次 Surface swap 和 native fence 均成功，报告正常到达 `GFXPROBE_DONE`。本轮是串行槽位轮换，每次写入仍 CPU 等待 Vulkan fence，EGL 资源仍逐帧重建；它证明了两个 backing 可安全轮换，不代表两个 GPU 帧同时在途或无阻塞同步。
