@@ -110,3 +110,7 @@ marble / Android 13 / Adreno 725 实测：分配 GPU sampled/color-output AHardw
 在同一个 64×64 AHardwareBuffer/Vulkan image 上连续写蓝、绿、红三帧；每帧做 FOREIGN→Vulkan acquire、GPU clear、Vulkan→FOREIGN release，等待该帧 Vulkan fence，再把 sync-fd 导入 EGL，读回像素并 swap Surface。每帧像素都与预期吻合，Surface fence wait 均 signaled；完整应用重跑两次通过。最后一帧完成后释放 AHB、VkImage 和 VkDeviceMemory。
 
 复用测试也暴露了同步限制：只导出 sync-fd 并让 EGL wait，在早期试跑中曾读到前一帧的像素；最终稳定版本在每帧 EGL 导入前还用 `vkWaitForFences` 等待对应 Vulkan fence。初始分配后的准备阶段也有一次 `vkQueueWaitIdle`。之后又连续两轮重跑，三帧像素都正确。因此当前证明了有 CPU fence wait 的单 AHB 多帧复用和资源回收，尚未证明仅靠 EGL sync-fd 的非阻塞交接足够，也未实现多个 AHB 同时在途的环形队列。
+
+## 紧凑 Surface 三帧复测（2026-12-22）
+
+报告：[128×128 Surface 真机报告](evidence/2026-12-22-marble-compact-surface-report.txt)。SurfaceView 显示区域设为居中 128dp，native 侧调用 `ANativeWindow_setBuffersGeometry(128, 128, WINDOW_FORMAT_RGBA_8888)`，返回 0；EGL 查询到的窗口 buffer 为 128×128。三帧 Vulkan 写入 AHB 的像素依次匹配蓝、绿、红预期值，每帧 `eglSwapBuffers` 成功，native fence 均 signaled。探针正常写出 `GFXPROBE_DONE` 后已停止并回到 launcher。该改动把闪动限制在小 Surface 区域；当前三帧实现仍逐帧重建 EGL 对象，尚待改为稳定的单 Surface 生命周期和双 AHB 轮换。
