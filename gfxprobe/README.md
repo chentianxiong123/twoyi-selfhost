@@ -88,3 +88,25 @@ sleep 8
 adb logcat -d -s GFXPROBE:I | grep -E "^.*ITEM|GFXPROBE_DONE"
 adb shell cat /data/data/com.twoyi.gfxprobe/files/gfx_report.txt
 ```
+
+## 真机 Surface swap 与 native fence（2026-12-21）
+
+在 marble / Android 13 / API 33 / Adreno 725 上，SurfaceView 提供的 Android `Surface` 被 native EGL 转成 window surface。探针分配 64×64 AHardwareBuffer（CPU_WRITE + GPU_SAMPLED），CPU 写入两色图案，通过 `eglGetNativeClientBufferANDROID` / `eglCreateImageKHR` 导入 EGLImage，再作为 external texture 绘制到 Surface；`eglSwapBuffers` 返回成功（窗口 1080×2108）。在同一窗口 EGL 上下文中创建 native fence、复制 fence FD 并等待，结果为 `signaled`。这修正了此前仅在无窗口上下文创建 fence 得到 `EGL_BAD_MATCH` 的结论：AHB → EGLImage → Surface 与真实窗口 fence 路径在该设备上可用。
+
+结果记录：[2026-12-21 Surface 报告](evidence/2026-12-21-marble-surface-report.txt)。本次 APK 只安装在 `/data/app`，报告位于应用私有 `/data/data/com.twoyi.gfxprobe/files/`；没有修改系统分区。已证明 app 分配的 AHardwareBuffer 内容可经 EGLImage/GLES 提交到 Android Surface 并获得完成 fence。
+
+## Vulkan 写 AHB 后提交到 Surface（2026-12-22）
+
+基础试跑报告：[2026-12-22 Vulkan→AHB→Surface 报告](evidence/2026-12-22-marble-vulkan-ahb-surface-report.txt)；加入 FOREIGN 所有权转移和采样像素读回后的报告：[像素验证报告](evidence/2026-12-22-marble-vulkan-ahb-surface-pixel-report.txt)；启用 Vulkan fence sync-fd 导出并由 EGL 导入等待后的报告：[sync-fd 报告](evidence/2026-12-22-marble-vulkan-egl-syncfd-report.txt)。最终 APK SHA-256：`0e1a4af096ef1e2c57c4553d8f25ccc86162e2aecf9cbc5e13a211cbbe88a44c`。
+
+marble / Android 13 / Adreno 725 实测：分配 GPU sampled/color-output AHardwareBuffer，Vulkan 导入专用 image 并绑定成功（`allocationSize=16384`，`memoryTypeBits=0x4`）；barrier 显式 acquire/release `VK_QUEUE_FAMILY_FOREIGN_EXT`，`vkCmdClearColorImage` 写入预期蓝色。Vulkan fence 以 `VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT` 导出，EGL 通过 `EGL_SYNC_NATIVE_FENCE_FD_ANDROID` 导入并 wait satisfied；同一 AHB 再包装为 EGLImage，由 GLES external texture 采样。离屏 framebuffer 中心像素读回 `20,51,224,255`，与 Vulkan clear 值吻合；随后 `eglSwapBuffers` 成功（1080×2108），Surface native fence FD wait 返回 signaled。最终连续两次运行全项通过；最初一次 fence 交接运行的读回为全零，重跑两次均得到正确像素，仍需后续观察重复运行稳定性。
+
+这闭合了 Vulkan GPU 写入 AHB、通过 native fence FD 交给 EGL 采样并提交 Android Surface 的真机路径，也确认 EGL 实际采样到了 Vulkan 写入的颜色。SurfaceFlinger 最终合成后的屏幕像素尚未验证。下一项图形主线验证应把这条实测同步机制接进 guest buffer 生命周期，并确认多 buffer/重复提交时的 fence 与 AHB 回收规则。
+
+## 同一 AHB 三帧复用（2026-12-22）
+
+报告：[三帧复用真机报告](evidence/2026-12-22-marble-ahb-reuse-3frame-report.txt)；后续重复运行报告：[重复运行报告](evidence/2026-12-22-marble-ahb-reuse-repeat-report.txt)。当前 APK SHA-256：`e8c97824db1415616c05a76200e030cd923c4b6ad6bcb02d664885135928b680`。
+
+在同一个 64×64 AHardwareBuffer/Vulkan image 上连续写蓝、绿、红三帧；每帧做 FOREIGN→Vulkan acquire、GPU clear、Vulkan→FOREIGN release，等待该帧 Vulkan fence，再把 sync-fd 导入 EGL，读回像素并 swap Surface。每帧像素都与预期吻合，Surface fence wait 均 signaled；完整应用重跑两次通过。最后一帧完成后释放 AHB、VkImage 和 VkDeviceMemory。
+
+复用测试也暴露了同步限制：只导出 sync-fd 并让 EGL wait，在早期试跑中曾读到前一帧的像素；最终稳定版本在每帧 EGL 导入前还用 `vkWaitForFences` 等待对应 Vulkan fence。初始分配后的准备阶段也有一次 `vkQueueWaitIdle`。之后又连续两轮重跑，三帧像素都正确。因此当前证明了有 CPU fence wait 的单 AHB 多帧复用和资源回收，尚未证明仅靠 EGL sync-fd 的非阻塞交接足够，也未实现多个 AHB 同时在途的环形队列。

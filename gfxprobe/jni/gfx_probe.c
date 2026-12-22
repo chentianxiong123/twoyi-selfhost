@@ -28,9 +28,11 @@
 
 #include <android/hardware_buffer.h>
 #include <android/native_window.h>
+#include <android/native_window_jni.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
 // vulkan loader: dlopen("libvulkan") + vkGetInstanceProcAddr so a missing
 // loader reports cleanly instead of crashing the app at load time.
 #include <vulkan/vulkan_core.h>
@@ -192,7 +194,14 @@ static uint32_t g_qfamily = 0;
 static bool g_vk_ready = false;
 static VkInstance g_inst_keep = VK_NULL_HANDLE;
 static bool g_have_ahb_ext = false;
+static bool g_have_foreign_ext = false;
 static PFN_vkGetAndroidHardwareBufferPropertiesANDROID gpfn_AHBProps = NULL;
+static AHardwareBuffer *g_vulkan_written_ahb = NULL;
+static VkImage g_vulkan_written_image = VK_NULL_HANDLE;
+static VkDeviceMemory g_vulkan_written_memory = VK_NULL_HANDLE;
+static unsigned g_present_frame = 0;
+static int g_vulkan_sync_fd = -1;
+static PFN_vkQueueWaitIdle g_vkQueueWaitIdle = NULL;
 
 static void probe_vulkan(void) {
     gvk = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
@@ -393,7 +402,7 @@ static void probe_vulkan(void) {
     vkEnumerateDeviceExtensionPropertiesFn(g_pd, NULL, &dev_ext_count, NULL);
     VkExtensionProperties *de = calloc(dev_ext_count ? dev_ext_count : 1, sizeof(*de));
     if (dev_ext_count) vkEnumerateDeviceExtensionPropertiesFn(g_pd, NULL, &dev_ext_count, de);
-    const char *dev_exts[8]; uint32_t dev_ext_n = 0;
+    const char *dev_exts[10]; uint32_t dev_ext_n = 0;
     struct { const char *n; bool *flag; } maybe[] = {
         {"VK_KHR_swapchain", NULL},
         {"VK_ANDROID_external_memory_android_hardware_buffer", &g_have_ahb_ext},
@@ -403,6 +412,8 @@ static void probe_vulkan(void) {
         {"VK_KHR_dedicated_allocation", NULL},
         {"VK_KHR_bind_memory2", NULL},
         {"VK_EXT_queue_family_foreign", NULL},
+        {"VK_KHR_external_fence", NULL},
+        {"VK_KHR_external_fence_fd", NULL},
     };
     for (size_t i = 0; i < sizeof(maybe)/sizeof(maybe[0]); i++) {
         if (has_ext(dev_ext_count, de, maybe[i].n)) {
@@ -496,6 +507,10 @@ static void probe_vulkan(void) {
         else if (mode == 2) { names = two; n = 2; }
         dci.enabledExtensionCount = n;
         dci.ppEnabledExtensionNames = names;
+        g_have_foreign_ext = false;
+        for (uint32_t i = 0; i < n; i++)
+            if (!strcmp(names[i], "VK_EXT_queue_family_foreign"))
+                g_have_foreign_ext = true;
         // Diagnostic: NULL features instead of zero struct.
     }
     r = vkCreateDeviceFn(g_pd, &dci, NULL, &g_dev);
@@ -505,6 +520,7 @@ static void probe_vulkan(void) {
         // retry without optional extensions
         dci.enabledExtensionCount = 0;
         dci.ppEnabledExtensionNames = NULL;
+        g_have_foreign_ext = false;
         r = vkCreateDeviceFn(g_pd, &dci, NULL, &g_dev);
         if (r != VK_SUCCESS) {
             free(de); free(pds);
@@ -978,7 +994,8 @@ static void probe_ahb_vulkan_import(void) {
     AHardwareBuffer_Desc desc = {0};
     desc.width = 64; desc.height = 64; desc.layers = 1;
     desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
-    desc.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+    desc.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+                 AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT;
     AHardwareBuffer *buf = NULL;
     int rc = AHardwareBuffer_allocate(&desc, &buf);
     if (rc != 0 || !buf) {
@@ -1004,10 +1021,30 @@ static void probe_ahb_vulkan_import(void) {
     PASSD("ahb_vulkan_import_props", "allocSize=%llu memTypeIndex=%u",
           (unsigned long long)ai.size, ai.type);
 
-    // Allocate memory imported from the AHardwareBuffer and bind to a buffer.
+    // Import the AHB into a dedicated Vulkan image, clear it on the GPU, and
+    // retain the same AHB for the EGLImage -> Surface presentation step.
+    VkExternalMemoryImageCreateInfo external = {
+        VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, NULL,
+        VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID};
+    VkImageCreateInfo ici;
+    memset(&ici, 0, sizeof(ici));
+    ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO; ici.pNext = &external;
+    ici.imageType = VK_IMAGE_TYPE_2D; ici.format = VK_FORMAT_R8G8B8A8_UNORM;
+    ici.extent = (VkExtent3D){64, 64, 1}; ici.mipLevels = 1; ici.arrayLayers = 1;
+    ici.samples = VK_SAMPLE_COUNT_1_BIT; ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ici.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkImage image = VK_NULL_HANDLE;
+    r = vkCreateImageFn ? vkCreateImageFn(g_dev, &ici, NULL, &image) : VK_ERROR_INITIALIZATION_FAILED;
+    if (r != VK_SUCCESS) {
+        FAILD("ahb_vulkan_image", "create=%s", vke(r));
+        AHardwareBuffer_release(buf); return;
+    }
     VkImportAndroidHardwareBufferInfoANDROID imp =
         {VK_STRUCTURE_TYPE_IMPORT_ANDROID_HARDWARE_BUFFER_INFO_ANDROID, NULL, buf};
-    imp.buffer = buf;
+    VkMemoryDedicatedAllocateInfo dedicated = {
+        VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, NULL, image, VK_NULL_HANDLE};
+    imp.pNext = &dedicated;
     VkMemoryAllocateInfo mai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, NULL, 0, 0};
     mai.pNext = &imp;
     mai.allocationSize = ai.size;
@@ -1017,33 +1054,208 @@ static void probe_ahb_vulkan_import(void) {
     r = vkAllocateMemoryFn ? vkAllocateMemoryFn(g_dev, &mai, NULL, &mem) : -1;
     if (r != VK_SUCCESS) {
         FAILD("ahb_vulkan_import_allocate", "result=%s (%d)", vke(r), (int)r);
+        if (vkDestroyImageFn) vkDestroyImageFn(g_dev, image, NULL);
         AHardwareBuffer_release(buf);
         return;
     }
     PASSD("ahb_vulkan_import_allocate", "mem=%p", (void*)mem);
-    // Bind to a CPU-side handle object: use a buffer object with the same
-    // allocation size for API completeness (binding to the imported memory
-    // also works for VkImage; the contract is per-allocation).
-    VkBufferCreateInfo bci;
-    memset(&bci, 0, sizeof(bci));
-    bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    bci.size = ai.size ? ai.size : 4096;
-    bci.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-    bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    VkBuffer vbuf = VK_NULL_HANDLE;
-    if (vkCreateBufferFn) {
-        r = vkCreateBufferFn(g_dev, &bci, NULL, &vbuf);
-        if (r == VK_SUCCESS && vkBindBufferMemoryFn) {
-            r = vkBindBufferMemoryFn(g_dev, vbuf, mem, 0);
-            if (r == VK_SUCCESS) PASSD("ahb_vulkan_import_bind", "bind=VK_SUCCESS");
-            else FAILD("ahb_vulkan_import_bind", "result=%s (%d)", vke(r), (int)r);
-        } else if (r != VK_SUCCESS) {
-            FAILD("ahb_vulkan_import_bufcreate", "result=%s", vke(r));
+    r = vkBindImageMemoryFn ? vkBindImageMemoryFn(g_dev, image, mem, 0) : VK_ERROR_INITIALIZATION_FAILED;
+    if (r != VK_SUCCESS) {
+        FAILD("ahb_vulkan_import_bind", "result=%s", vke(r));
+        if (vkFreeMemoryFn) vkFreeMemoryFn(g_dev, mem, NULL);
+        if (vkDestroyImageFn) vkDestroyImageFn(g_dev, image, NULL);
+        AHardwareBuffer_release(buf); return;
+    }
+    PASSD("ahb_vulkan_import_bind", "image=bound");
+
+    PFN_vkGetDeviceProcAddr gdpa = (PFN_vkGetDeviceProcAddr)
+        vkGetInstanceProcAddrFn(g_inst_keep, "vkGetDeviceProcAddr");
+    PFN_vkCreateCommandPool createPool = gdpa ? (PFN_vkCreateCommandPool)gdpa(g_dev, "vkCreateCommandPool") : NULL;
+    PFN_vkDestroyCommandPool destroyPool = gdpa ? (PFN_vkDestroyCommandPool)gdpa(g_dev, "vkDestroyCommandPool") : NULL;
+    PFN_vkAllocateCommandBuffers allocCmd = gdpa ? (PFN_vkAllocateCommandBuffers)gdpa(g_dev, "vkAllocateCommandBuffers") : NULL;
+    PFN_vkBeginCommandBuffer beginCmd = gdpa ? (PFN_vkBeginCommandBuffer)gdpa(g_dev, "vkBeginCommandBuffer") : NULL;
+    PFN_vkEndCommandBuffer endCmd = gdpa ? (PFN_vkEndCommandBuffer)gdpa(g_dev, "vkEndCommandBuffer") : NULL;
+    PFN_vkCmdPipelineBarrier barrier = gdpa ? (PFN_vkCmdPipelineBarrier)gdpa(g_dev, "vkCmdPipelineBarrier") : NULL;
+    PFN_vkCmdClearColorImage clear = gdpa ? (PFN_vkCmdClearColorImage)gdpa(g_dev, "vkCmdClearColorImage") : NULL;
+    PFN_vkQueueSubmit submit = gdpa ? (PFN_vkQueueSubmit)gdpa(g_dev, "vkQueueSubmit") : NULL;
+    PFN_vkQueueWaitIdle waitIdle = gdpa ? (PFN_vkQueueWaitIdle)gdpa(g_dev, "vkQueueWaitIdle") : NULL;
+    g_vkQueueWaitIdle = waitIdle;
+    PFN_vkCreateFence createFence = gdpa ? (PFN_vkCreateFence)gdpa(g_dev, "vkCreateFence") : NULL;
+    PFN_vkDestroyFence destroyFence = gdpa ? (PFN_vkDestroyFence)gdpa(g_dev, "vkDestroyFence") : NULL;
+    PFN_vkGetFenceFdKHR getFenceFd = gdpa ? (PFN_vkGetFenceFdKHR)gdpa(g_dev, "vkGetFenceFdKHR") : NULL;
+    VkCommandPool pool = VK_NULL_HANDLE;
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    VkCommandPoolCreateInfo pci = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, NULL,
+                                    VK_COMMAND_POOL_CREATE_TRANSIENT_BIT, g_qfamily};
+    r = createPool ? createPool(g_dev, &pci, NULL, &pool) : VK_ERROR_INITIALIZATION_FAILED;
+    if (r == VK_SUCCESS && !g_have_foreign_ext) r = VK_ERROR_EXTENSION_NOT_PRESENT;
+    if (r == VK_SUCCESS && (!allocCmd || !beginCmd || !endCmd || !barrier || !clear ||
+        !submit || !waitIdle || !createFence || !destroyFence || !getFenceFd))
+        r = VK_ERROR_EXTENSION_NOT_PRESENT;
+    if (r == VK_SUCCESS) {
+        VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+                                            NULL, pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+        r = allocCmd(g_dev, &cai, &cmd);
+        VkCommandBufferBeginInfo cbi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL,
+                                         VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, NULL};
+        if (r == VK_SUCCESS) r = beginCmd(cmd, &cbi);
+        VkImageMemoryBarrier imb = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, NULL, 0,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_QUEUE_FAMILY_FOREIGN_EXT,
+            g_qfamily, image, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+        if (r == VK_SUCCESS) {
+            barrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                    0, 0, NULL, 0, NULL, 1, &imb);
+            VkClearColorValue color = {.float32 = {0.08f, 0.20f, 0.88f, 1.0f}};
+            VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            clear(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &color, 1, &range);
+            imb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            imb.dstAccessMask = 0;
+            imb.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            imb.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+            imb.srcQueueFamilyIndex = g_qfamily;
+            imb.dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
+            barrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                    0, 0, NULL, 0, NULL, 1, &imb);
+            r = endCmd(cmd);
+        }
+        if (r == VK_SUCCESS) {
+            VkExportFenceCreateInfo exportInfo = {
+                VK_STRUCTURE_TYPE_EXPORT_FENCE_CREATE_INFO, NULL,
+                VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT};
+            VkFenceCreateInfo fenceInfo = {
+                VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, &exportInfo, 0};
+            VkFence fence = VK_NULL_HANDLE;
+            r = createFence(g_dev, &fenceInfo, NULL, &fence);
+            VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, 0, NULL, NULL,
+                                1, &cmd, 0, NULL};
+            if (r == VK_SUCCESS) r = submit(g_q, 1, &si, fence);
+            if (r == VK_SUCCESS) {
+                VkFenceGetFdInfoKHR fdInfo = {
+                    VK_STRUCTURE_TYPE_FENCE_GET_FD_INFO_KHR, NULL, fence,
+                    VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT};
+                r = getFenceFd(g_dev, &fdInfo, &g_vulkan_sync_fd);
+            }
+            if (fence) destroyFence(g_dev, fence, NULL);
+            if (r != VK_SUCCESS) {
+                // Keep the fallback safe if external sync-fd export is unavailable.
+                VkResult idleResult = waitIdle(g_q);
+                if (idleResult != VK_SUCCESS) r = idleResult;
+            }
         }
     }
-    if (vkDestroyBufferFn && vbuf) vkDestroyBufferFn(g_dev, vbuf, NULL);
-    if (vkFreeMemoryFn) vkFreeMemoryFn(g_dev, mem, NULL);
-    AHardwareBuffer_release(buf);
+    if (r == VK_SUCCESS) {
+        PASSD("ahb_vulkan_gpu_write", "vkCmdClearColorImage submitted sync_fd=%d layout=GENERAL",
+              g_vulkan_sync_fd);
+        g_vulkan_written_ahb = buf;
+        g_vulkan_written_image = image;
+        g_vulkan_written_memory = mem;
+    } else {
+        FAILD("ahb_vulkan_gpu_write", "result=%s", vke(r));
+        AHardwareBuffer_release(buf);
+    }
+    if (pool && destroyPool) destroyPool(g_dev, pool, NULL);
+    if (r != VK_SUCCESS) {
+        if (vkFreeMemoryFn) vkFreeMemoryFn(g_dev, mem, NULL);
+        if (vkDestroyImageFn) vkDestroyImageFn(g_dev, image, NULL);
+    }
+}
+
+// Reuse the same imported image after EGL has finished sampling the previous
+// frame. The caller only invokes this after glFinish and the Surface fence.
+static void probe_ahb_vulkan_rewrite(unsigned frame) {
+    if (!g_vulkan_written_image || !g_have_foreign_ext) {
+        FAILD("ahb_reuse_write", "frame=%u image=%p foreign=%d", frame,
+              (void *)g_vulkan_written_image, g_have_foreign_ext);
+        return;
+    }
+    PFN_vkGetDeviceProcAddr gdpa = (PFN_vkGetDeviceProcAddr)
+        vkGetInstanceProcAddrFn(g_inst_keep, "vkGetDeviceProcAddr");
+    PFN_vkCreateCommandPool createPool = gdpa ? (PFN_vkCreateCommandPool)gdpa(g_dev, "vkCreateCommandPool") : NULL;
+    PFN_vkDestroyCommandPool destroyPool = gdpa ? (PFN_vkDestroyCommandPool)gdpa(g_dev, "vkDestroyCommandPool") : NULL;
+    PFN_vkAllocateCommandBuffers allocCmd = gdpa ? (PFN_vkAllocateCommandBuffers)gdpa(g_dev, "vkAllocateCommandBuffers") : NULL;
+    PFN_vkBeginCommandBuffer beginCmd = gdpa ? (PFN_vkBeginCommandBuffer)gdpa(g_dev, "vkBeginCommandBuffer") : NULL;
+    PFN_vkEndCommandBuffer endCmd = gdpa ? (PFN_vkEndCommandBuffer)gdpa(g_dev, "vkEndCommandBuffer") : NULL;
+    PFN_vkCmdPipelineBarrier barrier = gdpa ? (PFN_vkCmdPipelineBarrier)gdpa(g_dev, "vkCmdPipelineBarrier") : NULL;
+    PFN_vkCmdClearColorImage clear = gdpa ? (PFN_vkCmdClearColorImage)gdpa(g_dev, "vkCmdClearColorImage") : NULL;
+    PFN_vkQueueSubmit submit = gdpa ? (PFN_vkQueueSubmit)gdpa(g_dev, "vkQueueSubmit") : NULL;
+    PFN_vkCreateFence createFence = gdpa ? (PFN_vkCreateFence)gdpa(g_dev, "vkCreateFence") : NULL;
+    PFN_vkDestroyFence destroyFence = gdpa ? (PFN_vkDestroyFence)gdpa(g_dev, "vkDestroyFence") : NULL;
+    PFN_vkWaitForFences waitForFences = gdpa ? (PFN_vkWaitForFences)gdpa(g_dev, "vkWaitForFences") : NULL;
+    PFN_vkGetFenceFdKHR getFenceFd = gdpa ? (PFN_vkGetFenceFdKHR)gdpa(g_dev, "vkGetFenceFdKHR") : NULL;
+    if (!createPool || !destroyPool || !allocCmd || !beginCmd || !endCmd || !barrier ||
+        !clear || !submit || !createFence || !destroyFence || !waitForFences || !getFenceFd) {
+        FAILD("ahb_reuse_write", "frame=%u missing Vulkan entrypoint", frame);
+        return;
+    }
+    VkCommandPool pool = VK_NULL_HANDLE;
+    VkCommandPoolCreateInfo pci = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, NULL,
+                                    VK_COMMAND_POOL_CREATE_TRANSIENT_BIT, g_qfamily};
+    VkResult r = createPool(g_dev, &pci, NULL, &pool);
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    if (r == VK_SUCCESS) {
+        VkCommandBufferAllocateInfo cai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+                                            NULL, pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+        r = allocCmd(g_dev, &cai, &cmd);
+    }
+    VkCommandBufferBeginInfo cbi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL,
+                                     VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, NULL};
+    if (r == VK_SUCCESS) r = beginCmd(cmd, &cbi);
+    VkImageMemoryBarrier imb = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, NULL, 0,
+        VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
+        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_QUEUE_FAMILY_FOREIGN_EXT,
+        g_qfamily, g_vulkan_written_image, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+    if (r == VK_SUCCESS) {
+        barrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                0, 0, NULL, 0, NULL, 1, &imb);
+        const float colors[3][4] = {
+            {0.08f, 0.20f, 0.88f, 1.0f},
+            {0.10f, 0.78f, 0.18f, 1.0f},
+            {0.85f, 0.15f, 0.12f, 1.0f}
+        };
+        VkClearColorValue color = {.float32 = {
+            colors[frame % 3][0], colors[frame % 3][1],
+            colors[frame % 3][2], colors[frame % 3][3]}};
+        VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        clear(cmd, g_vulkan_written_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &color, 1, &range);
+        imb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        imb.dstAccessMask = 0;
+        imb.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        imb.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        imb.srcQueueFamilyIndex = g_qfamily;
+        imb.dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
+        barrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                0, 0, NULL, 0, NULL, 1, &imb);
+        r = endCmd(cmd);
+    }
+    VkFence fence = VK_NULL_HANDLE;
+    if (r == VK_SUCCESS) {
+        VkExportFenceCreateInfo exportInfo = {VK_STRUCTURE_TYPE_EXPORT_FENCE_CREATE_INFO,
+            NULL, VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT};
+        VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, &exportInfo, 0};
+        r = createFence(g_dev, &fi, NULL, &fence);
+    }
+    if (r == VK_SUCCESS) {
+        VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, 0, NULL, NULL, 1, &cmd, 0, NULL};
+        r = submit(g_q, 1, &si, fence);
+    }
+    if (r == VK_SUCCESS) {
+        VkFenceGetFdInfoKHR fi = {VK_STRUCTURE_TYPE_FENCE_GET_FD_INFO_KHR, NULL, fence,
+                                   VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT};
+        r = getFenceFd(g_dev, &fi, &g_vulkan_sync_fd);
+    }
+    if (r == VK_SUCCESS) {
+        r = waitForFences(g_dev, 1, &fence, VK_TRUE, 3000000000ULL);
+        if (r == VK_SUCCESS) PASSD("ahb_reuse_fence_wait", "frame=%u completed", frame);
+    }
+    if (fence) destroyFence(g_dev, fence, NULL);
+    if (pool) destroyPool(g_dev, pool, NULL);
+    if (r == VK_SUCCESS)
+        PASSD("ahb_reuse_write", "frame=%u sync_fd=%d", frame, g_vulkan_sync_fd);
+    else {
+        FAILD("ahb_reuse_write", "frame=%u result=%s", frame, vke(r));
+        if (g_vkQueueWaitIdle) g_vkQueueWaitIdle(g_q);
+    }
 }
 
 static void probe_gles(void) {
@@ -1095,7 +1307,265 @@ static void probe_gles(void) {
     eglTerminate(dpy);
 }
 
-JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runProbe(JNIEnv *env, jobject obj) {
+static void probe_surface_present(JNIEnv *env, jobject java_surface) {
+    ANativeWindow *window = ANativeWindow_fromSurface(env, java_surface);
+    if (!window) { FAILD("surface_window", "ANativeWindow_fromSurface failed"); return; }
+    // SurfaceView is visually small, but its producer buffer can still inherit
+    // the display size. Keep this diagnostic producer buffer small as well.
+    int geometry = ANativeWindow_setBuffersGeometry(window, 128, 128,
+                                                     WINDOW_FORMAT_RGBA_8888);
+    LINE("surface_geometry rc=%d", geometry);
+    EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    EGLint major = 0, minor = 0;
+    if (dpy == EGL_NO_DISPLAY || !eglInitialize(dpy, &major, &minor)) {
+        FAILD("surface_egl_init", "display=%p err=0x%x", (void*)dpy, eglGetError());
+        ANativeWindow_release(window); return;
+    }
+    eglBindAPI(EGL_OPENGL_ES_API);
+    EGLint attrs[] = {EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE,
+                      EGL_OPENGL_ES2_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8,
+                      EGL_BLUE_SIZE, 8, EGL_NONE};
+    EGLConfig config = NULL; EGLint count = 0;
+    if (!eglChooseConfig(dpy, attrs, &config, 1, &count) || count < 1) {
+        FAILD("surface_egl_config", "count=%d err=0x%x", count, eglGetError());
+        eglTerminate(dpy); ANativeWindow_release(window); return;
+    }
+    EGLint ctx_attrs[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+    EGLContext ctx = eglCreateContext(dpy, config, EGL_NO_CONTEXT, ctx_attrs);
+    EGLSurface surf = eglCreateWindowSurface(dpy, config, window, NULL);
+    if (ctx == EGL_NO_CONTEXT || surf == EGL_NO_SURFACE ||
+        !eglMakeCurrent(dpy, surf, surf, ctx)) {
+        FAILD("surface_egl_current", "ctx=%p surface=%p err=0x%x",
+              (void*)ctx, (void*)surf, eglGetError());
+        if (surf != EGL_NO_SURFACE) eglDestroySurface(dpy, surf);
+        if (ctx != EGL_NO_CONTEXT) eglDestroyContext(dpy, ctx);
+        eglTerminate(dpy); ANativeWindow_release(window); return;
+    }
+    if (g_vulkan_sync_fd >= 0) {
+        typedef EGLSyncKHR (*PFN_createImportSync)(EGLDisplay, EGLenum, const EGLint *);
+        typedef EGLint (*PFN_waitImportSync)(EGLDisplay, EGLSyncKHR, EGLint, EGLTimeKHR);
+        typedef EGLBoolean (*PFN_destroyImportSync)(EGLDisplay, EGLSyncKHR);
+        PFN_createImportSync createImport = (PFN_createImportSync)(void *)
+            eglGetProcAddress("eglCreateSyncKHR");
+        PFN_waitImportSync waitImport = (PFN_waitImportSync)(void *)
+            eglGetProcAddress("eglClientWaitSyncKHR");
+        PFN_destroyImportSync destroyImport = (PFN_destroyImportSync)(void *)
+            eglGetProcAddress("eglDestroySyncKHR");
+        EGLint fdAttrs[] = {EGL_SYNC_NATIVE_FENCE_FD_ANDROID, g_vulkan_sync_fd, EGL_NONE};
+        EGLSyncKHR importSync = createImport
+            ? createImport(dpy, EGL_SYNC_NATIVE_FENCE_ANDROID, fdAttrs) : EGL_NO_SYNC_KHR;
+        if (importSync == EGL_NO_SYNC_KHR) {
+            int savedFd = g_vulkan_sync_fd;
+            g_vulkan_sync_fd = -1;
+            close(savedFd);
+            FAILD("vulkan_egl_fence_import", "create err=0x%x", eglGetError());
+            if (g_vkQueueWaitIdle) g_vkQueueWaitIdle(g_q);
+        } else {
+            // Successful EGL import transfers ownership of the sync-fd to EGL.
+            g_vulkan_sync_fd = -1;
+            EGLint wr = waitImport
+                ? waitImport(dpy, importSync, 0, (EGLTimeKHR)3000000000ULL)
+                : EGL_FALSE;
+            if (wr == EGL_CONDITION_SATISFIED_KHR) {
+                PASSD("vulkan_egl_fence_import", "fd imported; wait=satisfied");
+            } else {
+                FAILD("vulkan_egl_fence_import", "wait=0x%x err=0x%x", wr, eglGetError());
+                if (g_vkQueueWaitIdle) g_vkQueueWaitIdle(g_q);
+            }
+            if (destroyImport) destroyImport(dpy, importSync);
+        }
+    } else if (g_vulkan_written_ahb) {
+        SKIP("vulkan_egl_fence_import", "Vulkan sync-fd export unavailable; queue idle fallback");
+        if (g_vkQueueWaitIdle) g_vkQueueWaitIdle(g_q);
+    }
+    EGLint width = 0, height = 0;
+    eglQuerySurface(dpy, surf, EGL_WIDTH, &width);
+    eglQuerySurface(dpy, surf, EGL_HEIGHT, &height);
+    glViewport(0, 0, width, height);
+    bool ahb_drawn = false;
+    AHardwareBuffer_Desc desc = {0};
+    desc.width = 64; desc.height = 64; desc.layers = 1;
+    desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+    desc.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
+                 AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+    AHardwareBuffer *buffer = g_vulkan_written_ahb;
+    int arc = 0;
+    bool from_vulkan = buffer != NULL;
+    if (!buffer) arc = AHardwareBuffer_allocate(&desc, &buffer);
+    if (arc == 0 && buffer && !from_vulkan) {
+        void *pixels = NULL;
+        arc = AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN,
+                                   -1, NULL, &pixels);
+        if (arc == 0 && pixels) {
+            AHardwareBuffer_describe(buffer, &desc);
+            uint32_t *p = (uint32_t *)pixels;
+            for (uint32_t y = 0; y < desc.height; y++)
+                for (uint32_t x = 0; x < desc.stride; x++)
+                    p[y * desc.stride + x] = (x < desc.width / 2)
+                        ? 0xff2030e0u : 0xff20d040u;
+            int release_fence = -1;
+            arc = AHardwareBuffer_unlock(buffer, &release_fence);
+            if (release_fence >= 0) close(release_fence);
+        }
+    }
+    typedef EGLClientBuffer (*PFN_getClientBuffer)(const AHardwareBuffer *);
+    typedef EGLImageKHR (*PFN_createImageKHR)(EGLDisplay, EGLContext, EGLenum,
+                                               EGLClientBuffer, const EGLint *);
+    PFN_getClientBuffer getClient = (PFN_getClientBuffer)(void*)
+        eglGetProcAddress("eglGetNativeClientBufferANDROID");
+    PFN_createImageKHR createImage = (PFN_createImageKHR)(void*)
+        eglGetProcAddress("eglCreateImageKHR");
+    PFNGLEGLIMAGETARGETTEXTURE2DOESPROC imageTarget =
+        (PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)(void*)
+        eglGetProcAddress("glEGLImageTargetTexture2DOES");
+    if (arc == 0 && buffer && getClient && createImage && imageTarget) {
+        EGLImageKHR image = createImage(dpy, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID,
+                                        getClient(buffer), NULL);
+        if (image != EGL_NO_IMAGE_KHR) {
+            const char *vs = "attribute vec2 p; varying vec2 uv; void main(){"
+                             "gl_Position=vec4(p,0.0,1.0);uv=p*0.5+0.5;}";
+            const char *fs = "#extension GL_OES_EGL_image_external : require\n"
+                             "#extension GL_OES_EGL_image_external_essl3 : enable\n"
+                             "precision mediump float; uniform samplerExternalOES t;"
+                             "varying vec2 uv; void main(){gl_FragColor=texture2D(t,uv);}";
+            GLuint v = glCreateShader(GL_VERTEX_SHADER), f = glCreateShader(GL_FRAGMENT_SHADER);
+            glShaderSource(v, 1, &vs, NULL); glCompileShader(v);
+            glShaderSource(f, 1, &fs, NULL); glCompileShader(f);
+            GLint vok = 0, fok = 0; glGetShaderiv(v, GL_COMPILE_STATUS, &vok);
+            glGetShaderiv(f, GL_COMPILE_STATUS, &fok);
+            GLuint prog = glCreateProgram(); glAttachShader(prog, v); glAttachShader(prog, f);
+            glBindAttribLocation(prog, 0, "p"); glLinkProgram(prog);
+            GLint linked = 0; glGetProgramiv(prog, GL_LINK_STATUS, &linked);
+            if (vok && fok && linked) {
+                GLuint tex = 0; glGenTextures(1, &tex);
+                glBindTexture(GL_TEXTURE_EXTERNAL_OES, tex);
+                glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                imageTarget(GL_TEXTURE_EXTERNAL_OES, (GLeglImageOES)image);
+                const GLfloat quad[] = {-1,-1, 1,-1, -1,1, 1,1};
+                glUseProgram(prog); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, quad);
+                glEnableVertexAttribArray(0); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                GLenum ge = glGetError();
+                GLuint verify_tex = 0, verify_fbo = 0;
+                GLubyte pixel[4] = {0, 0, 0, 0};
+                GLenum fbo_status = 0;
+                if (ge == GL_NO_ERROR) {
+                    glGenTextures(1, &verify_tex);
+                    glBindTexture(GL_TEXTURE_2D, verify_tex);
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 64, 64, 0,
+                                 GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+                    glGenFramebuffers(1, &verify_fbo);
+                    glBindFramebuffer(GL_FRAMEBUFFER, verify_fbo);
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                           GL_TEXTURE_2D, verify_tex, 0);
+                    fbo_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+                    if (fbo_status == GL_FRAMEBUFFER_COMPLETE) {
+                        glViewport(0, 0, 64, 64);
+                        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                        glFinish();
+                        glReadPixels(32, 32, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+                        ge = glGetError();
+                    }
+                    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                    glViewport(0, 0, width, height);
+                }
+                const GLubyte expected[3][3] = {{20, 51, 224}, {26, 199, 46}, {217, 38, 31}};
+                bool pixel_ok = fbo_status == GL_FRAMEBUFFER_COMPLETE && ge == GL_NO_ERROR;
+                if (pixel_ok && from_vulkan) {
+                    unsigned ix = g_present_frame % 3;
+                    pixel_ok = abs((int)pixel[0] - expected[ix][0]) <= 10 &&
+                               abs((int)pixel[1] - expected[ix][1]) <= 10 &&
+                               abs((int)pixel[2] - expected[ix][2]) <= 10 && pixel[3] >= 247;
+                }
+                if (pixel_ok) {
+                    ahb_drawn = true;
+                    PASSD("ahb_surface_sample", "frame=%u 64x64 %s AHB pixel=%u,%u,%u,%u%s",
+                          g_present_frame, from_vulkan ? "Vulkan-written" : "CPU-written",
+                          pixel[0], pixel[1], pixel[2], pixel[3],
+                          from_vulkan ? " matches expected" : "");
+                } else if (ge != GL_NO_ERROR) {
+                    FAILD("ahb_surface_sample", "frame=%u glError=0x%x", g_present_frame, ge);
+                } else {
+                    FAILD("ahb_surface_sample", "frame=%u fbo=0x%x pixel=%u,%u,%u,%u",
+                          g_present_frame, fbo_status, pixel[0], pixel[1], pixel[2], pixel[3]);
+                }
+                if (verify_fbo) glDeleteFramebuffers(1, &verify_fbo);
+                if (verify_tex) glDeleteTextures(1, &verify_tex);
+                glDeleteTextures(1, &tex);
+            } else {
+                FAILD("ahb_surface_shader", "vertex=%d fragment=%d link=%d", vok, fok, linked);
+            }
+            glDeleteProgram(prog); glDeleteShader(v); glDeleteShader(f);
+            typedef EGLBoolean (*PFN_destroyImageKHR)(EGLDisplay, EGLImageKHR);
+            PFN_destroyImageKHR destroyImage = (PFN_destroyImageKHR)(void*)
+                eglGetProcAddress("eglDestroyImageKHR");
+            if (destroyImage) destroyImage(dpy, image);
+        } else FAILD("ahb_surface_eglimage", "err=0x%x", eglGetError());
+    } else {
+        FAILD("ahb_surface_eglimage", "alloc=%d buffer=%p get=%d create=%d bind=%d",
+              arc, (void*)buffer, getClient != NULL, createImage != NULL, imageTarget != NULL);
+    }
+    if (!ahb_drawn) { glClearColor(0.04f, 0.35f, 0.78f, 1.0f); glClear(GL_COLOR_BUFFER_BIT); }
+    glFinish();
+    EGLBoolean swapped = eglSwapBuffers(dpy, surf);
+    if (swapped) PASSD("surface_swap", "window=%dx%d", width, height);
+    else FAILD("surface_swap", "err=0x%x", eglGetError());
+
+    typedef EGLSyncKHR (*PFN_createSyncKHR)(EGLDisplay, EGLenum, const EGLint*);
+    typedef EGLint (*PFN_dupFence)(EGLDisplay, EGLSyncKHR);
+    typedef EGLBoolean (*PFN_destroySyncKHR)(EGLDisplay, EGLSyncKHR);
+    PFN_createSyncKHR create = (PFN_createSyncKHR)(void*)eglGetProcAddress("eglCreateSyncKHR");
+    PFN_dupFence dup = (PFN_dupFence)(void*)eglGetProcAddress("eglDupNativeFenceFDANDROID");
+    PFN_destroySyncKHR destroy = (PFN_destroySyncKHR)(void*)eglGetProcAddress("eglDestroySyncKHR");
+    if (!create || !dup || !destroy) {
+        SKIP("surface_native_fence", "entry points unavailable");
+    } else {
+        const EGLint fence_attrs[] = {EGL_SYNC_NATIVE_FENCE_FD_ANDROID,
+                                      EGL_NO_NATIVE_FENCE_FD_ANDROID, EGL_NONE};
+        EGLSyncKHR sync = create(dpy, EGL_SYNC_NATIVE_FENCE_ANDROID, fence_attrs);
+        if (sync == EGL_NO_SYNC_KHR) {
+            FAILD("surface_native_fence", "create err=0x%x", eglGetError());
+        } else {
+            glFlush();
+            int fd = dup(dpy, sync);
+            if (fd < 0) {
+                FAILD("surface_native_fence", "dup err=0x%x errno=%d", eglGetError(), errno);
+            } else {
+                int (*swait)(int, int) = NULL;
+                void *h = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
+                if (h) *(void **)(&swait) = dlsym(h, "sync_wait");
+                int rc;
+                if (swait) rc = swait(fd, 3000);
+                else { int32_t timeout = 3000; rc = ioctl(fd, SYNC_IOC_WAIT, &timeout); }
+                if (rc == 0) PASSD("surface_native_fence", "fd=%d wait=signaled", fd);
+                else FAILD("surface_native_fence", "fd=%d wait=%d errno=%d", fd, rc, errno);
+                close(fd);
+                if (h) dlclose(h);
+            }
+            destroy(dpy, sync);
+        }
+    }
+    eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    eglDestroySurface(dpy, surf); eglDestroyContext(dpy, ctx);
+    eglTerminate(dpy); ANativeWindow_release(window);
+    if (g_present_frame < 2) {
+        g_present_frame++;
+        probe_ahb_vulkan_rewrite(g_present_frame);
+        probe_surface_present(env, java_surface);
+    } else {
+        if (vkDestroyImageFn && g_vulkan_written_image)
+            vkDestroyImageFn(g_dev, g_vulkan_written_image, NULL);
+        if (vkFreeMemoryFn && g_vulkan_written_memory)
+            vkFreeMemoryFn(g_dev, g_vulkan_written_memory, NULL);
+        if (g_vulkan_written_ahb) AHardwareBuffer_release(g_vulkan_written_ahb);
+        g_vulkan_written_image = VK_NULL_HANDLE;
+        g_vulkan_written_memory = VK_NULL_HANDLE;
+        g_vulkan_written_ahb = NULL;
+    }
+}
+
+JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runProbe(JNIEnv *env, jobject obj,
+                                                                          jobject surface) {
     (void)obj;
     free(g_buf); g_buf = NULL; g_len = 0; g_cap = 0;
     LINE("GFXPROBE_START pid=%d", (int)getpid());
@@ -1108,6 +1578,13 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runProbe(JNIEnv *
     probe_mapper();
     probe_egl_fence();
     probe_gles();
+    if (g_vulkan_written_ahb) {
+        if (g_vulkan_sync_fd >= 0) close(g_vulkan_sync_fd);
+        g_vulkan_sync_fd = -1;
+        if (g_vkQueueWaitIdle) g_vkQueueWaitIdle(g_q);
+        probe_ahb_vulkan_rewrite(0);
+    }
+    probe_surface_present(env, surface);
     LINE("GFXPROBE_DONE");
     return (*env)->NewStringUTF(env, g_buf ? g_buf : "");
 }
