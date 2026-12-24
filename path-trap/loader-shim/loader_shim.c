@@ -46,6 +46,9 @@
 #ifndef SYS_accept
 #define SYS_accept 202
 #endif
+#ifndef SYS_faccessat2
+#define SYS_faccessat2 439
+#endif
 #ifndef SYS_fchmodat2
 #define SYS_fchmodat2 452
 #endif
@@ -713,6 +716,7 @@ static void raw_hex(unsigned long v) {
 static int is_at_path_arg1(long nr) {
     switch (nr) {
     case SYS_openat: case SYS_newfstatat: case SYS_faccessat:
+    case SYS_faccessat2:
     case SYS_readlinkat: case SYS_statx:
     case SYS_mkdirat: case SYS_mknodat: case SYS_unlinkat:
     case SYS_fchmodat: case SYS_fchmodat2: case SYS_fchownat:
@@ -752,6 +756,8 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
     if (nr == SYS_execve || nr == SYS_statfs || nr == SYS_truncate ||
         nr == SYS_chdir || is_xattr_nr(nr))
         logpath = (const char *)uc->uc_mcontext.regs[0];
+    else if (nr == SYS_execveat)
+        logpath = (const char *)uc->uc_mcontext.regs[1];
     else if (is_at_path_arg1(nr) || nr == SYS_openat2 || nr == SYS_symlinkat)
         logpath = (const char *)uc->uc_mcontext.regs[nr == SYS_symlinkat ? 2 : 1];
     if (report_fd >= 0) {
@@ -769,10 +775,14 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
         }
     }
 
-    if (nr == SYS_execve) {
-        const char *path = (const char *)uc->uc_mcontext.regs[0];
-        char *const *argv = (char *const *)uc->uc_mcontext.regs[1];
-        char *const *envp = (char *const *)uc->uc_mcontext.regs[2];
+    if (nr == SYS_execve || nr == SYS_execveat) {
+        /* execveat: dirfd at arg0, path at arg1. Only AT_FDCWD reaches the
+           handler; fd-relative/AT_EMPTY_PATH calls go to the kernel because
+           that fd already refers to the translated host file. */
+        long ao = (nr == SYS_execveat) ? 1 : 0;
+        const char *path = (const char *)uc->uc_mcontext.regs[ao];
+        char *const *argv = (char *const *)uc->uc_mcontext.regs[ao + 1];
+        char *const *envp = (char *const *)uc->uc_mcontext.regs[ao + 2];
         rc = resolve_path(path, rel, sizeof(rel), &mode);
         if (rc < 0) {
             ret = rc;
@@ -888,6 +898,20 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
         rc = resolve_path(path, rel, sizeof(rel), &mode);
         if (rc < 0) ret = rc;
         else ret = raw6(SYS_faccessat, path_base(mode), (long)rel, fmode, flags, 0, 0);
+    } else if (nr == SYS_faccessat2) {
+        /* The app seccomp policy traps 439 itself (whitelist + RET_TRAP), so
+           replaying 439 here re-enters this handler forever. flags==0 is the
+           common case and is exactly faccessat(48); anything else stays
+           ENOSYS rather than being silently mis-answered. */
+        const char *path = (const char *)uc->uc_mcontext.regs[1];
+        int fmode = (int)uc->uc_mcontext.regs[2];
+        int flags = (int)uc->uc_mcontext.regs[3];
+        rc = resolve_path(path, rel, sizeof(rel), &mode);
+        if (rc < 0) ret = rc;
+        else if (flags == 0)
+            ret = raw6(SYS_faccessat, path_base(mode), (long)rel, fmode, 0, 0, 0);
+        else
+            ret = -ENOSYS;
     } else if (nr == SYS_statx) {
         const char *path = (const char *)uc->uc_mcontext.regs[1];
         int flags = (int)uc->uc_mcontext.regs[2];
@@ -1399,6 +1423,7 @@ static void install_trap(void) {
         F_AT(SYS_openat),
         F_AT(SYS_newfstatat),
         F_AT(SYS_faccessat),
+        F_AT(SYS_faccessat2),
         F_AT(SYS_readlinkat),
         F_AT(SYS_statx),
         F_AT(SYS_mkdirat),
@@ -1413,6 +1438,7 @@ static void install_trap(void) {
         F_AT(SYS_fchownat),
         F_AT(SYS_utimensat),
         F_ANY(SYS_execve),
+        F_AT(SYS_execveat),
         F_ANY(SYS_openat2),
         F_ANY(SYS_clone3),
         F_SENTINEL(SYS_statfs, 0, shim_statfs_path),
