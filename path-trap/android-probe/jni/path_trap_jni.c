@@ -1016,3 +1016,136 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runShimExecDy
     if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
     return result;
 }
+
+
+/* ---- generic shim selftest driver (2026-12-24) ----
+ * Script file format:
+ *   @@ <case-name> <exe-rel-under-root>
+ *   <arg line>            (each following line is one guest argv entry)
+ *   ...
+ * The driver forks per case, redirects stdout/stderr and SHIM_REPORT to files
+ * under out_dir, enforces a timeout and returns a combined report string. */
+static int read_small_file(const char *path, char *buf, size_t cap, size_t *lenp) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    size_t used = 0;
+    while (used < cap) {
+        ssize_t n = read(fd, buf + used, cap - used);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        used += (size_t)n;
+    }
+    close(fd);
+    buf[used < cap ? used : cap - 1] = 0;
+    if (lenp) *lenp = used;
+    return 0;
+}
+
+JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runShimScript(
+        JNIEnv *env, jclass clazz, jstring root_path, jstring script_path, jstring out_dir) {
+    (void)clazz;
+    const char *root = root_path ? (*env)->GetStringUTFChars(env, root_path, NULL) : NULL;
+    const char *script = script_path ? (*env)->GetStringUTFChars(env, script_path, NULL) : NULL;
+    const char *outdir = out_dir ? (*env)->GetStringUTFChars(env, out_dir, NULL) : NULL;
+    if (!root || !script || !outdir) {
+        if (root) (*env)->ReleaseStringUTFChars(env, root_path, root);
+        if (script) (*env)->ReleaseStringUTFChars(env, script_path, script);
+        if (outdir) (*env)->ReleaseStringUTFChars(env, out_dir, outdir);
+        return (*env)->NewStringUTF(env, "SHIM_SCRIPT bad args\n");
+    }
+    FILE *sf = fopen(script, "r");
+    if (!sf) {
+        char msg[256];
+        snprintf(msg, sizeof(msg), "SHIM_SCRIPT cannot open %s: %s\n", script, strerror(errno));
+        (*env)->ReleaseStringUTFChars(env, root_path, root);
+        (*env)->ReleaseStringUTFChars(env, script_path, script);
+        (*env)->ReleaseStringUTFChars(env, out_dir, outdir);
+        return (*env)->NewStringUTF(env, msg);
+    }
+    size_t cap = 1 << 20, used = 0;
+    char *result = malloc(cap);
+    if (!result) { fclose(sf); return (*env)->NewStringUTF(env, "SHIM_SCRIPT oom\n"); }
+    result[0] = 0;
+#define RAPP(...) do { if (used < cap - 1) { int _n = snprintf(result + used, cap - used, __VA_ARGS__); if (_n > 0) used += (size_t)_n < cap - used ? (size_t)_n : cap - used - 1; } } while (0)
+
+    char line[8192];
+    char case_name[128] = "";
+    char case_exe[PATH_MAX] = "";
+    char *args[128];
+    int nargs = 0;
+    int in_case = 0, case_idx = 0, pass_cnt = 0, fail_cnt = 0;
+
+    for (;;) {
+        char *got = fgets(line, sizeof(line), sf);
+        if (got) {
+            size_t ll = strlen(line);
+            while (ll > 0 && (line[ll - 1] == '\n' || line[ll - 1] == '\r')) line[--ll] = 0;
+        } else {
+            line[0] = 0;
+        }
+        if (!got || strncmp(line, "@@", 2) == 0) {
+            /* finalize previous case */
+            if (in_case) {
+                char outp[PATH_MAX], repp[PATH_MAX];
+                snprintf(outp, sizeof(outp), "%s/case_%d.out", outdir, case_idx);
+                snprintf(repp, sizeof(repp), "%s/case_%d.report", outdir, case_idx);
+                args[nargs] = NULL;
+                unlink(outp); unlink(repp);
+                pid_t pid = fork();
+                if (pid == 0) {
+                    int ofd = open(outp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+                    if (ofd >= 0) { dup2(ofd, STDOUT_FILENO); dup2(ofd, STDERR_FILENO); if (ofd > 2) close(ofd); }
+                    setenv("SHIM_REPORT", repp, 1);
+                    char *genv[] = { "HOME=/root", "TERM=dumb", "LANG=C", NULL };
+                    shim_run_root(root, case_exe, nargs, nargs ? args : NULL, genv);
+                    _exit(127);
+                }
+                int status = 0, timedout = 0;
+                if (pid > 0) {
+                    for (int ms = 0; ms < 25000; ms += 20) {
+                        pid_t w = waitpid(pid, &status, WNOHANG);
+                        if (w == pid) break;
+                        if (w < 0) break;
+                        usleep(20000);
+                        if (ms == 24800) {
+                            timedout = 1;
+                            kill(pid, SIGKILL);
+                            waitpid(pid, &status, 0);
+                        }
+                    }
+                }
+                int exited = WIFEXITED(status), code = exited ? WEXITSTATUS(status) : -1;
+                int signaled = WIFSIGNALED(status), sig = signaled ? WTERMSIG(status) : 0;
+                RAPP("\n===== CASE %d name=%s exe=%s argv=%d pid=%d exit=%d signaled=%d sig=%d timeout=%d md5=n/a =====\n",
+                     case_idx, case_name, case_exe, nargs, (int)pid, code, signaled, sig, timedout);
+                char rbuf[4096]; size_t rl = 0;
+                if (read_small_file(repp, rbuf, sizeof(rbuf), &rl) == 0) {
+                    RAPP("--- shim report (%zu bytes) ---\n%s\n", rl, rbuf);
+                } else RAPP("--- shim report missing ---\n");
+                if (read_small_file(outp, rbuf, sizeof(rbuf), &rl) == 0) {
+                    RAPP("--- stdout/stderr (%zu bytes) ---\n%s\n", rl, rbuf);
+                } else RAPP("--- stdout/stderr missing ---\n");
+                if (!timedout && ((signaled && sig == 0) || (exited && code == 0))) pass_cnt++; else fail_cnt++;
+                for (int a = 0; a < nargs; a++) free(args[a]);
+                nargs = 0; in_case = 0; case_idx++;
+            }
+            if (!got) break;
+            char *p = line + 2; while (*p == ' ' || *p == '\t') p++;
+            char *sp = strchr(p, ' '); if (sp) *sp++ = 0; else sp = "";
+            while (*sp == ' ' || *sp == '\t') sp++;
+            snprintf(case_name, sizeof(case_name), "%s", p);
+            snprintf(case_exe, sizeof(case_exe), "%s", sp);
+            in_case = 1; nargs = 0;
+            continue;
+        }
+        if (in_case && nargs < 127) args[nargs++] = strdup(line);
+    }
+    RAPP("\nSUMMARY total=%d pass=%d fail=%d\n", case_idx, pass_cnt, fail_cnt);
+    fclose(sf);
+    jstring out = (*env)->NewStringUTF(env, result);
+    free(result);
+    (*env)->ReleaseStringUTFChars(env, root_path, root);
+    (*env)->ReleaseStringUTFChars(env, script_path, script);
+    (*env)->ReleaseStringUTFChars(env, out_dir, outdir);
+    return out;
+}

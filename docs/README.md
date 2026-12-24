@@ -91,6 +91,7 @@
 - [pi 住进 musl 路线判断](fake-root/pi-住进musl-路线判断-20261220.md)
 - [pi bug：tool_call_id 空值毒化会话](fake-root/pi-bug-tool_call_id空值毒化会话-20261221.md)
 - [ANDROID-DEPLOY-agentlink](fake-root/ANDROID-DEPLOY-agentlink.md)
+- [假根 shim 修复与实测（2026-12-24）](fake-root/2026-12-24-shim-修复与实测.md)
 
 ## 6. 证据目录
 

@@ -17,6 +17,7 @@ public final class MainActivity extends Activity {
     private static native String runShimExec(String rootPath, String reportPath);
     private static native String runShimExecTrap(String rootPath, String reportPath);
     private static native String runShimExecDynamic(String rootPath, String reportPath);
+    private static native String runShimScript(String rootPath, String scriptPath, String outDir);
 
     private String guestRoot = null;
 
@@ -57,6 +58,21 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        String stScript = getIntent().getStringExtra("selftest_script");
+        if (stScript != null) {
+            String stRoot = getIntent().getStringExtra("selftest_root");
+            if (stRoot == null) stRoot = new java.io.File(getFilesDir(), "rt").getAbsolutePath();
+            String res = runShimScript(stRoot, stScript, getFilesDir().getAbsolutePath());
+            writeText("selftest_result.txt", res);
+            try (java.io.FileOutputStream out =
+                         new java.io.FileOutputStream(new java.io.File(getFilesDir(), "selftest_done"))) {
+                out.write("done\n".getBytes("UTF-8"));
+            } catch (Exception ignored) { }
+            TextView view = new TextView(this);
+            view.setText(res.length() > 6000 ? res.substring(0, 6000) : res);
+            setContentView(view);
+            return;
+        }
         String shim;
         String shimExec;
         String shimExecTrap;

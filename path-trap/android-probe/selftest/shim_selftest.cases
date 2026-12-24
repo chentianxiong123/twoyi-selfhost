@@ -1,0 +1,45 @@
+@@ bb_true bin/busybox
+true
+@@ bb_echo bin/busybox
+echo
+hello-from-guest
+@@ mkdir_ls bin/busybox
+sh
+-c
+mkdir -p /tmp/shimtest/a/b && ls -la /tmp/shimtest/a
+@@ shell_ops bin/busybox
+sh
+-c
+echo hi > /tmp/shimtest/f; cat /tmp/shimtest/f; pwd; cd /tmp/shimtest; pwd; cd ..; pwd; echo TMPDIR=$TMPDIR
+@@ dotdot bin/busybox
+sh
+-c
+cat /etc/../etc/passwd | head -1
+@@ symlink bin/busybox
+sh
+-c
+ln -sf /etc/passwd /tmp/shimtest/lnk; readlink /tmp/shimtest/lnk; cat /tmp/shimtest/lnk | head -1
+@@ chmod_stat_rename bin/busybox
+sh
+-c
+echo abc > /tmp/shimtest/f; chmod 600 /tmp/shimtest/f; stat -c '%a %s %n' /tmp/shimtest/f; mv /tmp/shimtest/f /tmp/shimtest/g; cat /tmp/shimtest/g; rm -f /tmp/shimtest/g
+@@ hardlink bin/busybox
+sh
+-c
+echo hl > /tmp/shimtest/h1; ln /tmp/shimtest/h1 /tmp/shimtest/h2; cat /tmp/shimtest/h2; rm -f /tmp/shimtest/h1 /tmp/shimtest/h2
+@@ node_core bin/busybox
+sh
+-c
+node -e 'const fs=require("fs"),cp=require("child_process"); console.log("execPath="+process.execPath); fs.writeFileSync("/tmp/shimtest/n.txt","node-ok"); console.log(fs.readFileSync("/tmp/shimtest/n.txt","utf8")); console.log("child:",cp.execSync("git --version").toString().trim())'
+@@ npm_version bin/busybox
+sh
+-c
+npm --version
+@@ git_init bin/busybox
+sh
+-c
+rm -rf /tmp/shimtest/repo; mkdir -p /tmp/shimtest/repo; cd /tmp/shimtest/repo; git init >/dev/null 2>&1; git config user.email a@b.c; git config user.name a; echo hi > f.txt; git add f.txt; git status --short
+@@ unix_socket bin/busybox
+sh
+-c
+node -e 'const net=require("net"),fs=require("fs"); const p="/tmp/shimtest/sock"; try{fs.unlinkSync(p)}catch(e){} const srv=net.createServer(c=>c.on("data",d=>c.end("pong:"+d))); srv.listen(p,()=>{const c=net.connect(p,()=>c.write("hi")); c.on("data",d=>{console.log("unix",d.toString()); c.end(); srv.close(()=>console.log("SOCK_DONE"));});});'
