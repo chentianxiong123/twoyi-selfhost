@@ -1,0 +1,8 @@
+@@ tcp_echo bin/busybox
+sh
+-c
+node -e 'const net=require("net"); const srv=net.createServer(c=>c.on("data",d=>c.end("tcp-pong:"+d))).listen(34567,"127.0.0.1",()=>{const c=net.connect(34567,"127.0.0.1",()=>c.write("hi")); c.on("data",d=>{console.log(d.toString()); c.end(); srv.close(()=>console.log("TCP_DONE"));});});'
+@@ npm_semver bin/busybox
+sh
+-c
+rm -rf /tmp/shimtest/npm; mkdir -p /tmp/shimtest/npm; cd /tmp/shimtest/npm; npm install --no-audit --no-fund semver 2>&1 | tail -5; node -e 'console.log("semver=", require("semver").valid("1.2.3"))' 2>&1; ls node_modules 2>&1 | head -3

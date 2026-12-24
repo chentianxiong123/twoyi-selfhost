@@ -24,3 +24,8 @@ The guest image lives at `$P/rt` (musl Alpine rootfs copy). Because the test
 runner copies the rootfs as root, symlinks under `$P/rt` must carry the app's
 MCS categories to be readable by `readlinkat`; an app that unpacks its own
 rootfs gets this automatically.
+
+`acceptance.cases` additionally needs:
+- `android.permission.INTERNET` in the test APK for `npm install` / TCP;
+- `$P/rt/etc/ssl/cert.pem` (copy of `certs/ca-certificates.crt`) for node TLS;
+- the device awake (`input keyevent KEYCODE_WAKEUP`), otherwise the app freezes.
