@@ -399,6 +399,9 @@ static size_t root_prefix_len;
 static char guest_cwd[PATH_MAX] = ".";
 static int guest_cwd_mode = 0;
 static char shim_statfs_path[PATH_MAX];
+/* Translated xattr path. The filter only skips the trap when arg0 is exactly
+   this pointer, so the shim's own call cannot re-enter the handler. */
+static char shim_xattr_path[PATH_MAX];
 static unsigned char shim_sockaddr_buf[4096] __attribute__((aligned(8)));
 
 static char guest_exe_path[PATH_MAX];
@@ -599,6 +602,34 @@ static int build_host_path(char *out, size_t outsz, int mode, const char *rel) {
     return (int)o;
 }
 
+/* The kernel's cwd can move without us seeing it: fchdir() is not trapped and
+ * guests routinely open()+fchdir() (busybox mkdir -p, cp -r, tar ...). Refresh
+ * guest_cwd from /proc/self/cwd, reached through the host root fd so the
+ * filter's AT_FDCWD rule never fires, before resolving a relative path. */
+static int refresh_guest_cwd(void) {
+    char lnk[PATH_MAX], exp[PATH_MAX];
+    long n = raw6(SYS_readlinkat, host_root_fd, (long)"proc/self/cwd",
+                  (long)lnk, sizeof(lnk) - 1, 0, 0);
+    if (n <= 0) return -1;
+    lnk[n] = 0;
+    if (build_host_path(exp, sizeof(exp), guest_cwd_mode, guest_cwd) > 0) {
+        size_t el = sl_strnlen(exp, sizeof(exp));
+        if (el == (size_t)n && sl_memcmp(exp, lnk, el) == 0) return 0;
+    }
+    if (root_prefix_len && (size_t)n >= root_prefix_len &&
+        sl_memcmp(lnk, root_prefix, root_prefix_len) == 0 &&
+        ((size_t)n == root_prefix_len || lnk[root_prefix_len] == '/')) {
+        const char *q = lnk + root_prefix_len;
+        while (*q == '/') q++;
+        if (normalize_components(q, guest_cwd, sizeof(guest_cwd)) < 0) return -1;
+        guest_cwd_mode = PATH_ROOT;
+    } else {
+        if (normalize_components(lnk + 1, guest_cwd, sizeof(guest_cwd)) < 0) return -1;
+        guest_cwd_mode = PATH_HOST;
+    }
+    return 0;
+}
+
 /* Translate guest path into (base-mode, relative path).
  * Absolute paths: /proc,/dev,/sys and host absolute paths under root_prefix
  * pass through the host root; everything else lands under the guest root.
@@ -632,6 +663,7 @@ static int resolve_path(const char *path, char *out, size_t outsz, int *mode) {
     if (n == 0) return -ENOENT;
     if (path[0] == '/') return translate2(path, out, outsz, mode);
     char combo[PATH_MAX * 2];
+    refresh_guest_cwd();
     const char *base = guest_cwd;
     if (!base[0] || (base[0] == '.' && base[1] == 0)) {
         if (n + 1 > sizeof(combo)) return -ENAMETOOLONG;
@@ -691,6 +723,17 @@ static int is_at_path_arg1(long nr) {
     }
 }
 
+/* xattr family: path at arg0, no dirfd. */
+static int is_xattr_nr(long nr) {
+    switch (nr) {
+    case SYS_getxattr: case SYS_lgetxattr: case SYS_setxattr: case SYS_lsetxattr:
+    case SYS_listxattr: case SYS_llistxattr: case SYS_removexattr: case SYS_lremovexattr:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
     (void)signo;
     if (report_fd >= 0) raw_put("H", 1);
@@ -706,7 +749,8 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
     int rc;
     long ret = 0;
     const char *logpath = NULL;
-    if (nr == SYS_execve || nr == SYS_statfs || nr == SYS_truncate || nr == SYS_chdir)
+    if (nr == SYS_execve || nr == SYS_statfs || nr == SYS_truncate ||
+        nr == SYS_chdir || is_xattr_nr(nr))
         logpath = (const char *)uc->uc_mcontext.regs[0];
     else if (is_at_path_arg1(nr) || nr == SYS_openat2 || nr == SYS_symlinkat)
         logpath = (const char *)uc->uc_mcontext.regs[nr == SYS_symlinkat ? 2 : 1];
@@ -1164,6 +1208,22 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
                 raw6(SYS_close, fd, 0, 0, 0, 0, 0);
             }
         }
+    } else if (is_xattr_nr(nr)) {
+        /* Before this, getxattr(&co) ran on the host path: ENOENT for any
+           guest-only file (coreutils ls printed a bogus "No such file" and
+           libacl/libattr users mis-detected ACLs), and for guest paths that
+           also exist on the host it leaked the host's SELinux xattr. */
+        const char *path = (const char *)uc->uc_mcontext.regs[0];
+        rc = resolve_path(path, rel, sizeof(rel), &mode);
+        if (rc < 0) ret = rc;
+        else {
+            int pn = build_host_path(shim_xattr_path, sizeof(shim_xattr_path), mode, rel);
+            if (pn < 0) ret = pn;
+            else ret = raw6(nr, (long)shim_xattr_path,
+                            (long)uc->uc_mcontext.regs[1],
+                            (long)uc->uc_mcontext.regs[2],
+                            (long)uc->uc_mcontext.regs[3], 0, 0);
+        }
     } else if (nr == SYS_chdir) {
         const char *path = (const char *)uc->uc_mcontext.regs[0];
         rc = resolve_path(path, rel, sizeof(rel), &mode);
@@ -1357,6 +1417,14 @@ static void install_trap(void) {
         F_ANY(SYS_clone3),
         F_SENTINEL(SYS_statfs, 0, shim_statfs_path),
         F_ANY(SYS_truncate),
+        F_SENTINEL(SYS_getxattr, 0, shim_xattr_path),
+        F_SENTINEL(SYS_lgetxattr, 0, shim_xattr_path),
+        F_SENTINEL(SYS_setxattr, 0, shim_xattr_path),
+        F_SENTINEL(SYS_lsetxattr, 0, shim_xattr_path),
+        F_SENTINEL(SYS_listxattr, 0, shim_xattr_path),
+        F_SENTINEL(SYS_llistxattr, 0, shim_xattr_path),
+        F_SENTINEL(SYS_removexattr, 0, shim_xattr_path),
+        F_SENTINEL(SYS_lremovexattr, 0, shim_xattr_path),
         F_ANY(SYS_chdir),
         F_ANY(SYS_getcwd),
         F_ANY(SYS_accept),
@@ -1468,6 +1536,68 @@ int shim_run_root(const char *root, const char *exe_rel_in,
     char main_path[PATH_MAX], exe_guest[PATH_MAX];
     snprintf(main_path, sizeof(main_path), "%s/%s", root_abs, exe_rel);
     snprintf(exe_guest, sizeof(exe_guest), "/%s", exe_rel);
+
+    /* Kernel-equivalent "#!" handling for the CLI entry point. The execve
+       handler already does this inside the guest; a direct ./shim invocation
+       never reaches execve, so a script was handed to elf_load() and rejected
+       with a silent rc=2. Rewrite to the interpreter with kernel argv. */
+    {
+        static char sb_interp[PATH_MAX], sb_arg[PATH_MAX], sb_script[PATH_MAX];
+        static char *sb_argv[512];
+        static char sb_exe_rel[PATH_MAX];
+        char hdr[257];
+        long fd = raw6(SYS_openat, AT_FDCWD, (long)main_path,
+                       O_RDONLY | O_CLOEXEC, 0, 0, 0);
+        long hn = fd >= 0 ? raw6(SYS_read, fd, (long)hdr, sizeof(hdr) - 1, 0, 0, 0) : -1;
+        if (fd >= 0) raw6(SYS_close, fd, 0, 0, 0, 0, 0);
+        if (hn > 2 && hdr[0] == '#' && hdr[1] == '!') {
+            hdr[hn] = 0;
+            int i = 2, argp = 0, ok = 0;
+            while (hdr[i] == ' ' || hdr[i] == '\t') i++;
+            int a = i;
+            while (hdr[i] && hdr[i] != '\n' && hdr[i] != '\r' &&
+                   hdr[i] != ' ' && hdr[i] != '\t') i++;
+            int b = i;
+            if (b > a && (size_t)(b - a) < sizeof(sb_interp)) {
+                sl_memcpy(sb_interp, hdr + a, (size_t)(b - a));
+                sb_interp[b - a] = 0;
+                while (hdr[i] == ' ' || hdr[i] == '\t') i++;
+                if (hdr[i] && hdr[i] != '\n' && hdr[i] != '\r') {
+                    int c = i;
+                    while (hdr[i] && hdr[i] != '\n' && hdr[i] != '\r') i++;
+                    while (i > c && (hdr[i - 1] == ' ' || hdr[i - 1] == '\t')) i--;
+                    if (i > c && (size_t)(i - c) < sizeof(sb_arg)) {
+                        sl_memcpy(sb_arg, hdr + c, (size_t)(i - c));
+                        sb_arg[i - c] = 0;
+                        argp = 1;
+                    }
+                }
+                ok = 1;
+            }
+            if (ok) {
+                const char *ip = sb_interp;
+                while (*ip == '/') ip++;
+                if (*ip) {
+                    size_t il = sl_strnlen(ip, sizeof(sb_exe_rel) - 1);
+                    sl_memcpy(sb_exe_rel, ip, il + 1);
+                    size_t cl = sl_strnlen(exe_guest, sizeof(sb_script) - 1);
+                    sl_memcpy(sb_script, exe_guest, cl + 1);
+                    int k = 0;
+                    sb_argv[k++] = sb_interp;
+                    if (argp) sb_argv[k++] = sb_arg;
+                    sb_argv[k++] = sb_script;
+                    for (int j = 0; j < nargs && k < 510; j++)
+                        sb_argv[k++] = nargv[j];
+                    sb_argv[k] = NULL;
+                    exe_rel = sb_exe_rel;
+                    nargs = k - 1;
+                    nargv = sb_argv + 1;
+                    snprintf(main_path, sizeof(main_path), "%s/%s", root_abs, exe_rel);
+                    snprintf(exe_guest, sizeof(exe_guest), "/%s", exe_rel);
+                }
+            }
+        }
+    }
 
     debug_stderr = getenv("SHIM_DEBUG") != NULL;
     struct image main_img, linker_img;
