@@ -1,0 +1,122 @@
+# 文档导航
+
+本页是仓库文档的主入口，按接手阅读顺序和工程阶段排列。文件仍留在原路径，避免破坏历史记录里的相对链接。遇到状态冲突时，优先采用日期较新的阶段记录和对应原始证据；历史方案文档用于了解决策过程，不代表当前实现状态。
+
+## 1. 接手与当前状态
+
+1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
+2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。
+3. [当前 M5：gralloc backing 导入 Vulkan image](2026-12-16-m5-gralloc-image-import.md)：最新实施状态、断点和复现方式。
+4. [M5 共享 backing 验证](2026-12-16-m5-vulkan-shared-backing.md)：共享内存跨进程读回实验，作为 M5 证据补充。
+5. [交接提示词](GPT-handoff-prompt.md)：供新会话接管使用；其中较早章节可能保留历史状态，须以本节第 3 项及其引用证据为准。
+
+## 2. 项目目标与架构决策
+
+- [项目理解审计与自研边界](2026-12-11-项目理解审计与自研边界.md)
+- [自研目标纠偏：完整现代 Android 沙箱是必选底座](2026-12-11-自研目标纠偏-完整现代Android沙箱是必选底座.md)
+- [自研运行层接口契约矩阵与 P0 验收表](2026-12-11-自研运行层接口契约矩阵与P0验收表.md)
+- [不编译 AOSP 的独立 Android 13 底座与启动适配](2026-12-11-不编译AOSP的独立Android13底座与启动适配.md)
+- [Android 13 guest 依赖分级与替换边界](2026-12-11-Android13 guest依赖分级与替换边界.md)
+- [Android 13 移植依赖与自主底座开工门槛](2026-12-10-Android13移植依赖与自主底座开工门槛.md)
+- [自研免 Root 运行层原理与可行性门槛](2026-12-11-自研免Root运行层原理与可行性门槛.md)
+- [全项目机制闭环审计与自研切分](2026-12-11-全项目机制闭环审计与自研切分.md)
+- [离线推演：自有运行层承接 Android 13](2026-12-11-离线推演-自有运行层承接Android13实现路径.md)
+- [并行任务拆分与验收计划（历史计划）](2026-12-12-并行任务拆分与验收计划.md)
+
+## 3. 参考项目、版本与镜像来源
+
+- [镜像 provenance 与 Android 13 入口核对](2026-12-13-image-provenance-and-13-entry.md)
+- [真实 linker handoff 与 Android 13 入口契约](2026-12-11-真实linker交接验证与Android13入口契约.md)
+- [两仪公开源码直接核验：启动输入与二进制边界](2026-12-11-两仪公开源码直接核验-启动输入与二进制边界.md)
+- [上游源码位置与版本说明](upstream-sources.md)
+- [三版本解包与机制全解（2026-12-09）](2026-12-09-两仪Twoyi项目参考-三版本解包与机制全解.md)
+- [三版本解包与混淆分析（2026-12-05，早期记录）](2026-12-05-两仪Twoyi项目参考-三版本解包与混淆分析.md)
+- [旧源码启动关键路径与自研改造规格](2026-12-11-旧源码启动关键路径与自研改造规格.md)
+- [自研路径与进程连续性：公开实现核验](2026-12-11-自研路径与进程连续性-公开实现核验.md)
+- [自研极速安卓容器：公开资料与源码追查](2026-12-11-自研极速安卓容器-公开资料与源码追查.md)
+- [libloader 版本差异与自主实现评估](2026-12-10-libloader版本差异与自主实现评估.md)
+- [0.7.5 loader 启动与 broker 协议静态规格](2026-12-10-loader075启动与broker协议-静态规格.md)
+- [0.7.5 loader libc bridge 与启动交接静态规格](2026-12-10-loader075-libc-bridge与启动交接-静态规格.md)
+- [A-0 ROM artifact 协议规格与验证](2026-12-09-A-0-ROM-artifact协议规格与验证.md)
+- [Agent 原生 OS 定位文档（2026-12-06）](2026-12-06-Agent原生OS-在封闭移动系统里撕开agent原生入口.md)
+- [项目资产总账与进度总纲（2026-12-09，历史基线）](2026-12-09-两仪项目资产总账与进度总纲.md)
+
+## 4. 实施阶段：路径层、guest 与启动
+
+按阶段顺序阅读；较早的断点文档保留作历史，不覆盖后续验收结论。
+
+1. [Android 8.1 QEMU 先试水](2026-12-11-Android81先试水-QEMU原生程序与路径验证.md)
+2. [P1 运行期路径 Trap 原型与设备验证门槛](2026-12-11-P1运行期路径Trap原型与设备验证门槛.md)
+3. [M1：Android 13 最小可重定位 rootfs](2026-12-13-guest13-min-rootfs.md)
+4. [M2a：ELF 映射、auxv 与跳转](2026-12-13-loader-shim-m2a.md)
+5. [M2b：双镜像 handoff 与路径 Trap](2026-12-13-loader-shim-m2b.md)
+6. [任务 C：linker path/FD 合约](2026-12-13-task-c-linker-path-fd-contract.md)
+7. [M3 设备集成断点（2026-12-13，历史）](2026-12-13-m3-shim-device-handoff.md)
+8. [M3 设备验收（2026-12-14）](2026-12-14-m3-shim-device.md)
+9. [M4：guest exec 二次 handoff](2026-12-14-m4-exec-in-process-handoff.md)
+10. [M5：init 到 Java ZygoteInit](2026-12-14-m5-zygote.md)
+11. [M5：Zygote 到 SystemServer / Vulkan 设备枚举](2026-12-15-m5-system-server.md)
+12. [M5：gralloc backing 导入 Vulkan image（当前最新）](2026-12-16-m5-gralloc-image-import.md)
+
+## 5. 专题清单与调研
+
+- [Android 13 ART / Zygote 文件清单](2026-12-13-guest13-art-list.md)
+- [ART 清单任务原始材料](2026-12-13-art/)
+- [Android 13 guest 启动依赖与替换边界](2026-12-11-Android13 guest依赖分级与替换边界.md)
+- [binder13 独立诊断](../binder13/README.md)：原生 Binder probe 和环境限制记录。
+- [Android 13 图形与显示缓冲契约调研](web-evidence/2026-12-11/rootless-display-buffer-contract.md)
+- [两仪现代版本公开资料](web-evidence/2026-12-11/twoyi-modern-README.md)
+- [Android 启动恢复边界](web-evidence/2026-12-11/android-boot-resume-boundaries.md)
+- [Android linker namespace 边界](web-evidence/2026-12-11/android-linker-namespace-boundary.md)
+- [Termux exec 边界](web-evidence/2026-12-11/termux-exec-boundary.md)
+- [Wayondroid rootless 公开证据（仅对照资料）](web-evidence/2026-12-11/wayondroid-rootless-evidence.md)
+
+## 5.1 假根方向（musl Alpine 假根 · APK 内的 pi 运行环境）
+
+与 §4 的 Android 13 主线共用同一个 loader shim / seccomp 路径层，区别只在 guest world（Alpine musl rootfs，`$R=/data/user/0/com.example.pi/rt`）。`~/桌面/假根文档-20261223` 是指向 `docs/fake-root/` 的软链。
+
+- [假根项目说明与接手提示词（v2 · 2026-12-23）](fake-root/假根项目-单开提示词-20261223.md)
+- [假根问题总表与可修性判定（2026-12-23）](fake-root/两仪-问题总表-可修性判定-20261223.md)
+- [shim syscall 翻译缺陷排查报告（2026-12-21/24）](fake-root/两仪-shim-syscall翻译缺陷-排查报告-20261221.md)
+- [假根能力边界实测（2026-12-23）](fake-root/两仪-假根能力边界-实测-20261223.md)
+- [seccomp 实测（2026-12-20）](fake-root/两仪-seccomp实测-20261220.md)
+- [exec 限制：AOSP 策略原文与 loader 进 APK 方案](fake-root/两仪-exec限制-AOSP策略原文与loader进APK方案-20261223.md)
+- [Enforcing 下的预测：mmap 与 execveat](fake-root/两仪-Enforcing下的预测-mmap与execveat-20261223.md)
+- [假根能不能自己实现 /dev](fake-root/两仪-设备根-dev-实测与方案-20261223.md)
+- [假根图形化路线思考](fake-root/两仪-图形化路线思考-20261223.md)
+- [假根 wine 类比：C 库墙、bionic 独立环境、边界与方案](fake-root/两仪-假根wine类比-C库墙-bionic独立环境-边界与方案-20261221.md)
+- [与用户态内核的区别](fake-root/两仪-与用户态内核的区别-20261223.md)
+- [两仪、TwoYi 与光速虚拟机内部环境实测](fake-root/两仪-TwoYi与光速虚拟机-内部环境实测-20261223.md)
+- [用户级容器生态调研](fake-root/用户级容器生态-调研-20261223.md)
+- [pi 住进 musl 路线判断](fake-root/pi-住进musl-路线判断-20261220.md)
+- [pi bug：tool_call_id 空值毒化会话](fake-root/pi-bug-tool_call_id空值毒化会话-20261221.md)
+- [ANDROID-DEPLOY-agentlink](fake-root/ANDROID-DEPLOY-agentlink.md)
+
+## 6. 证据目录
+
+| 目录 | 内容与边界 |
+|---|---|
+| [device-evidence/](device-evidence/) | 手机侧原始报告、trace 和设备检查记录。设备写入始终只允许 `/data`，严禁触碰 system 分区。 |
+| [loader-evidence/](loader-evidence/) | loader、guest、M5 图形控制实验的输出、哈希与清单。 |
+| [web-evidence/](web-evidence/) | 外部资料、公开仓库核验和技术边界摘录；不是本项目运行证据。 |
+| [a0-evidence/](a0-evidence/) | ROM artifact / A-0 分析输入与离线证据。 |
+| [upstream-provenance/](upstream-provenance/) | 外置上游仓库的 commit、来源和文件校验记录；上游源码本身不入库。 |
+
+当前 M5 图形证据位于 `loader-evidence/graphics-control/m5-gralloc-import/` 与 `loader-evidence/graphics-control/m5-shared-backing/`。QEMU/Lavapipe 结果只证明诊断环境中的相应路径，不能写成手机或产品验收。
+
+## 7. 仓库组件入口
+
+- [根 README](../README.md)：项目目标、现状和仓库结构。
+- [p0/](../p0/README.md)：自研 runner 与 guest 路径解析原型。
+- [broker/](../broker/README.md)：Unix request/reply 原型，不能等同 Android Binder。
+- [path-trap/](../path-trap/)：Android probe、loader shim、guest 清单和 QEMU 图形诊断工具。
+- [gfxprobe/](../gfxprobe/README.md)：marble / Android 13 / Adreno 725 图形能力探针及报告。
+- [binder13/](../binder13/README.md)：Binder UAPI 独立诊断探针。
+
+## 8. 文档维护约定
+
+- 新增阶段记录时，在本页加入链接，并在根 README 更新当前阶段摘要。
+- 每份实验记录注明环境、命令、结论等级（已证 / 推断 / 未验证）和证据路径。
+- 旧记录保留原文并标为历史；若与新证据冲突，以新记录和原始数据为准，避免静默改写历史。
+- 资产绝对路径或外部主机状态变化时更新 [资产位置索引](00-资产位置索引.md)。
+- 设备实验只能在 `/data` 读写；不触碰 system 分区、不 remount、不改系统配置。
