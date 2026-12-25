@@ -291,14 +291,16 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
     int received = receive_packet(sockets[0], &done, extra);
     for (int i = 0; i < received; ++i) close(extra[i]);
     CHECK(received == 0 && done.type == COMPOSER_CLOSED && done.sequence == count &&
-          done.releases == releases, "composer close accounting");
+          done.releases == releases && done.direct_frames == count, "composer close accounting");
+    unsigned direct = done.direct_frames;
     unsigned retired = done.overlay_releases;
     received = receive_packet(sockets[0], &done, extra);
     for (int i = 0; i < received; ++i) close(extra[i]);
     CHECK(received == 0 && done.type == FINISHED && done.sequence == count &&
           done.presents == presents && done.overlay_releases + retired == overlay_releases,
           "guest fence accounting");
-    LOG("HWC2 frames=%u release_waits=%u destroyed_layer_waits=%u", count, done.overlay_releases, retired);
+    LOG("HWC2 frames=%u direct=%u release_waits=%u destroyed_layer_waits=%u",
+        count, direct, done.overlay_releases, retired);
     LOG("GPU draws=%u sync_exports=%u sync_submits=%u pending_export=%u pending_submit=%u",
         draws, draws, acquires, pending_export, pending_submit);
     LOG("OVERLAY size=%dx%d updates=%u holds=%u removals=%u release_waits=%u",

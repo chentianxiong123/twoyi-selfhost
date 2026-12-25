@@ -11,7 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 
-// One primary display, a precomposed client target and at most one opaque
+// One primary display, a client target or fullscreen device plane and one opaque
 // device layer above it. Unsupported layers are negotiated back to the client.
 enum { MAX_LAYERS = 32, PERIOD_NS = 16666667 };
 typedef hwc2_device_t Dev;
@@ -36,7 +36,7 @@ typedef struct {
     Layer *selected, *direct;
     int release;
     bool validated, accepted, color_transform;
-    unsigned retired_waits;
+    unsigned retired_waits, direct_frames;
     pthread_mutex_t lock;
     pthread_cond_t wake;
     pthread_t thread;
@@ -169,7 +169,7 @@ static bool opaque_device(Composer *c, Layer *l) {
            !l->transform && l->alpha == 1 && l->blend == HWC2_BLEND_MODE_NONE && !l->dataspace;
 }
 
-// A sole opaque, unscaled layer can fill the host base plane itself. No
+// An opaque, unscaled bottom layer can fill the host base plane itself. No
 // client composition or FLIP_CLIENT_TARGET request is needed in this case.
 static bool fullscreen(Composer *c, Layer *l) {
     if (!opaque_device(c, l) || !l->pending) return false;
@@ -192,7 +192,7 @@ static int32_t validate(Dev *d, Display display, uint32_t *types, uint32_t *requ
     PRIMARY();
     if (!types || !requests) return HWC2_ERROR_BAD_PARAMETER;
     Composer *c = C(d);
-    Layer *top = NULL;
+    Layer *top = NULL, *bottom = NULL;
     unsigned active = 0;
     *types = *requests = 0;
     for (unsigned i = 0; i < MAX_LAYERS; ++i) {
@@ -200,9 +200,12 @@ static int32_t validate(Dev *d, Display display, uint32_t *types, uint32_t *requ
         if (!l->id) continue;
         ++active;
         if (!top || l->z > top->z || (l->z == top->z && l->id > top->id)) top = l;
+        if (!bottom || l->z < bottom->z || (l->z == bottom->z && l->id < bottom->id)) bottom = l;
     }
-    c->direct = active == 1 && fullscreen(c, top) ? top : NULL;
     c->selected = eligible(c, top) ? top : NULL;
+    // A client layer anywhere in the stack still needs a composed target.
+    bool device_stack = active == 1 || (active == 2 && c->selected && bottom->z < top->z);
+    c->direct = device_stack && fullscreen(c, bottom) ? bottom : NULL;
     for (unsigned i = 0; i < MAX_LAYERS; ++i) {
         Layer *l = &c->layers[i];
         l->changed = l->id && l != c->selected && l != c->direct && l->type != HWC2_COMPOSITION_CLIENT;
@@ -306,6 +309,7 @@ static int32_t present(Dev *d, Display display, int32_t *fence) {
     int release = -1;
     int rc = present_display(w, display, fence, &release);
     if (rc) { c->validated = false; return rc; }
+    if (c->direct) ++c->direct_frames;
     if (c->release >= 0) close(c->release);
     c->release_id = c->visible;
     c->release = release;
@@ -567,7 +571,8 @@ static int close_device(hw_device_t *base) {
     if (c->release >= 0) close(c->release);
     clear_composer(&c->wire);
     Packet done = {.type = COMPOSER_CLOSED, .sequence = c->wire.sequence,
-                   .releases = c->wire.releases, .overlay_releases = c->retired_waits};
+                   .releases = c->wire.releases, .overlay_releases = c->retired_waits,
+                   .direct_frames = c->direct_frames};
     bool sent = send_packet(c->wire.channel, &done, NULL, 0);
     close(c->wire.channel);
     free(c);

@@ -30,6 +30,7 @@ typedef struct {
     BufferInfo overlay;
     Rect crop, dest;
     uint32_t fences, presents, releases, overlay_releases;
+    uint32_t direct_frames; // COMPOSER_CLOSED: fullscreen DEVICE presents
     FillBatch batch; // DRAW only
 } Packet;
 

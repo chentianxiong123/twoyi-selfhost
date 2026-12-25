@@ -37,7 +37,7 @@ int main(int argc, char **argv) {
         snprintf(fd, sizeof(fd), "%d", pair[1]);
         assert(!chdir(argv[1]));
         execlp("qemu-aarch64", "qemu-aarch64", "-L", argv[1], "-E", "LD_LIBRARY_PATH=/system/lib64",
-               "system/bin/frame_guest", fd, (char *)NULL);
+               "-E", "AC_MEMFD_PEER=1", "system/bin/frame_guest", fd, (char *)NULL);
         _exit(200);
     }
     close(pair[1]);
@@ -101,12 +101,12 @@ int main(int argc, char **argv) {
     }
     Packet closed = read_message(channel, fds, &count, pid);
     assert(!count && closed.type == COMPOSER_CLOSED && closed.sequence == FRAME_COUNT &&
-           closed.releases == FRAME_COUNT - 1 && closed.overlay_releases == 1);
+           closed.direct_frames == FRAME_COUNT && closed.releases == FRAME_COUNT - 1 && closed.overlay_releases == 1);
     Packet done = read_message(channel, fds, &count, pid);
     assert(!count && done.type == FINISHED && done.sequence == FRAME_COUNT &&
            done.presents == FRAME_COUNT && done.overlay_releases == 79);
     close(channel);
     int status;
     assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
-    puts("PASS ARM64 HWC2: 180 client targets, 80 overlay updates, 79 release FDs + 1 retired");
+    puts("PASS ARM64 HWC2: gralloc, 180 direct frames, 80 overlay updates, 79 release FDs + 1 retired");
 }

@@ -1,13 +1,23 @@
 # 安卓容器 · 显示（gfxprobe）
 
-当前入口：自研 loader 启动 NDK 静态 Bionic 测试程序。生产者通过 HWC2 的
-`open → getFunction → validate/accept → setClientTarget → presentDisplay → getReleaseFences`
-调用 `guest/composer.c`。自研模块只接收本项目缓冲池。单个不透明、无变换、原尺寸的全屏 DEVICE 层可以直接提交；
-其他布局以 client target 为底图，最多保留一个不透明上层。软件 vsync 为 60 Hz，非物理屏时钟。下面的真机数据对应改用 HWC2 之前的 `e8de382`。
+自研 loader 启动独立 Bionic guest。宿主在 fork 后分配 AHB，通过 SCM_RIGHTS 借给
+自研 gralloc。guest 用 `alloc/lock/unlock` 写 480×800 底图，另发矩形命令让宿主
+Adreno GLES 绘制 256×128 上层，再把 GPU fence 和上层缓冲一起交给自研 HWC2。
+两层都走 `setLayerBuffer → validateDisplay → presentDisplay`，宿主用同一笔
+SurfaceControl 事务上屏。测试程序不调用 `setClientTarget`。只有不透明、原尺寸、
+无变换的全屏底层和可选的独立上层能走这条路径；其他布局仍可协商 CLIENT。
 
-guest 独立提交 480×800 底图和
-256×128 上层。底图由 guest CPU 写入，上层由 guest 发送矩形指令，宿主 GLES 写 AHB，
-导出真实 GPU fence 交 guest 随图层提交。宿主一次 SurfaceControl 事务更新两个图层，按层回传释放 fence。
+2026-12-26，marble / Android 13 / 普通应用域，`verify_display.py` 真机结果：
+
+| APK | HWC2 全屏 DEVICE | 上层 GPU acquire | 屏幕校验帧号 | 底层 / 上层 release 等待 |
+|---|---:|---:|---|---:|
+| `./build.sh` 静态 | 180/180 | 80 | 45、64、179 | 178 / 78 |
+| `./build.sh guest13` 动态加载两份 HAL | 180/180 | 80 | 44、64、179 | 178 / 78 |
+
+两版均在第 160 帧移除上层，等待 180 个 present fence，guest 正常退出。
+`direct` 统计 HWC2 选择 DEVICE 的帧数，不代表手机物理显示控制器的硬件叠加层分配。
+手机运行的是调用 HAL 的生产者，尚未启动 guest SurfaceFlinger 或通用 guest EGL。
+
 [GPU 实测与限制](../docs/android-container/2026-12-26-m5-gpu-acquire.md) · [真机报告](evidence/2026-12-26-marble-gpu-acquire.txt) · [双层 CPU 基线](../docs/android-container/2026-12-26-m5-dual-layer.md)。
 
 ## Android 13 图形服务联调（电脑）
@@ -24,8 +34,8 @@ python3 tests/run_hidl.py "$root" --remote
 
 ## 构建与屏幕验收
 
-在 `gfxprobe/` 下执行。默认需要 `build.sh` 中的 SDK/NDK、JDK 和 zip，不需要两仪镜像。首次构建用 curl 缓存三个固定版本、校验 SHA-256 的 Android 平台头；离线可设 `HWC_INCLUDE` 指向同版本 include 目录。
-两种构建都输出 `out/hwcomposer.container.so`。默认 APK 静态链接同一实现，动态版从 APK 解出的 guest 目录加载模块。
+在 `gfxprobe/` 下执行。默认需要 `build.sh` 中的 SDK/NDK、JDK 和 zip，不需要两仪镜像。首次构建用 curl 缓存五个固定版本、校验 SHA-256 的 Android 平台头；离线可设 `HWC_INCLUDE` 指向同版本 include 目录。
+两种构建都输出 `out/hwcomposer.container.so`。默认 APK 静态链接同一实现，动态版从 APK 解出的 guest 目录加载 `gralloc.container.so` 和 `hwcomposer.container.so`。
 可选 `./build.sh guest13` 使用 `../path-trap/android-probe/assets/guest13-flat` 内的镜像动态运行库做兼容测试。
 应用包名 `io.androidcontainer.gfxprobe`，
 保留原 Java/JNI 类名，可以和以前的 `com.twoyi.gfxprobe` 并存。

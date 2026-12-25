@@ -3,9 +3,7 @@
 #include "composer.h"
 #include <dlfcn.h>
 #include <string.h>
-#include <linux/dma-buf.h>
-#include <sys/ioctl.h>
-#include <sys/mman.h>
+#include <hardware/gralloc.h>
 #include <stdlib.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -34,8 +32,8 @@ static void paint(uint32_t *pixels, size_t stride, unsigned frame) {
 
 // The green border is outside the source crop. Eight cells encode a separate
 // counter so a stale overlay cannot pass by matching the base frame alone.
-static int render_overlay(int socket, const ClientHandle *h, unsigned sequence, unsigned tick) {
-    Packet draw = {.type = DRAW, .sequence = sequence, .overlay = h->info};
+static int render_overlay(int socket, BufferInfo info, unsigned sequence, unsigned tick) {
+    Packet draw = {.type = DRAW, .sequence = sequence, .overlay = info};
     FillBatch *batch = &draw.batch;
     batch->fills[batch->count++] = (Fill){{0, 0, OVERLAY_W, OVERLAY_H}, 0xff00ff00};
     for (int bit = 0; bit < 8; ++bit) {
@@ -48,19 +46,9 @@ static int render_overlay(int socket, const ClientHandle *h, unsigned sequence, 
     int fds[MAX_FDS];
     int n = receive_packet(socket, &reply, fds);
     if (n == 1 && reply.type == DRAW_FENCE && reply.sequence == sequence &&
-        reply.overlay.slot == h->info.slot) return fds[0];
+        reply.overlay.slot == info.slot) return fds[0];
     for (int i = 0; i < n; ++i) close(fds[i]);
     return -1;
-}
-
-static bool draw(const ClientHandle *h, uint32_t *pixels, unsigned n, bool dma) {
-    // Anonymous shared memory is coherent on the offline peer. The Android
-    // host always sends BUFFER; a failed DMA sync never falls back to SHM.
-    struct dma_buf_sync sync = {.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_WRITE};
-    if (dma && ioctl(h->fd, DMA_BUF_IOCTL_SYNC, &sync)) return false;
-    paint(pixels, h->info.stride, n);
-    sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_WRITE;
-    return !dma || !ioctl(h->fd, DMA_BUF_IOCTL_SYNC, &sync);
 }
 
 static void hotplug(void *data, hwc2_display_t display, int32_t connection) {
@@ -76,14 +64,22 @@ static void hotplug(void *data, hwc2_display_t display, int32_t connection) {
 int main(int argc, char **argv) {
     if (argc != 2) return 110;
     int socket = atoi(argv[1]);
-    if (setenv(AC_COMPOSER_CHANNEL, argv[1], 1)) return 122;
+    if (setenv(AC_COMPOSER_CHANNEL, argv[1], 1) || setenv("AC_ALLOCATOR_FD", argv[1], 1)) return 122;
 #ifdef AC_DYNAMIC_HWC
     void *library = dlopen(AC_COMPOSER_PATH, RTLD_NOW | RTLD_LOCAL);
     if (!library) return 123;
     const hw_module_t *module = dlsym(library, HAL_MODULE_INFO_SYM_AS_STR);
+    void *alloc_lib = dlopen("/system/lib64/hw/gralloc.container.so", RTLD_NOW | RTLD_LOCAL);
+    if (!alloc_lib) return 132;
+    const gralloc_module_t *gralloc = dlsym(alloc_lib, HAL_MODULE_INFO_SYM_AS_STR);
 #else
+    extern gralloc_module_t ac_gralloc;
+    const gralloc_module_t *gralloc = &ac_gralloc;
     const hw_module_t *module = &HAL_MODULE_INFO_SYM;
 #endif
+    alloc_device_t *allocator = NULL;
+    if (!gralloc || strcmp(gralloc->common.id, GRALLOC_HARDWARE_MODULE_ID) ||
+        gralloc_open(&gralloc->common, &allocator) || !allocator) return 133;
     hwc2_device_t *dev = NULL;
     if (!module || module->tag != HARDWARE_MODULE_TAG || strcmp(module->id, HWC_HARDWARE_MODULE_ID) ||
         hwc2_open(module, &dev) || !dev || dev->common.tag != HARDWARE_DEVICE_TAG ||
@@ -99,9 +95,7 @@ int main(int argc, char **argv) {
     LOAD(SET_LAYER_DISPLAY_FRAME, frame);
     LOAD(SET_LAYER_BUFFER, buffer);
     LOAD(VALIDATE_DISPLAY, validate);
-    LOAD(GET_CHANGED_COMPOSITION_TYPES, changes);
-    LOAD(ACCEPT_DISPLAY_CHANGES, accept_changes);
-    LOAD(SET_CLIENT_TARGET, target);
+    LOAD(GET_DISPLAY_REQUESTS, display_requests);
     LOAD(PRESENT_DISPLAY, present_display_fn);
     LOAD(GET_RELEASE_FENCES, releases);
     bool connected = false;
@@ -111,60 +105,50 @@ int main(int argc, char **argv) {
         attribute(dev, 0, 0, HWC2_ATTRIBUTE_HEIGHT, &h) || h != HEIGHT ||
         power(dev, 0, HWC2_POWER_MODE_ON)) return 126;
     hwc2_layer_t base, overlay;
-    // Start with a device request for the base. It has no matching overlay
-    // backing and must be negotiated to CLIENT by validateDisplay.
     if (create(dev, 0, &base) || create(dev, 0, &overlay) ||
         set_type(dev, 0, base, HWC2_COMPOSITION_DEVICE) ||
+        frame(dev, 0, base, (hwc_rect_t){0, 0, WIDTH, HEIGHT}) ||
+        crop(dev, 0, base, (hwc_frect_t){0, 0, WIDTH, HEIGHT}) ||
         set_type(dev, 0, overlay, HWC2_COMPOSITION_DEVICE) || set_z(dev, 0, overlay, 1) ||
         crop(dev, 0, overlay, (hwc_frect_t){32, 16, 224, 112})) return 127;
     unsigned presents = 0, released = 0;
-    ClientHandle targets[POOL_SIZE];
-    uint32_t *pixels[SLOT_COUNT];
-    bool dma[SLOT_COUNT];
+    buffer_handle_t targets[POOL_SIZE];
+    BufferInfo info[POOL_SIZE];
+    // The allocator consumes the initial loans before HWC uses this channel.
     for (unsigned i = 0; i < POOL_SIZE; ++i) {
-        unsigned width = i < SLOT_COUNT ? WIDTH : OVERLAY_W;
-        unsigned height = i < SLOT_COUNT ? HEIGHT : OVERLAY_H;
-        Packet packet;
-        int fds[MAX_FDS];
-        if (receive_packet(socket, &packet, fds) != 1 ||
-            (packet.type != BUFFER && packet.type != SHARED_MEMORY) ||
-            packet.info.slot != i || packet.info.width != width || packet.info.height != height ||
-            packet.info.format != FORMAT_RGBA8888 || packet.info.stride < width ||
-            packet.info.stride > 16384) return 109;
-        targets[i] = (ClientHandle){12, 1, 5, fds[0], packet.info};
-        if (i >= SLOT_COUNT) continue; // no guest CPU access to GPU targets
-        dma[i] = packet.type == BUFFER;
-        struct stat st;
-        if (!dma[i] && (fstat(fds[0], &st) || !S_ISREG(st.st_mode) ||
-                        st.st_size < (off_t)packet.info.stride * height * 4)) return 108;
-        pixels[i] = mmap(NULL, packet.info.stride * height * 4, PROT_READ | PROT_WRITE,
-                         MAP_SHARED, fds[0], 0);
-        if (pixels[i] == MAP_FAILED) return 108;
+        int width = i < SLOT_COUNT ? WIDTH : OVERLAY_W;
+        int height = i < SLOT_COUNT ? HEIGHT : OVERLAY_H;
+        int usage = GRALLOC_USAGE_HW_COMPOSER |
+                    (i < SLOT_COUNT ? GRALLOC_USAGE_SW_WRITE_OFTEN : GRALLOC_USAGE_HW_RENDER);
+        int stride;
+        if (allocator->alloc(allocator, width, height, FORMAT_RGBA8888, usage, &targets[i], &stride) ||
+            gralloc->validateBufferSize(gralloc, targets[i], width, height, FORMAT_RGBA8888,
+                                        usage, stride)) return 109;
+        info[i] = (BufferInfo){i, width, height, stride, FORMAT_RGBA8888};
+        if (memcmp(targets[i]->data + 1, &info[i], sizeof(info[i]))) return 108;
     }
     for (unsigned n = 0; n < FRAME_COUNT; ++n) {
         unsigned i = n % SLOT_COUNT;
-        if (!draw(&targets[i], pixels[i], n, dma[i])) return 113;
+        void *pixels = NULL;
+        if (gralloc->lock(gralloc, targets[i], GRALLOC_USAGE_SW_WRITE_OFTEN,
+                          0, 0, WIDTH, HEIGHT, &pixels) || !pixels) return 113;
+        paint(pixels, info[i].stride, n);
+        if (gralloc->unlock(gralloc, targets[i]) || buffer(dev, 0, base, targets[i], -1)) return 114;
         if (n < 160 && !(n % 2)) {
             unsigned tick = n / 2, j = SLOT_COUNT + tick % SLOT_COUNT;
             int left = 30 + 2 * (int)tick;
-            int fence = render_overlay(socket, &targets[j], n, tick);
+            int fence = render_overlay(socket, info[j], n, tick);
             if (fence < 0) return 112;
             int rc = frame(dev, 0, overlay, (hwc_rect_t){left, 180, left + 240, 280});
-            if (!rc) rc = buffer(dev, 0, overlay, (buffer_handle_t)&targets[j], fence);
+            if (!rc) rc = buffer(dev, 0, overlay, targets[j], fence);
             close(fence);
             if (rc) return 118;
         } else if (n == 160 && destroy(dev, 0, overlay)) return 119;
         uint32_t types, requests;
-        int rc = validate(dev, 0, &types, &requests);
-        if (requests) return 111;
-        if (!n) {
-            hwc2_layer_t changed;
-            int32_t type;
-            if (rc != HWC2_ERROR_HAS_CHANGES || types != 1 || changes(dev, 0, &types, &changed, &type) ||
-                types != 1 || changed != base || type != HWC2_COMPOSITION_CLIENT || accept_changes(dev, 0))
-                return 128;
-        } else if (rc || types) return 111;
-        if (target(dev, 0, (buffer_handle_t)&targets[i], -1, 0, (hwc_region_t){0})) return 114;
+        int32_t mask;
+        // No client target is supplied, even when the overlay is retired.
+        if (validate(dev, 0, &types, &requests) || types || requests ||
+            display_requests(dev, 0, &mask, &requests, NULL, NULL) || mask || requests) return 111;
         int present;
         if (present_display_fn(dev, 0, &present)) return 115;
         uint32_t count = 0;
@@ -180,7 +164,11 @@ int main(int argc, char **argv) {
         if (present >= 0) ++presents;
     }
     if (destroy(dev, 0, base) || hwc2_close(dev)) return 131;
+    for (unsigned i = 0; i < POOL_SIZE; ++i)
+        if (allocator->free(allocator, targets[i])) return 134;
+    if (gralloc_close(allocator)) return 135;
 #ifdef AC_DYNAMIC_HWC
+    dlclose(alloc_lib);
     dlclose(library);
 #endif
     Packet done = {.type = FINISHED, .sequence = FRAME_COUNT,

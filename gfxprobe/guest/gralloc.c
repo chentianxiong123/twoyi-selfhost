@@ -60,14 +60,21 @@ typedef struct Mapping {
 static Mapping *maps;
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 
-static int sync_buffer(int fd, uint64_t flags) {
+static bool offline(void) {
 #ifdef AC_OFFLINE_SHM
-    (void)fd; (void)flags;
-    return 0;
+    return true;
+#elif defined(AC_FRAME_ALLOCATOR)
+    // Only the standalone fixture may opt into the explicit QEMU memfd peer.
+    return getenv("AC_MEMFD_PEER") != NULL;
 #else
+    return false;
+#endif
+}
+
+static int sync_buffer(int fd, uint64_t flags) {
+    if (offline()) return 0;
     struct dma_buf_sync sync = {.flags = flags};
     return TEMP_FAILURE_RETRY(ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync)) ? -errno : 0;
-#endif
 }
 
 static int lock_buffer(const gralloc_module_t *m, buffer_handle_t h, int usage,
@@ -116,7 +123,11 @@ static int unlock_buffer(const gralloc_module_t *m, buffer_handle_t h) {
 static int allocate(alloc_device_t *dev, int w, int height, int format, int usage,
                     buffer_handle_t *out, int *stride) {
     (void)dev;
-    if (w != WIDTH || height != HEIGHT || format != FORMAT_RGBA8888 ||
+    bool supported = w == WIDTH && height == HEIGHT;
+#ifdef AC_FRAME_ALLOCATOR
+    supported |= w == OVERLAY_W && height == OVERLAY_H;
+#endif
+    if (!supported || format != FORMAT_RGBA8888 ||
         (usage & GRALLOC_USAGE_PROTECTED) || !out || !stride) return -EINVAL;
     const char *s = getenv("AC_ALLOCATOR_FD");
     if (!s || !*s) return -ENODEV;
@@ -126,20 +137,22 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
     Packet p;
     int fds[MAX_FDS];
     int count = receive_packet((int)fd, &p, fds);
-#ifdef AC_OFFLINE_SHM
-    const int type = SHARED_MEMORY;
-#else
-    const int type = BUFFER;
-#endif
-    if (count != 1 || p.type != (unsigned)type || p.info.slot >= SLOT_COUNT) {
+    unsigned type = offline() ? SHARED_MEMORY : BUFFER;
+    if (count != 1 || p.type != type || p.info.width != (unsigned)w ||
+        p.info.height != (unsigned)height) {
         for (int i = 0; i < count; ++i) close(fds[i]);
         return -ENOMEM;
     }
-    native_handle_t *h = native_handle_create(1, 5);
+    // This module owns its fixed native_handle allocation, including free().
+    // Do not depend on the platform-private libcutils in an NDK-only guest.
+    native_handle_t *h = malloc(sizeof(ClientHandle));
     if (!h) { close(fds[0]); return -ENOMEM; }
+    h->version = sizeof(*h);
+    h->numFds = 1;
+    h->numInts = 5;
     h->data[0] = fds[0];
     memcpy(h->data + 1, &p.info, sizeof(p.info));
-    if (check(NULL, h)) { native_handle_close(h); native_handle_delete(h); return -EINVAL; }
+    if (check(NULL, h)) { close(fds[0]); free(h); return -EINVAL; }
     *out = h;
     *stride = p.info.stride;
     return 0;
@@ -147,8 +160,10 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
 
 static int release(alloc_device_t *dev, buffer_handle_t h) {
     (void)dev;
-    native_handle_close(h);
-    return native_handle_delete((native_handle_t *)h);
+    if (!h) return -EINVAL;
+    int rc = close(h->data[0]) ? -errno : 0;
+    free((void *)h);
+    return rc;
 }
 static int close_device(hw_device_t *dev) { free(dev); return 0; }
 static int open_device(const hw_module_t *m, const char *id, hw_device_t **out) {
@@ -163,7 +178,12 @@ static int open_device(const hw_module_t *m, const char *id, hw_device_t **out) 
     return 0;
 }
 static hw_module_methods_t methods = {.open = open_device};
-__attribute__((visibility("default"))) gralloc_module_t HAL_MODULE_INFO_SYM = {
+#ifdef AC_STATIC_GRALLOC
+#define GRALLOC_SYMBOL ac_gralloc
+#else
+#define GRALLOC_SYMBOL HAL_MODULE_INFO_SYM
+#endif
+__attribute__((visibility("default"))) gralloc_module_t GRALLOC_SYMBOL = {
     .common = {.tag = HARDWARE_MODULE_TAG, .module_api_version = GRALLOC_MODULE_API_VERSION_0_2,
         .hal_api_version = HARDWARE_HAL_API_VERSION, .id = GRALLOC_HARDWARE_MODULE_ID,
         .name = "AndroidContainer linear pool", .author = "AndroidContainer", .methods = &methods},

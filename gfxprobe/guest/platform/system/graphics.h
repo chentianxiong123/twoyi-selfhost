@@ -1,3 +1,4 @@
 #pragma once
 enum { HAL_TRANSFORM_FLIP_H = 1, HAL_TRANSFORM_FLIP_V = 2, HAL_TRANSFORM_ROT_90 = 4,
        HAL_TRANSFORM_ROT_180 = 3, HAL_TRANSFORM_ROT_270 = 7 };
+struct android_ycbcr;

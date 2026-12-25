@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify composed guest frames on an awake, unlocked device (adb + Pillow)."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import io
 from pathlib import Path
 import re
@@ -87,9 +88,13 @@ def main():
                 crop.save(args.crops / f'frame-{seq:03}.png')
             return seq
 
-        first = capture()
-        # The first PNG transfer can take seconds over wireless adb.
-        second = capture()
+        # Overlap the PNG transfers: a slow wireless link must not push the
+        # second capture past the overlay removal at frame 160.
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            a = workers.submit(capture)
+            time.sleep(0.65)
+            b = workers.submit(capture)
+            first, second = a.result(), b.result()
         if not first < second < 160:
             raise RuntimeError('expected two different live frames before the final frame')
         for _ in range(30):
@@ -104,6 +109,9 @@ def main():
         layer_ack = re.search(r'OVERLAY size=256x128 updates=80 holds=80 removals=1 release_waits=(\d+)', log)
         if not layer_ack or not 0 < int(layer_ack[1]) <= 80 or 'REMOVE seq=160 ' not in log:
             raise RuntimeError('overlay accounting mismatch')
+        hwc = re.search(r'HWC2 frames=180 direct=180 release_waits=(\d+) destroyed_layer_waits=(\d+)', log)
+        if not hwc or int(hwc[1]) + int(hwc[2]) != int(layer_ack[1]):
+            raise RuntimeError('HWC2 direct composition or release accounting mismatch')
         ack = re.search(r'GUEST_ACK targets=180 backing_verified=180 present_waits=(\d+) release_waits=(\d+)', log)
         if not ack or int(ack[1]) != 180 or not 0 < int(ack[2]) <= 179:
             raise RuntimeError('no guest-side confirmation of both fence types')
@@ -118,7 +126,7 @@ def main():
             raise RuntimeError('missing completion or last frame')
         if 'AndroidContainer.Overlay#' + overlay[1] in shell('dumpsys', 'SurfaceFlinger', '--list').splitlines():
             raise RuntimeError('overlay still attached')
-        print('PASS dual-layer display, independent cadence, crop, removal and fence waits')
+        print('PASS gralloc + HWC2 direct dual-layer display, independent cadence, crop, removal and fence waits')
     finally:
         shell('am', 'force-stop', PACKAGE)
 

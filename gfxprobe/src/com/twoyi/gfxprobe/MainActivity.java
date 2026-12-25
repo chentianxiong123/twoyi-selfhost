@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
             if (dynamic) {
                 for (String name : new String[]{"system/bin/linker64", "system/lib64/ld-android.so",
                         "system/lib64/libdl.so", "system/lib64/libc.so", "linkerconfig/ld.config.txt",
-                        "system/lib64/hw/hwcomposer.container.so"})
+                        "system/lib64/hw/gralloc.container.so", "system/lib64/hw/hwcomposer.container.so"})
                     copyAsset("guest13/" + name, new File(guestRoot, name));
             }
             File guestExe = new File(guestBin, "frame_guest");

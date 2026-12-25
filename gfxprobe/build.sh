@@ -8,7 +8,7 @@ APP="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 OUT="$APP/out"
 mode=${1:-standalone}
 case "$mode" in
-  standalone) set -- -static "$APP/guest/composer.c" "$APP/guest/client_target.c" ;;
+  standalone) set -- -static -DAC_FRAME_ALLOCATOR -DAC_STATIC_GRALLOC "$APP/guest/gralloc.c" "$APP/guest/composer.c" "$APP/guest/client_target.c" ;;
   guest13) set -- -fPIE -pie -DAC_DYNAMIC_HWC -ldl ;;
   *) echo 'usage: ./build.sh [standalone|guest13]' >&2; exit 2 ;;
 esac
@@ -33,6 +33,8 @@ if [ "$mode" = guest13 ]; then
   mkdir -p "$OUT/stage/assets/guest13/system/lib64" "$OUT/stage/assets/guest13/linkerconfig"
   mkdir -p "$GUEST/lib64/hw"
   cp "$OUT/hwcomposer.container.so" "$GUEST/lib64/hw/"
+  guest_cc -DAC_FRAME_ALLOCATOR -fPIC -shared -fvisibility=hidden -Wl,-z,defs \
+    -o "$GUEST/lib64/hw/gralloc.container.so" "$APP/guest/gralloc.c" "$APP/guest/frame_protocol.c"
   GUEST_ASSETS="$APP/../path-trap/android-probe/assets/guest13-flat"
   cp "$GUEST_ASSETS/system/bin/linker64" "$OUT/stage/assets/guest13/system/bin/"
   cp "$GUEST_ASSETS/system/lib64/ld-android.so" "$OUT/stage/assets/guest13/system/lib64/"
