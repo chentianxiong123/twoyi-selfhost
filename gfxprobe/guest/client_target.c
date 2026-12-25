@@ -2,18 +2,9 @@
 #include "client_target.h"
 #include <errno.h>
 #include <fcntl.h>
-#include <poll.h>
 #include <unistd.h>
 
 enum { BAD_DISPLAY = 2, BAD_PARAMETER = 4, NO_RESOURCES = 6, NOT_VALIDATED = 7, UNSUPPORTED = 8 };
-
-bool wait_and_close(int fd) {
-    if (fd < 0) return true;
-    struct pollfd pollfd = {.fd = fd, .events = POLLIN};
-    int rc = TEMP_FAILURE_RETRY(poll(&pollfd, 1, 2000));
-    close(fd);
-    return rc == 1 && pollfd.revents == POLLIN;
-}
 
 int32_t validate_display(ClientComposer *c, uint64_t display, uint32_t *types, uint32_t *requests) {
     if (display) return BAD_DISPLAY;
@@ -80,10 +71,19 @@ int32_t set_client_target(ClientComposer *c, uint64_t display, const ClientHandl
     return 0;
 }
 
-int32_t present_display(ClientComposer *c, uint64_t display, int *out_fence) {
+void clear_composer(ClientComposer *c) {
+    clear_target(c);
+    if (c->action == UPDATE) {
+        close(c->overlay_fd);
+        if (c->overlay_acquire >= 0) close(c->overlay_acquire);
+    }
+    c->action = KEEP;
+}
+
+int32_t present_display(ClientComposer *c, uint64_t display, int *out_fence, int *overlay_release) {
     if (display) return BAD_DISPLAY;
     if (!c->validated) return NOT_VALIDATED;
-    if (!out_fence || c->backing < 0) return BAD_PARAMETER;
+    if (!out_fence || !overlay_release || c->backing < 0) return BAD_PARAMETER;
     c->validated = false;
     Packet request = {.type = PRESENT, .sequence = c->sequence, .info = c->target,
                       .action = c->action, .overlay = c->overlay, .crop = c->crop, .dest = c->dest};
@@ -96,18 +96,13 @@ int32_t present_display(ClientComposer *c, uint64_t display, int *out_fence) {
         fds[n++] = c->overlay_acquire;
     }
     bool sent = send_packet(c->channel, &request, fds, n);
-    if (c->action == UPDATE) {
-        close(c->overlay_fd);
-        if (c->overlay_acquire >= 0) close(c->overlay_acquire);
-    }
-    c->action = KEEP;
-    clear_target(c);
+    clear_composer(c);
     if (!sent) return NO_RESOURCES;
     Packet reply;
     int count = receive_packet(c->channel, &reply, fds);
     if (count < 0) return NO_RESOURCES;
     unsigned allowed = PRESENT_FD | RELEASE_FD;
-    if (request.action != KEEP && c->visible) allowed |= OVERLAY_RELEASE_FD;
+    if ((request.action == UPDATE || request.action == REMOVE) && c->visible) allowed |= OVERLAY_RELEASE_FD;
     if (reply.type != COMPLETE || reply.sequence != c->sequence || reply.info.slot != c->target.slot ||
         reply.action != request.action || reply.overlay.slot != request.overlay.slot ||
         (reply.fences & ~allowed) || count != __builtin_popcount(reply.fences)) {
@@ -122,12 +117,15 @@ int32_t present_display(ClientComposer *c, uint64_t display, int *out_fence) {
         ok = wait_and_close(fds[next++]);
         if (ok) ++c->releases;
     }
-    if (reply.fences & OVERLAY_RELEASE_FD) {
-        if (wait_and_close(fds[next])) ++c->overlay_releases;
-        else ok = false;
+    int release = reply.fences & OVERLAY_RELEASE_FD ? fds[next] : -1;
+    if (!ok) {
+        if (present >= 0) close(present);
+        if (release >= 0) close(release);
+        return NO_RESOURCES;
     }
-    if (!ok) { if (present >= 0) close(present); return NO_RESOURCES; }
-    if (request.action != KEEP) c->visible = request.action == UPDATE;
+    if (request.action == UPDATE) c->visible = true;
+    if (request.action == REMOVE) c->visible = false;
+    *overlay_release = release;
     *out_fence = present;
     ++c->sequence;
     return 0;

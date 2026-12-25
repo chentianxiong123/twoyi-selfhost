@@ -1,13 +1,19 @@
 # 安卓容器 · 显示（gfxprobe）
 
-当前入口：自研 loader 启动 NDK 静态 Bionic 测试程序。guest 独立提交 480×800 底图和
+当前入口：自研 loader 启动 NDK 静态 Bionic 测试程序。生产者通过 HWC2 的
+`open → getFunction → validate/accept → setClientTarget → presentDisplay → getReleaseFences`
+调用 `guest/composer.c`。自研模块只接收本项目缓冲池的 client target，最多保留一个不透明上层，
+其他图层交回客户端合成。软件 vsync 为 60 Hz，非物理屏时钟。下面的真机数据对应改用 HWC2 之前的 `e8de382`。
+
+guest 独立提交 480×800 底图和
 256×128 上层。底图由 guest CPU 写入，上层由 guest 发送矩形指令，宿主 GLES 写 AHB，
 导出真实 GPU fence 交 guest 随图层提交。宿主一次 SurfaceControl 事务更新两个图层，按层回传释放 fence。
 [GPU 实测与限制](../docs/android-container/2026-12-26-m5-gpu-acquire.md) · [真机报告](evidence/2026-12-26-marble-gpu-acquire.txt) · [双层 CPU 基线](../docs/android-container/2026-12-26-m5-dual-layer.md)。
 
 ## 构建与屏幕验收
 
-在 `gfxprobe/` 下执行。默认只需要 `build.sh` 中的 SDK/NDK、JDK 和 zip，不需要两仪镜像。
+在 `gfxprobe/` 下执行。默认需要 `build.sh` 中的 SDK/NDK、JDK 和 zip，不需要两仪镜像。首次构建用 curl 缓存三个固定版本、校验 SHA-256 的 Android 平台头；离线可设 `HWC_INCLUDE` 指向同版本 include 目录。
+两种构建都输出 `out/hwcomposer.container.so`。默认 APK 静态链接同一实现，动态版从 APK 解出的 guest 目录加载模块。
 可选 `./build.sh guest13` 使用 `../path-trap/android-probe/assets/guest13-flat` 内的镜像动态运行库做兼容测试。
 应用包名 `io.androidcontainer.gfxprobe`，
 保留原 Java/JNI 类名，可以和以前的 `com.twoyi.gfxprobe` 并存。
@@ -18,7 +24,16 @@ adb -s SERIAL install -r out/gfxprobe.apk
 python3 verify_display.py -s SERIAL --crops /tmp/guest-crops
 ```
 
-替换 `SERIAL`。手机亮屏、解锁，保持测试区域无遮挡。脚本需要 Python 3 + Pillow，
+只在 Linux 电脑跑 APK 内的 ARM64 生产者时，先构建所需版本，再执行：
+
+```sh
+cc -std=c11 -Wall -Wextra -Werror -Iguest tests/composer_peer.c guest/frame_protocol.c -o out/composer-peer
+timeout 25 out/composer-peer "$PWD/out/stage/assets/guest13"
+```
+
+需要 `qemu-aarch64`。对端用 memfd/eventfd 检查 180 帧底图像素、图层更新和 FD 生命周期，不测手机 GPU、物理显示或 guest SurfaceFlinger。
+
+真机命令中替换 `SERIAL`。手机亮屏、解锁，保持测试区域无遮挡。脚本需要 Python 3 + Pillow，
 按 marble 的 `dumpsys SurfaceFlinger` 输出解析图层位置；只保存通过图案校验的裁剪图。
 脚本启动应用，检查两进程域、两张运行中画面的双层帧号和裁剪、结束帧上层移除，然后停止该应用。
 只手动看效果时，直接打开“安卓容器 · 显示”，或执行：

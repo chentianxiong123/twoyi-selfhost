@@ -8,8 +8,8 @@ APP="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 OUT="$APP/out"
 mode=${1:-standalone}
 case "$mode" in
-  standalone) set -- -static ;;
-  guest13) set -- -fPIE -pie ;;
+  standalone) set -- -static "$APP/guest/composer.c" "$APP/guest/client_target.c" ;;
+  guest13) set -- -fPIE -pie -DAC_DYNAMIC_HWC -ldl ;;
   *) echo 'usage: ./build.sh [standalone|guest13]' >&2; exit 2 ;;
 esac
 # Never mix assets from a previous build, even when switching modes.
@@ -19,14 +19,20 @@ mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/stage/lib/arm64-v8a" "$OUT/stage/assets
 CLANG="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang"
 SYSROOT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
 
-# Native lib: link directly against the API-35 stub libs (they're all
-# ordinary shared objects at runtime on the phone; the JNI runs in app
-# process, so no .so signature issues).
-"$CLANG" "$@" -O2 -Wall -Wextra -Werror -Wl,--build-id=none \
-  -o "$OUT/stage/assets/guest13/system/bin/frame_guest" \
-  "$APP/guest/frame_guest.c" "$APP/guest/client_target.c" "$APP/guest/frame_protocol.c"
+HWC_INCLUDE=$(sh "$APP/hwc-headers.sh")
+GUEST="$OUT/stage/assets/guest13/system"
+guest_cc() {
+  "$CLANG" -std=c11 -O2 -Wall -Wextra -Werror -Wl,--build-id=none \
+    -I"$APP/guest/platform" -isystem "$HWC_INCLUDE" "$@"
+}
+guest_cc -o "$GUEST/bin/frame_guest" "$APP/guest/frame_guest.c" "$APP/guest/frame_protocol.c" "$@"
+guest_cc -fPIC -shared -fvisibility=hidden -Wl,-z,defs -Wl,-soname,hwcomposer.container.so \
+    -o "$OUT/hwcomposer.container.so" "$APP/guest/composer.c" \
+    "$APP/guest/client_target.c" "$APP/guest/frame_protocol.c"
 if [ "$mode" = guest13 ]; then
   mkdir -p "$OUT/stage/assets/guest13/system/lib64" "$OUT/stage/assets/guest13/linkerconfig"
+  mkdir -p "$GUEST/lib64/hw"
+  cp "$OUT/hwcomposer.container.so" "$GUEST/lib64/hw/"
   GUEST_ASSETS="$APP/../path-trap/android-probe/assets/guest13-flat"
   cp "$GUEST_ASSETS/system/bin/linker64" "$OUT/stage/assets/guest13/system/bin/"
   cp "$GUEST_ASSETS/system/lib64/ld-android.so" "$OUT/stage/assets/guest13/system/lib64/"

@@ -213,7 +213,7 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
                     frame.fences == 2 && check_sync(fds[2], &pending_submit);
         } else valid = valid && frame.action != UPDATE && !frame.fences;
         ARect dst = {0};
-        if (valid && frame.action == UPDATE) {
+        if (valid && (frame.action == UPDATE || frame.action == MOVE)) {
             Rect r = frame.dest;
             dst = (ARect){r.left * width / WIDTH, r.top * height / HEIGHT,
                           r.right * width / WIDTH, r.bottom * height / HEIGHT};
@@ -231,7 +231,7 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
         acquires += __builtin_popcount(frame.fences);
         ASurfaceTransaction_setBuffer(tx, d->layer, buffers[index],
                                       frame.fences & 1 ? fds[next++] : -1);
-        d->overlay_changed = frame.action != KEEP;
+        d->overlay_changed = frame.action == UPDATE || frame.action == REMOVE;
         if (frame.action == UPDATE) {
             Rect r = frame.crop;
             ARect src = {r.left, r.top, r.right, r.bottom};
@@ -242,6 +242,11 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
             ASurfaceTransaction_setZOrder(tx, d->overlay, 2);
             ASurfaceTransaction_setVisibility(tx, d->overlay, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
             ++updates;
+        } else if (frame.action == MOVE) {
+            Rect r = frame.crop;
+            ARect src = {r.left, r.top, r.right, r.bottom};
+            ASurfaceTransaction_setGeometry(tx, d->overlay, &src, &dst, 0);
+            ++holds;
         } else if (frame.action == REMOVE) {
             ASurfaceTransaction_reparent(tx, d->overlay, NULL);
             ++removals;
@@ -285,15 +290,21 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
     int extra[MAX_FDS];
     int received = receive_packet(sockets[0], &done, extra);
     for (int i = 0; i < received; ++i) close(extra[i]);
+    CHECK(received == 0 && done.type == COMPOSER_CLOSED && done.sequence == count &&
+          done.releases == releases, "composer close accounting");
+    unsigned retired = done.overlay_releases;
+    received = receive_packet(sockets[0], &done, extra);
+    for (int i = 0; i < received; ++i) close(extra[i]);
     CHECK(received == 0 && done.type == FINISHED && done.sequence == count &&
-          done.presents == presents && done.releases == releases &&
-          done.overlay_releases == overlay_releases, "guest fence accounting");
+          done.presents == presents && done.overlay_releases + retired == overlay_releases,
+          "guest fence accounting");
+    LOG("HWC2 frames=%u release_waits=%u destroyed_layer_waits=%u", count, done.overlay_releases, retired);
     LOG("GPU draws=%u sync_exports=%u sync_submits=%u pending_export=%u pending_submit=%u",
         draws, draws, acquires, pending_export, pending_submit);
     LOG("OVERLAY size=%dx%d updates=%u holds=%u removals=%u release_waits=%u",
-        OVERLAY_W, OVERLAY_H, updates, holds, removals, done.overlay_releases);
+        OVERLAY_W, OVERLAY_H, updates, holds, removals, overlay_releases);
     LOG("GUEST_ACK targets=%u backing_verified=%u present_waits=%u release_waits=%u",
-        done.sequence, count, done.presents, done.releases);
+        done.sequence, count, done.presents, releases);
     for (int attempt = 0; attempt < 100; ++attempt) {
         pid_t result = TEMP_FAILURE_RETRY(waitpid(pid, &status, WNOHANG));
         if (result == pid) { pid = -1; break; }

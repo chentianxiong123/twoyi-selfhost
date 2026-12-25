@@ -72,15 +72,26 @@ static bool matches_buffer(const RegisteredBuffer *slot, const BufferInfo *info,
 
 bool match_frame(const Packet *p, const int *fds, int count, unsigned sequence,
                  const RegisteredBuffer pool[POOL_SIZE], int current_overlay) {
-    if (p->type != PRESENT || p->sequence != sequence || p->action > REMOVE ||
+    if (p->type != PRESENT || p->sequence != sequence || p->action > MOVE ||
         p->fences > (p->action == UPDATE ? 3u : 1u) ||
         count != 1 + (p->action == UPDATE) + __builtin_popcount(p->fences) ||
         !matches_buffer(&pool[sequence % SLOT_COUNT], &p->info, fds[0])) return false;
     if (p->action == KEEP) return true;
     if (p->action == REMOVE)
         return current_overlay >= 0 && p->overlay.slot == (unsigned)current_overlay;
+    if (p->action == MOVE)
+        return current_overlay >= 0 && p->overlay.slot == (unsigned)current_overlay &&
+               fits(p->crop, OVERLAY_W, OVERLAY_H) && fits(p->dest, WIDTH, HEIGHT);
     unsigned id = p->overlay.slot;
     return id >= SLOT_COUNT && id < POOL_SIZE && (int)id != current_overlay &&
            fits(p->crop, OVERLAY_W, OVERLAY_H) && fits(p->dest, WIDTH, HEIGHT) &&
            matches_buffer(&pool[id], &p->overlay, fds[1]);
+}
+
+bool wait_and_close(int fd) {
+    if (fd < 0) return true;
+    struct pollfd pollfd = {.fd = fd, .events = POLLIN};
+    int rc = TEMP_FAILURE_RETRY(poll(&pollfd, 1, 2000));
+    close(fd);
+    return rc == 1 && pollfd.revents == POLLIN;
 }

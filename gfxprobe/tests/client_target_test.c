@@ -66,8 +66,8 @@ int main(void) {
     if (!pid) { close(pair[0]); server(pair[1]); _exit(0); }
     close(pair[1]);
     ClientComposer c = {.channel = pair[0], .backing = -1, .acquire = -1};
-    int present;
-    assert(present_display(&c, 0, &present) == 7);
+    int present, release;
+    assert(present_display(&c, 0, &present, &release) == 7);
     for (unsigned n = 0; n < 3; ++n) {
         uint32_t types, requests;
         assert(!validate_display(&c, 0, &types, &requests));
@@ -75,7 +75,7 @@ int main(void) {
         int acquire = eventfd(23, EFD_CLOEXEC);
         assert(!set_client_target(&c, 0, &h, acquire, 0, (Region){0}));
         close(h.fd); close(acquire);
-        int result = present_display(&c, 0, &present);
+        int result = present_display(&c, 0, &present, &release);
         if (n == 2) { assert(result && c.sequence == 2 && c.releases == 2); break; }
         assert(!result && (fcntl(present, F_GETFD) & FD_CLOEXEC));
         eventfd_t value;
