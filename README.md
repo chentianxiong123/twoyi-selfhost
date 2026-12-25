@@ -1,3 +1,11 @@
+> **仓库说明（2026-12-25）**
+>
+> 本仓库原名 `HomeSense`（智能家居 Agent 系统，2026-04 开发，216 文件 / 9 提交）。
+> 2026-12-25 起内容切换为**两仪**项目，原代码完整归档在 `archive/v0-2026-04` 分支。
+> 仓库已更名为 `twoyi-selfhost`。
+>
+> ---
+
 # twoyi-selfhost
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。沿两仪（Twoyi）的启动机制自研 loader 和运行层。唯一在用的 Android 13 样本来自 Debian 上两仪 iOS 1.5.1 的解包树 `~/twoyi-work/extract/ios/erofs_out/`。
