@@ -397,6 +397,13 @@ static void __attribute__((noreturn)) jump_to(uintptr_t sp, uintptr_t entry) {
 static int guest_root_fd = -1;
 static int host_root_fd = -1;
 static int report_fd = -1;
+/* SHIM_LINK_COPY=1: linkat() is refused by SELinux on app_data_file
+   (EACCES/EPERM, hard links are not allowed there).  With this switch the
+   shim falls back to a byte copy so package managers (apk, npm) can finish.
+   The result is a plain file -- st_nlink stays 1 -- and every fallback is
+   written to the report as "linkat->copy".  Off by default: never fake a
+   hard link silently. */
+static int link_copy_enabled;
 static char root_prefix[PATH_MAX];
 static size_t root_prefix_len;
 static char guest_cwd[PATH_MAX] = ".";
@@ -683,6 +690,49 @@ static int resolve_path(const char *path, char *out, size_t outsz, int *mode) {
     return rc;
 }
 
+/* Byte-copy fallback for linkat().  Returns 0 or -errno.  The copy keeps the
+   source mode but is a separate inode; callers must report the substitution. */
+static long link_copy_file(long sbase, const char *srel, long dbase,
+                           const char *dpath) {
+    static char buf[65536];
+    struct stat st;
+    long sfd, dfd, n, off;
+    /* openat/newfstatat/unlinkat are themselves trapped for AT_FDCWD:
+       calling them from here would recurse into the handler. */
+    if (sbase == AT_FDCWD || dbase == AT_FDCWD) return -EXDEV;
+    if (!srel || !*srel || !dpath || !*dpath) return -EXDEV;
+    sfd = raw6(SYS_openat, sbase, (long)srel, O_RDONLY | O_CLOEXEC, 0, 0, 0);
+    if (sfd < 0) return sfd;
+    if (raw6(SYS_fstat, sfd, (long)&st, 0, 0, 0, 0) < 0) {
+        raw6(SYS_close, sfd, 0, 0, 0, 0, 0);
+        return -EIO;
+    }
+    dfd = raw6(SYS_openat, dbase, (long)dpath,
+               O_WRONLY | O_CREAT | O_EXCL | O_TRUNC | O_CLOEXEC,
+               (long)(st.st_mode & 07777), 0, 0);
+    if (dfd < 0) { raw6(SYS_close, sfd, 0, 0, 0, 0, 0); return dfd; }
+    for (;;) {
+        n = raw6(SYS_read, sfd, (long)buf, (long)sizeof buf, 0, 0, 0);
+        if (n < 0) goto fail;
+        if (n == 0) break;
+        for (off = 0; off < n; ) {
+            long w = raw6(SYS_write, dfd, (long)buf + off, n - off, 0, 0, 0);
+            if (w < 0) { n = w; goto fail; }
+            off += w;
+        }
+    }
+    raw6(SYS_close, sfd, 0, 0, 0, 0, 0);
+    if (raw6(SYS_close, dfd, 0, 0, 0, 0, 0) < 0) return -EIO;
+    return 0;
+fail:
+    /* unlinkat() may itself be trapped, so leave no half-written file behind
+       by truncating through the fd we already own. */
+    raw6(SYS_ftruncate, dfd, 0, 0, 0, 0, 0);
+    raw6(SYS_close, sfd, 0, 0, 0, 0, 0);
+    raw6(SYS_close, dfd, 0, 0, 0, 0, 0);
+    return n;
+}
+
 static int debug_stderr = 0;
 static void raw_put(const char *s, size_t n) {
     if (report_fd >= 0) raw6(SYS_write, report_fd, (long)s, n, 0, 0, 0);
@@ -760,6 +810,8 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
         logpath = (const char *)uc->uc_mcontext.regs[1];
     else if (is_at_path_arg1(nr) || nr == SYS_openat2 || nr == SYS_symlinkat)
         logpath = (const char *)uc->uc_mcontext.regs[nr == SYS_symlinkat ? 2 : 1];
+    else if (nr == SYS_linkat)
+        logpath = (const char *)uc->uc_mcontext.regs[1];
     if (report_fd >= 0) {
         RAW_PUT_LITERAL("\nTRAP nr=0x");
         raw_hex((unsigned long)nr);
@@ -1132,29 +1184,44 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
                             (long)rel, 0, 0, 0);
         }
     } else if (nr == SYS_linkat) {
+        /* Hard links are refused by SELinux on app_data_file, and linkat()
+           is trapped unconditionally (F_ANY) so dirfd-relative calls are seen
+           too -- which means the handler must never replay it, or the replay
+           would trap itself and recurse.  Either copy the bytes (explicit
+           opt-in, reported as "linkat->copy") or fail honestly. */
         const char *oldpath = (const char *)uc->uc_mcontext.regs[1];
         int newdirfd = (int)uc->uc_mcontext.regs[2];
         const char *newpath = (const char *)uc->uc_mcontext.regs[3];
-        int flags = (int)uc->uc_mcontext.regs[4];
         char rel2[PATH_MAX];
         int mode2 = PATH_ROOT;
-        int base2;
-        long base1;
+        long cbase;
+        const char *cpath;
         rc = resolve_path(oldpath, rel, sizeof(rel), &mode);
         if (rc < 0) ret = rc;
-        else if (newdirfd == AT_FDCWD) {
-            rc = resolve_path(newpath, rel2, sizeof(rel2), &mode2);
-            if (rc < 0) ret = rc;
-            else {
-                base1 = path_base(mode);
-                base2 = (int)path_base(mode2);
-                ret = raw6(SYS_linkat, base1, (long)rel, base2, (long)rel2,
-                           flags, 0);
+        else {
+            cbase = newdirfd;
+            cpath = newpath;
+            if (newdirfd == AT_FDCWD) {
+                rc = resolve_path(newpath, rel2, sizeof(rel2), &mode2);
+                if (rc < 0) ret = rc;
+                else { cbase = path_base(mode2); cpath = rel2; }
             }
-        } else {
-            base1 = path_base(mode);
-            ret = raw6(SYS_linkat, base1, (long)rel, newdirfd, (long)newpath,
-                       flags, 0);
+            if (rc >= 0) {
+                if (link_copy_enabled) {
+                    long lr = link_copy_file(path_base(mode), rel, cbase,
+                                             cpath);
+                    if (lr == 0) {
+                        ret = 0;
+                        if (report_fd >= 0)
+                            raw6(SYS_write, report_fd,
+                                 (long)"linkat->copy\n", 13, 0, 0, 0);
+                    } else {
+                        ret = lr;
+                    }
+                } else {
+                    ret = -EACCES;
+                }
+            }
         }
     } else if (nr == SYS_renameat || nr == SYS_renameat2) {
         const char *oldpath = (const char *)uc->uc_mcontext.regs[1];
@@ -1430,7 +1497,10 @@ static void install_trap(void) {
         F_AT(SYS_mknodat),
         F_AT(SYS_unlinkat),
         F_AT1(SYS_symlinkat),
-        F_AT02(SYS_linkat),
+        /* linkat() must be trapped even for dirfd-relative calls: SELinux
+           refuses hard links on app_data_file and apk/npm use
+           linkat(dirfd, tmp, dirfd, name) inside the target directory. */
+        F_ANY(SYS_linkat),
         F_AT02(SYS_renameat),
         F_AT02(SYS_renameat2),
         F_AT(SYS_fchmodat),
@@ -1521,6 +1591,7 @@ static void select_interpreter(const struct image *main_img) {
 int shim_run_root(const char *root, const char *exe_rel_in,
                          int nargs, char **nargv, char **envp) {
     const char *rp = getenv("SHIM_REPORT");
+    link_copy_enabled = getenv("SHIM_LINK_COPY") != NULL;
     if (rp && report_fd < 0) {
         report_fd = !strcmp(rp, "/dev/stderr") ? fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3)
             : open(rp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
@@ -1778,6 +1849,7 @@ static int shim_exec_guest(const char *rel, char *const argv[], char *const envp
 #ifndef SHIM_LIB
 int main(int argc, char **argv, char **envp) {
     capture_aux();
+    link_copy_enabled = getenv("SHIM_LINK_COPY") != NULL;
     const char *rp = getenv("SHIM_REPORT");
     if (rp) {
         report_fd = !strcmp(rp, "/dev/stderr") ? fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3)
