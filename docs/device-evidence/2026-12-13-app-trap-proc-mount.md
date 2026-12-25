@@ -75,3 +75,6 @@ SUMMARY uid=10450 app_context=1
 1. **E2 exec**：trap `execve`，handler 用 `openat(rootfd, ...)` + `execveat(fd,"",argv,envp,AT_EMPTY_PATH)`；fork 子进程执行，父进程等退出码 + marker 文件，3× 回归。
 2. fork 后 handler 继承回归。
 3. 真实 13 linker 文件树回归（把 trace 的绝对路径集搬进 fixture）。
+
+
+> **2026-12-20 更正**：此处 `openat2/faccessat2 errno=38` 不是 zygote seccomp 的 RET_ERRNO，而是探针进程残留的进程级 SIGSYS handler（`sigaction` 进程级、seccomp filter 只装在 worker 线程）把 SIGSYS 默认分支写成 -ENOSYS。App 域 zygote seccomp 实际是**白名单 + RET_TRAP**：不在白名单的号发 SIGSYS。详见 `twoyi-musl-1` 对话实测（musl-pi 全量扫描 0..460，244 个号被拦；openat2 437/faccessat2 439→SIGSYS；48/56/79/291/436/434 等放行）。

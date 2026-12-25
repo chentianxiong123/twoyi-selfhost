@@ -1,0 +1,32 @@
+{
+  "captured_at": "2026-12-17",
+  "environment": {
+    "host": "Debian x86_64 over SSH alias debian",
+    "gpu": "Intel HD Graphics P530, PCI 0000:00:02.0, 8086:191d, i915, /dev/dri/renderD128",
+    "excluded_gpu": "AMD Radeon RX 580 2048SP, PCI 0000:01:00.0, /dev/dri/renderD129",
+    "vulkan_icd": "/usr/share/vulkan/icd.d/intel_icd.json",
+    "guest_runner": "QEMU user-mode AArch64 via trace_guest13_init_intel_test.py",
+    "device_used": false
+  },
+  "temporary_tools": [
+    {"path": "debian:~/twoyi-work/selfhost-research/gralloc13.Ug5Io2TG/qemu_gfxstream_intel_test.py", "sha256": "ba023a22fc0b8314735ea7d2b46f96d0d6b66aeb5254e291f009843ed70ca4b5"},
+    {"path": "debian:~/twoyi-work/selfhost-research/gralloc13.Ug5Io2TG/qemu_gralloc_intel_test.py", "sha256": "20894d6470a6e04f7b1479a1547b53f494a01cada2cdc8fe8b162a221e816819"},
+    {"path": "debian:~/twoyi-work/selfhost-research/gralloc13.Ug5Io2TG/trace_guest13_init_intel_test.py", "sha256": "435713ef533ac7b974dbeb8a433040fb8d5a759eaf9c9fef31a196be33d1168d"}
+  ],
+  "capture": {
+    "remote_dir": "debian:~/twoyi-work/selfhost-research/gralloc13.Ug5Io2TG/intel-p530-20261217g.trace.d",
+    "trace_sha256": "e1757c1146acd79218cdc0ad0e34421af656ff44ba910a453bae71b2cdcaa5f0",
+    "gfxstream_sha256": "44289c3b9b54e5dd3167f5a69eadc868c7e0e46b08d6af34c69becec856fc3c8",
+    "gralloc_sha256": "2b88c12ebd0b7c196b850f9199f3440c1012d411e916912ba20fc3ae470bffe3",
+    "logdw_sha256": "cfda0b8a51d4cd50fb8e3f17a131595849cbd8a3bfacf413d2d155fc5ecb046b",
+    "surfaceflinger_trace_sha256": "b2ecefcac7513af7af660f9cc0daa9e7097338bc78fb52b24874b3bbe2d72d73"
+  },
+  "capture_30s": {
+    "remote_dir": "debian:~/twoyi-work/selfhost-research/gralloc13.Ug5Io2TG/intel-p530-20261217h.trace.d",
+    "trace_sha256": "c2e8a8363c9b669a950b66cfb58784f24b560a6208effc5a4760f915f2475a9a",
+    "gfxstream_sha256": "44289c3b9b54e5dd3167f5a69eadc868c7e0e46b08d6af34c69becec856fc3c8",
+    "gralloc_sha256": "ffe38b99d2d718b85f4fbfcc920570ea38232eefa57c262029febe27df38ac6d",
+    "logdw_sha256": "7ce286ed8fb310b0c8c7ad06560f63989c736dacc4812ad14e9259cf73edcab8",
+    "surfaceflinger_trace_sha256": "7edf60c20af51599088bcd4325c65072f87efff3f096d406b08c15957c0728f5"
+  }
+}

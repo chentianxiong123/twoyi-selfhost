@@ -1,0 +1,179 @@
+# 交接提示词：请接管「自研现代 Android 沙箱 / Agent 原生 OS」技术主导
+
+> 用法：整段（从下面分隔线开始到文件末尾）复制给强模型。之后由它做技术决策，我（本地执行者）负责动手执行并回报原始数据。
+
+> **状态更新（2026-12-17，优先于下文旧进度快照）**：工作已推进到 M5 图形桥接；M3 的“唯一 blocker”及“Debian 不可达”是旧记录，不能作为当前状态。Debian/QEMU 上，原版 guest 的 gralloc 已分配并注册 1×1 和两个 480×800 backing；1×1 backing 已用 `VK_EXT_external_memory_host` 导入、绑定 Vulkan image 并通过 `vkRegisterImageColorBufferGOOGLE`。独立 17×3 实测中 Vulkan 清屏后，子进程从同一 memfd 读到全部 51 个 RGBA 像素。首帧、present/fence 和手机验证仍未完成。guest 发出 `vkCreateBuffer(size=1<<62, usage=0x19ff)` 并收到诊断端 `VK_ERROR_OUT_OF_DEVICE_MEMORY`；静态反汇编确认该 size 字段由 guest `VkBufferCreateInfo` 序列化而来。ANGLE 随后记录 OOM 警告但继续打印 OpenGL ES 3.1 初始化信息。旧文档把 capture teardown 的 EOF 误写成该错误导致连接关闭，已更正；10 秒 timeout 会终止 QEMU 采集组。ANGLE 为什么构造 4 EiB size 仍未知。system_server `ActivityThread.acquireProvider+364` 崩溃与该事件的因果也未确认。完整状态见 [M5 gralloc/image 导入记录](2026-12-16-m5-gralloc-image-import.md)。手机本轮未操作；设备写入纪律仍为只允许 `/data`，绝不触碰 system 分区。
+
+---
+
+## 0. 你的角色
+
+你现在是**这个项目的技术主导者（lead）**。下面是全部已知事实、已验证结论、硬约束和当前卡点。你的职责是：判断方向、给出具体到可执行的下一步（代码/命令/实验）、以及识别我们可能看不见的结构性风险。
+
+**执行分工**：你只输出决策与代码，不直接接触设备。我（本地执行者）拥有：一台 Android 13 真机的 adb root shell、仓库写权限、APK 构建环境、以及一个当前不可达的 Debian 主机。我会把你的结论变成实验，并**逐字回报原始输出**（不加工、不美化）。
+
+**回报纪律**：你要求的每个实验，我会回传：命令、退出码/信号、原始 stdout/stderr、相关文件内容与哈希。你可以要求任何数据，但不要要求我"顺便看看"——请给出精确命令。
+
+---
+
+## 1. 项目目标（一句话）
+
+在一台**普通、未 root 的手机**上，运行一个**完整的现代 Android 13 用户态**（`/system`、`/apex`、init、zygote、ART、system_server、HAL、SurfaceFlinger 那一套），作为可发行的 App。它是"Agent 原生 OS"的底座：先有完整 Android 沙箱，再谈 agent 能力。
+
+## 2. 硬约束（违反即作废，不要建议这些路线）
+
+1. **不做** namespace / chroot / proot / ptrace 作为核心机制（可以引用它们的历史结论，但不能作为方案）。
+2. **不要求 root / su**。root 只用于诊断，不是产品前提。
+3. **不编译 AOSP**。
+4. **共享宿主内核**（不跑自己的内核/虚拟机）。
+5. 设备实验**只能写 `/data`**：不碰系统分区、不 remount、不改系统配置。
+6. 目标窄：现代 Android 13 guest + agent 原生 + 可发行。不要发散到多版本兼容。
+7. 仓库保持干净：上游源码**不入库**（外置在 `/mnt/shared/ref-project/twoyi`）。
+8. 证据纪律：
+   - 每条结论标注 **已证 / 推断 / 未验证**；
+   - **不混版本**（0.5.4 / 0.7.5 / iOS 1.5.1 / Android 13 是四条线，见 §4）；
+   - QEMU/root 下的结果**不等于**手机产品证据；
+   - 不要把一个具体失败（例如一次 `EBADF`）扩散成"该机制不可用"，先定位具体失败条件。
+
+## 3. 参考对象（两仪 Twoyi）的机制真相
+
+两仪**不是**容器（不走 namespace/chroot/proot/ptrace），它是：
+
+- **ELF 解释器劫持**：把 guest ELF 的 `PT_INTERP` 指到 `dataDir/loader64`（宿主自带的自定义 loader），由 `libloader.so` 完成启动；
+- **路径重定向**：loader + 被改过的 guest linker/libc 做 Fakechroot 式的路径改写；
+- **exec 劫持**：guest linker 里被注入 `exec` 包装。
+
+三条产品线（**不要混用**，见 §4）：0.5.4 = `TYLOADER` 协议（rootless）；0.7.5 = `__twoyi_ksu_*` / `TWOYI_KSU_DRIVER_V1`（**依赖 KernelSU，等于要 root，不可作为产品基座**）；iOS 1.5.1 = 我们手上唯一一份 Android 13 guest 的来源。
+
+## 4. 资产与版本矩阵（已证，2026-12-13 复核）
+
+| 包 | 大小 | guest | 关键产物 | 备注 |
+|---|---:|---|---|---|
+| `twoyi_0.5.4.apk` | 209,364,444 | Android 8.1 SDK27 | `libloader.so` 51,040 B / 17 导入；guest linker 含 `TYLOADER=` | rootless 线参考 |
+| `twoyi_0.7.5.apk` | 221,241,766 | Android 8.1 SDK27 | `libloader.so` 147,768 B / 88 导入（混淆）；guest linker 含 `__twoyi_ksu_begin_exec` / `TWOYI_KSU_DRIVER_V1` | **依赖 KSU，弃用** |
+| `twoyi_1.5.1.ipa`（iOS） | 564 M | **Android 13 / SDK33**（guest） | `Payload/Twoyi.app/rom/system.erofs` 1,074,266,112 B → 解包树 `extract/ios/erofs_out` | 13 guest 的唯一来源 |
+
+- 13 镜像 provenance【已证】：erofs SHA-256 `0685d028a8c316bdb0db4e39477fe308c45c7451f78b8a170c875b76c2947179`；IPA 主二进制是 Mach-O（478,766,736 B），**IPA 内没有任何 Android `.so` / `AndroidManifest.xml`**。→ **资产里没有 Android 13 宿主 loader**；13 的宿主是 iOS 引擎。Android 侧要承接这份 13 guest，宿主/桥接层必须自建。
+- 13 入口【已证】：
+  - `system/bin/init` → PT_INTERP = `/system/bin/bootstrap/linker64`（1,784,760 B，sha256 `884bfe30…`）
+  - `system/bin/toybox`、`app_process64` → `/system/bin/linker64`（38 B 符号链接桩）→ `/apex/com.android.runtime/bin/linker64`（1,784,160 B，`b63e8798…`）
+  - 两者是**不同构建**，但都是 **stock AOSP**；两仪对 13 的定制在 framework/HAL（`TwoyiControlService`、`TwoyiDisplayCutout`、`/dev/vbinder`、`/dev/twoyi-display`、gfxstream minor 6），不在 linker。
+  - `init.twoyi.rc` 首行注释：`# Independent twoyi userspace. Real guest services; no Android-host broker.`（无宿主 broker，与 0.7.5 的 broker 结构不同）
+- 【已证，重要纠错】旧 trace 里的 `library "libc.so" not found` **不是缺失**：`system/lib64/libc.so` 是指向 `/apex/...` 的**绝对符号链接**，内核按宿主根解析才 ENOENT。实体存在（1,024,032 B）。把符号链接相对化后，stock bootstrap linker 执行 `toybox true` **rc=0**。
+
+## 5. 已定稿的架构决策（附依据）
+
+### 5.1 P1 路径层：**进程内 SIGSYS TRAP 优先，USER_NOTIF 降级为补充**
+
+- 依据【已证，设备 3×】：内核 `seccomp_notify_addfd()` 的源 fd 走 `fget()` = `__fget(fd, FMODE_PATH)`，**拒绝 O_PATH fd** → broker 无法注入 linker 首跳需要的 O_PATH fd。将其剥成普通 fd 后符号链接语义丢失（`readlinkat(fd,"")` 失效）。
+- guest linker 的首跳是【已证，从 trace 抽取】：`openat(dirfd,"true",O_PATH|O_NOFOLLOW)` → `fstat` → `readlinkat(fd,"") == "toybox"`。这决定了 ADDFD 路线在此处**语义失配**。
+- 修复保留：broker 侧注入前 `inject_flags &= ~O_PATH`（普通文件/目录仍可用），但不再作为 linker 路径层主机制。
+
+### 5.2 TRAP 设计约定（已证，设备 3×）
+
+- 只 trap `args[0] == AT_FDCWD` 的 `openat / newfstatat / faccessat / readlinkat`；handler 内部一律用 **dirfd 相对** `openat`（`dirfd != AT_FDCWD`，天然不递归）。
+- `seccomp_data.args[0]` 里 `AT_FDCWD` 是**零扩展**的 `0xFFFFFF9C`，比较时必须按 `u32`/`int` 处理，用 `long` 会误判。
+- **不能用** `openat2` / `faccessat2`：**更正（2026-12-20 实测）** App 的 zygote seccomp 是**白名单 + SECCOMP_RET_TRAP**（不在白名单的号发 SIGSYS，可被 handler 捕获；不是 ERRNO/ENOSYS）。此前记的“App 上下文 ENOSYS(38)”是测量假象：探针进程装过进程级 SIGSYS handler（sigaction 是进程级，filter 只装在工作线程），未知号被该 handler 默认分支改写为 -ENOSYS。`statx`/`close_range`/`pidfd_open` 在白名单内可用；`execveat` 放行；`openat2`/`faccessat2`/`clone3`/`chroot`/`mount`/`setuid` 等不在白名单 → SIGSYS。
+- 路径策略：`/proc`、`/dev`、`/sys` 透传宿主；宿主 root 前缀剥离；其余一律 `guest_root_fd` 相对；拒绝 `..`。
+- `readlinkat(AT_FDCWD, "/proc/self/exe")` 需伪造为 guest 侧路径（否则 linker 从 shim 路径推 root 会错）。
+
+### 5.3 exec 语义（已证，设备 3×）
+
+- trap **全部** `execve`（不判断 `args[0]`）；handler：`openat(rootfd, rel, O_RDONLY|O_CLOEXEC)` + `execveat(fd, "", argv, envp, AT_EMPTY_PATH)`。参数布局与 `openat` 不同（`args[0]=path, args[1]=argv, args[2]=envp`）。
+
+### 5.4 终局形态（设计，未验证）
+
+**PT_INTERP loader shim**：每个新进程入口由 loader 自己安装 filter + handler（消除 exec 后 handler 被重置的窗口），`mmap` guest rootfs 里的真实 linker，改写 auxv 后跳转。混合方案：loader 管启动/exec，seccomp TRAP 兜运行期漏网。
+
+## 6. 当前进度与工程状态
+
+### 已完成
+- 设备证据：USER_NOTIF ADDFD/EBADF 根因、broker 审计（J1–J21）、O_PATH 符号链接语义、TRAP 保真、App 上下文挂载表、exec 语义（均 3× 通过）。
+- linker path/FD 合约 C1–C10（从 trace 抽取，含首跳、dirfd 相对、`readlinkat(fd,"")`、绝对路径探测、`/proc/self/fd` canonicalize）。
+- **M1 最小可重定位 13 rootfs**：`path-trap/tools/make_guest13_min.py`（`--flatten` 为 APK asset 形态）；闭包 **23 文件 / 8,726,339 B**（`toybox` 的真实 8 个 NEEDED + 传递依赖 + 两套 linker + `ld.config.txt`），全部符号链接相对化；QEMU `rc=0`。展平版 12 MB。
+- **M2a**：shim 映射 guest ELF、构造 auxv/栈、跳入静态 PIE guest → QEMU `GUEST_OK`。
+- **M2b**：`--root ROOT EXE_REL` 双镜像 handoff（main + `system/bin/bootstrap/linker64`，`AT_BASE`=linker），QEMU `SHIM_NO_TRAP=1` 下**linker 真的进入了**，打印 `/linkerconfig not found` 后停在 `libcrypto.so not found`（这是路径层未开的**预期**结果，不是失败）。
+- **M3 工程链路**：Java 递归提取 assets → `filesDir/guest13-min`；JNI `fork()` → 子进程 `shim_run_root()` **进程内跳转（不 execve，规避 Enforcing 下 app_data_file 执行限制）** → 父进程 `waitpid` + 读报告。链路通。
+
+### 当前卡点（唯一 blocker）
+
+设备上：report 写到 `TRAP_INSTALLED` / `JUMP pc/sp` 后，子进程**被 SIGSEGV 杀死**（`status=0xb`），**0 条 TRAP 记录**，即**第一个被 trap 的 syscall 之前就崩**。当时的 SIGSEGV handler 因装配位置在 seccomp 分支之后而**未生效**，所以没有 pc 数据（已修，未验证）。
+
+**已定位并修复的真实缺陷**：入口 `x0` 必须 = `sp`。linker 第一条指令是 `ldr x10, [x0], #8`（读 `argc`），原 shim 只设了 `sp`，JNI 路径下 `x0` 是残值 → 必崩。修复后**仍然 SIGSEGV**，说明还有第二个原因。
+
+### 已写好的下一步诊断（代码已在仓库，未验证）
+
+- `install_trap()` 一进来先 `sigaction(SIGSEGV)`，再走 seccomp 分支；
+- SIGSEGV handler 用**纯 raw `svc` 写**（禁用 `snprintf`/`malloc`）输出 `SEGV pc=0x… addr=0x…`；
+- TRAP handler 输出 `TRAP n nr=… path=… -> ret=…`；
+- 构建开关 `-DSHIM_NO_TRAP_DEFAULT` 关掉 filter（先只验 handoff）。
+
+→ 重装该 APK 后即可拿到 `SEGV pc`。**这是目前最便宜、信息量最大的一个数据点。**
+
+### 待验证的假设（按可能性排序）
+
+1. **BTI/PAC 进程级强制**：进程由 `app_process64` 启动（AOSP 内核二进制带 `GNU_PROPERTY` BTI/PAC），进程级启用后，`br` 跳到非 `bti` landing pad / PAC 失配会异常。注意：我们查过 stock 13 linker 与我们的 JNI `.so` 都**没有** `GNU_PROPERTY` 节，但进程属性在 exec 时就已确定，不能据此排除。
+2. **auxv/栈布局**：`AT_PHDR/AT_PHENT/AT_PHNUM/AT_BASE/AT_RANDOM/AT_EXECFN` 某个值或指针无效。
+3. **fork 后继承的进程状态**：TLS、信号栈、malloc 锁、`TPIDR_EL0` 等；对照实验：把 shim 编成独立静态可执行、用 `execve` 跑同一 root（Permissive 下可行），若正常则锁定"继承状态"。
+4. 其他。
+
+## 7. 环境（执行者侧）
+
+- 设备：`adb -s 192.168.31.124:5555`；Redmi `marble`，Android 13 / API 33，MIUI V14.0.27.0，kernel `5.10.149-android12-9`，arm64-v8a，**SELinux Permissive**，adb shell 是 root（`u:r:ksu:s0`）；测试 App UID **10450**（`u0_a450`，`untrusted_app`）。
+- 测试 App：`com.twoyi.sandboxprobe`（targetSdk 35 / minSdk 29）；报告文件在 `/data/data/com.twoyi.sandboxprobe/files/*.txt`（`shim_report.txt`、`shim_probe_report.txt` 等）。
+- 构建：`cd path-trap/android-probe && OUT_APK=xxx.apk ./build.sh`（NDK `28.2.13676358`，build-tools `35.0.1`，SDK 在 `/usr/local/android-sdk`）；`EXTRA_CFLAGS=-D…` 传宏。
+- 仓库：`/home/a1/twoyi-selfhost`，HEAD `2f1dd33`。关键路径：
+  ```
+  docs/2026-12-13-m3-shim-device-handoff.md        ← 当前断点与排查顺序（最新）
+  docs/2026-12-13-loader-shim-m2a.md / m2b.md
+  docs/2026-12-13-guest13-min-rootfs.md            ← M1 文件清单与生成方式
+  docs/2026-12-13-image-provenance-and-13-entry.md ← provenance + 版本矩阵
+  docs/2026-12-13-task-c-linker-path-fd-contract.md← C1–C10 合约
+  docs/device-evidence/…                            ← 设备证据与审计
+  path-trap/loader-shim/loader_shim.c              ← shim（M2b+M3）
+  path-trap/loader-shim/guest_ok.c
+  path-trap/android-probe/{build.sh,jni/path_trap_jni.c,src/…/MainActivity.java}
+  path-trap/android-probe/assets/guest13-flat/     ← 13 最小 rootfs（派生件，gitignored，可由脚本重建）
+  path-trap/tools/make_guest13_min.py
+  path-trap/guest13-min.manifest
+  p0/guest_root.{c,h}                              ← dirfd 相对 rooted open
+  ```
+- Debian：`ssh debian`（192.168.31.12）**当前不可达**（`No route to host`）。上面有 ~6.9 G 资产（原始 APK/IPA、erofs、解包树、Ghidra 工程、QEMU user、aarch64 gcc）。**不要假设它能用**；需要时我会尝试恢复并告知。
+
+## 8. 关键实现细节（供你审代码）
+
+`loader_shim.c` 的当前逻辑：
+
+1. `elf_load(path)`：ELF64/AArch64；ET_DYN 用 `mmap(NULL, span, PROT_NONE, ANON)` 预留 + `bias = reserve - min_v`，逐 `PT_LOAD` `MAP_FIXED` 映射并按需补 BSS；ET_EXEC 用固定地址；返回 `bias/entry/phdr/phnum/phentsize`。
+2. `build_stack()`：自建 1 MB 匿名栈，从高地址向下压 `argv`/`envp` 字符串、`AT_RANDOM`（16 B）、auxv 数组（`AT_PHDR/PHNUM/PHENT/ENTRY/BASE/FLAGS/PAGESZ/CLKTCK/HWCAP/HWCAP2/UID/EUID/GID/EGID/SECURE/RANDOM/EXECFN/PLATFORM/SYSINFO_EHDR/NULL`），再压 `envp[]`、`argv[]`，最后 `sp` 指向 `argc`（16 字节对齐）。
+3. `shim_run_root(root, exe_rel, …)`：`realpath(root)`；开 `guest_root_fd`(O_PATH|O_DIRECTORY) 与 `host_root_fd`("/")；`elf_load` main + linker；`install_trap()`；`jump_to(sp, linker.entry)`。
+4. `jump_to(sp, entry)`：`mov x0, sp; mov sp, sp; br entry`（**`x0=sp` 是刚修的关键点**）。
+5. seccomp filter：arch 校验 → 4 类 syscall 各判断 `args[0]==AT_FDCWD` → `SECCOMP_RET_TRAP`，其余 `ALLOW`；`PR_SET_NO_NEW_PRIVS` + `PR_SET_SECCOMP`。
+
+JNI 侧：`nativeRunShim(root, report)`：`fork()`；子进程 `setenv("SHIM_REPORT", report)` + `shim_run_root(root,"system/bin/true")`（不返回，返回则 `_exit(2)`）；父进程 `waitpid` + 读报告 + 拼 `SUMMARY PASS/FAIL`。
+
+已知 QEMU 对照事实：同一 shim 在 QEMU `SHIM_NO_TRAP=1` 下能进入 linker（打印 `/linkerconfig` 警告与 `libcrypto.so not found`）。**QEMU user 无法验证 guest seccomp**（filter 在宿主内核按宿主 arch 判定），TRAP 只能在真机验。
+
+## 9. 我需要你（lead）现在做什么
+
+请按以下顺序输出，**具体到可执行**：
+
+1. **判断**：基于以上证据，最先该做的 1–3 件事是什么（如果不同意"先拿 SEGV pc"，说明理由和你想要的替代实验）。
+2. **诊断计划**：给出对 SIGSEGV 的**排序假设 + 每个假设的判别实验**（每个实验应 ≤30 分钟，且明确"什么结果支持/否定该假设"）。请特别说明：
+   - bionic 13 `__dl___linker_init` 的**启动不变量清单**（`x0/sp/auxv/TLS/AT_*/BTI/PAC`），我们哪里可能违约；
+   - 若 pc 落在 linker 入口附近 vs 更深处，分别意味着什么；
+   - `br` 与 `blr` 在 BTI 语境下的差异，以及如何用 `readelf`/`objdump` 在我们环境里确认（注意：本地 x86 objdump 不能反汇编 aarch64，可用 `readelf` 或要求我在 Debian/NDK 侧用 `llvm-objdump`）。
+3. **代码**：需要改哪几行，给出**完整替换函数或最小 diff**（不要伪代码）。若需要新实验程序，给出完整单文件源码。
+4. **验证与判据**：每个实验的成功/失败判据，以及失败后的分叉。
+5. **风险**：你认为这个路线还有哪些**结构性风险**是我们没列出的（例如 Enforcing 下的 W^X/execmem、ART 预编译镜像、HAL/显示桥、`/dev/vbinder` 契约缺失、iOS 1.5.1 宿主契约需逆向）。
+
+**输出纪律**：
+- 用"已证 / 推断 / 未验证"标注你自己的每条断言；
+- 不要建议违反 §2 的路线；
+- 不要假设 Debian 可用、不要假设我可以 root 或改系统；
+- 需要我回报数据时，给出**精确命令**和你要看的**字段**；
+- 若某个结论取决于 Android/内核版本差异，明说版本前提。
+
+## 10. 如果你认为"这个项目应该换更本质的路线"
+
+你可以挑战上面的架构决策（§5），但必须：给出替代路线、说明它如何满足 §2 的硬约束、并指出我们现有证据中哪一条会被推翻。**不要在没有新证据的情况下推翻已 3× 验证的设备结论。**

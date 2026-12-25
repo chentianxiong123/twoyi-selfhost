@@ -1,0 +1,48 @@
+11571: 42 sendto(9,"5N\0\04\0\0\0\0\20\0\0\0\0\0\0\5\0\0\0\0\0\0\0\20\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"...,52,MSG_NOSIGNAL,NULL,0) = 52
+11572: 42 recvfrom(9,0x0000727c7c1f2340,8,0,NULL,NULL) = 8
+11573: 42 recvfrom(9,0x0000727c7c1f233c,4,0,NULL,NULL) = 4
+11574: 42 recvfrom(9,0x0000727c7c1f2330,8,0,NULL,NULL) = 8
+11575: 42 recvfrom(9,0x0000727c7c1f232c,4,0,NULL,NULL) = 4
+11576: 42 recvmsg(9,0x727c7c1f2250,0x40000000) = 8
+11577: 42 fcntl(10,F_GETFD) = 1
+11578: 42 fstat(10,0x0000727c7c1f2230) = 0
+11579: 42 mmap(NULL,4096,PROT_READ|PROT_WRITE,MAP_SHARED,10,0) = 0x0000727c7dad0000
+11580: 42 close(10) = 0
+11581: 42 sendto(9,"<N\0\0(\0\0\0\0\20\0\0\0\0\0\0\14 \0\0\0\0\0\0\15 \0\0\0\0\0\0\0\0\0\0\0\0\0\0",40,MSG_NOSIGNAL,NULL,0) = 40
+11582: 42 recvfrom(9,0x0000727c7c1f6ee4,4,0,NULL,NULL) = 4
+11583: 42 gettimeofday(0x0000727c7c1f6ee8,NULL) = 0 ({tv_sec = 1797429214,tv_usec = 987272},NULL)
+11584: 42 gettimeofday(0x0000727c7c1f6ec8,NULL) = 0 ({tv_sec = 1797429214,tv_usec = 987622},NULL)
+11585: 42 gettimeofday(0x0000727c7c1f7068,NULL) = 0 ({tv_sec = 1797429214,tv_usec = 987953},NULL)
+11586: 42 futex(0x0000727a51271a10,FUTEX_PRIVATE_FLAG|FUTEX_WAKE,2147483647,NULL,NULL,0) = 0
+11587: 42 mmap(NULL,1040384,PROT_NONE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE,-1,0) = 0x00007277b8160000
+11588: 42 mprotect(0x00007277b8161000,1032192,PROT_READ|PROT_WRITE) = 0
+11630: 42 recvmsg(4,0x727c7c1f6d70,0x20) = 56
+11631: 42 gettimeofday(0x0000727c7c1f7ae8,NULL) = 0 ({tv_sec = 1797429215,tv_usec = 14692},NULL)
+11632: 42 write(2,0x727c7c1f74e0,115)GraphicBufferAllocator E 12-16 13:53:35    42    42] Failed to allocate (1 x 1) layerCount 1 format 1 usage 300: 5
+11633:  = 115
+11634: 42 gettimeofday(0x0000727c7c1f7dc8,NULL) = 0 ({tv_sec = 1797429215,tv_usec = 14863},NULL)
+11635: 42 write(2,0x727c7c1f77c0,82)RenderEngine E 12-16 13:53:35    42    42] Error allocating placeholder buffer: 5
+11636:  = 82
+11637: 42 gettimeofday(0x0000727c7c1f7dc8,NULL) = 0 ({tv_sec = 1797429215,tv_usec = 14960},NULL)
+11638: 42 write(2,0x727c7c1f77c0,67)RenderEngine I 12-16 13:53:35    42    42] OpenGL ES informations:
+11639:  = 67
+11640: 42 gettimeofday(0x0000727c7c1f7dc8,NULL) = 0 ({tv_sec = 1797429215,tv_usec = 15026},NULL)
+11641: 42 write(2,0x727c7c1f77c0,74)RenderEngine I 12-16 13:53:35    42    42] vendor    : Google Inc. (Mesa)
+11642:  = 74
+11643: 42 gettimeofday(0x0000727c7c1f7dc8,NULL) = 0 ({tv_sec = 1797429215,tv_usec = 15097},NULL)
+11644: 42 write(2,0x727c7c1f77c0,144)RenderEngine I 12-16 13:53:35    42    42] renderer  : ANGLE (Mesa, Vulkan 1.4.354 (llvmpipe (LLVM 19.1.7 256 bits) (0x00000000)), Mesa-26.1.6)
+11645:  = 144
+11646: 42 gettimeofday(0x0000727c7c1f7dc8,NULL) = 0 ({tv_sec = 1797429215,tv_usec = 15160},NULL)
+11647: 42 write(2,0x727c7c1f77c0,108)RenderEngine I 12-16 13:53:35    42    42] version   : OpenGL ES 3.1.0 (ANGLE 2.1.3 git hash: 25bb4d22a265)
+11648:  = 108
+11649: 42 gettimeofday(0x0000727c7c1f7dc8,NULL) = 0 ({tv_sec = 1797429215,tv_usec = 15231},NULL)
+11650: 42 write(2,0x727c7c1f77c0,1024)RenderEngine I 12-16 13:53:35    42    42] extensions: GL_AMD_performance_monitor GL_ANGLE_base_vertex_base_instance GL_ANGLE_base_vertex_base_instance_shader_builtin GL_ANGLE_client_arrays GL_ANGLE_copy_texture_3d GL_ANGLE_depth_texture GL_ANGLE_framebuffer_blit GL_ANGLE_framebuffer_multisample GL_ANGLE_get_image GL_ANGLE_get_serialized_context_string GL_ANGLE_get_tex_level_parameter GL_ANGLE_instanced_arrays GL_ANGLE_memory_object_flags GL_ANGLE_memory_size GL_ANGLE_multi_draw GL_ANGLE_program_cache_control GL_ANGLE_relaxed_vertex_attribute_type GL_ANGLE_request_extension GL_ANGLE_rgbx_internal_format GL_ANGLE_robust_client_memory GL_ANGLE_robust_fragment_shader_output GL_ANGLE_texture_compression_dxt3 GL_ANGLE_texture_compression_dxt5 GL_ANGLE_texture_multisample GL_ANGLE_texture_usage GL_ANGLE_vulkan_image GL_ANGLE_yuv_internal_format GL_APPLE_clip_distance GL_CHROMIUM_bind_generates_resource GL_CHROMIUM_bind_uniform_location GL_CHROMIUM_copy_compressed_texture GL_CHROMIUM_copy_texture GL_CHROMIUM_lose_co = 1024
+11651: 42 write(2,0x727c7c1f77c0,43)ntext GL_EXT_EGL_image_array GL_EXT_EGL_im
+11652:  = 43
+11653: 42 gettimeofday(0x0000727c7c1f7dc8,NULL) = 0 ({tv_sec = 1797429215,tv_usec = 15376},NULL)
+11654: 42 write(2,0x727c7c1f77c0,71)RenderEngine I 12-16 13:53:35    42    42] GL_MAX_TEXTURE_SIZE = 16384
+11655:  = 71
+11656: 42 gettimeofday(0x0000727c7c1f7dc8,NULL) = 0 ({tv_sec = 1797429215,tv_usec = 15463},NULL)
+11657: 42 write(2,0x727c7c1f77c0,72)RenderEngine I 12-16 13:53:35    42    42] GL_MAX_VIEWPORT_DIMS = 16384
+11658:  = 72
+11659: 42 getuid() = 0

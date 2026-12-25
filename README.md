@@ -2,10 +2,9 @@
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。沿两仪（Twoyi）的启动机制自研 loader 和运行层。唯一在用的 Android 13 样本来自 Debian 上两仪 iOS 1.5.1 的解包树 `~/twoyi-work/extract/ios/erofs_out/`。
 
-- 目标与硬约束：`docs/01-交接书-Agent原生OS.md`
-- 资产索引（先读）：`docs/00-资产位置索引.md`
-- 设备进度见 [M3](docs/2026-12-14-m3-shim-device.md) 和 [M4](docs/2026-12-14-m4-exec-in-process-handoff.md)。普通 App UID 10450、Permissive 下，guest `true` 和单线程动态 PIE 的 fork/exec 交接各通过三轮。
-- P1 设备验证记录：`docs/2026-12-11-P1运行期路径Trap原型与设备验证门槛.md`
+- **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
+- **当前阶段：M5 图形桥接（Debian/QEMU/Lavapipe 诊断）。** Android 13 guest 已分配并注册 480×800 gralloc backing；1×1 backing 已导入 Vulkan image 并完成独立跨进程共享读回。SurfaceFlinger 首帧、present/fence 和手机 M5 仍未验证。详见[最新 M5 记录](docs/2026-12-16-m5-gralloc-image-import.md)。
+- 项目目标与硬约束：[交接书](docs/01-交接书-Agent原生OS.md)。资产位置：[资产索引](docs/00-资产位置索引.md)。
 
 > 目录说明：本仓库是唯一聚合目录。原桌面路径
 > `~/桌面/两仪Twoyi项目参考与分析` 现已是指向 `docs/` 的软链，旧文档里的绝对路径仍可用。
@@ -20,10 +19,12 @@
 
 | 路径 | 内容 |
 |---|---|
-| `docs/` | 全部**自有**项目文档与证据（349 个入库文件，含 `device-evidence/`、`web-evidence/`、`a0-*`、`loader-*` 的分析与元数据） |
+| `docs/` | 项目文档与证据；按主题的完整入口见 [文档总导航](docs/README.md) |
 | `p0/` | 自有 runner、guest_root 路径解析器、初始 ELF/PT_INTERP 交接与测试 |
 | `broker/` | 自有 Unix request/reply 原型（**不是 Binder**） |
-| `path-trap/` | Android 探针（JNI/APK 构建）、`android13-true.strace`、主机侧工具 |
+| `path-trap/` | Android 探针（JNI/APK 构建）、guest 清单、loader shim 与主机侧诊断工具 |
+| `binder13/` | 独立 Binder UAPI 诊断探针 |
+| `gfxprobe/` | Android 13 / Adreno 图形能力探针与真机报告 |
 
 ## 早期验证（2026-12-12/13）
 
@@ -85,6 +86,8 @@ adb -s 192.168.31.124:5555 shell cat /data/data/com.twoyi.sandboxprobe/files/use
 | `~/文档/` 4 份历史归档 | 项目开始前的调研资料 | 只读归档，按项目约定不移动、不整理 |
 | 测试设备 | 探针 APK、App 私有 fixture | 只写 `/data` |
 
-## 当前启动目标
+## 当前 M5 图形桥接状态
 
-[M5 Debian/QEMU](docs/2026-12-15-m5-system-server.md) 的 892 项切片已复现 Zygote fork 和 SystemServer 进入 DisplayManager。开启诊断后，SurfaceFlinger 通过自研端点创建 Vulkan 实例并枚举到一个软件设备，当前在读取设备属性时退出。尚无首帧、桌面或手机 M5 证据。
+[M5 Debian/QEMU](docs/2026-12-15-m5-system-server.md) 已推进到 gralloc backing 与 Vulkan image 的桥接诊断：原版 guest 创建了 1×1 和两个 480×800 backing；1×1 backing 的 Vulkan 导入、绑定及 color-buffer 注册成功，独立测试从另一进程读回 17×3 个 RGBA 像素全部一致。480×800 backing 已创建注册，后续 image 导入及 present 链路还需追踪。guest 还发出一个 4 EiB 的 `vkCreateBuffer` 请求并收到 OOM；采集超时会终止 QEMU，因此 EOF 不能归因于该错误。该请求的 ANGLE 调用点仍待定位，system_server provider 崩溃与它的关系也未确定。
+
+这些是 Debian/QEMU/Lavapipe 诊断结果，不是手机产品验收。首帧、SurfaceFlinger 实际呈现、HWC/fence、完整可交互桌面和手机 M5 均未完成。手机实验始终只允许写入 `/data`，绝不触碰 system 分区。

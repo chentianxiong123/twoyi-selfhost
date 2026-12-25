@@ -1,0 +1,41 @@
+{
+  "captured_at": "2026-12-16",
+  "environment": {
+    "host": "Debian x86_64, Linux 6.11.11-061111-generic",
+    "python": "3.13.5",
+    "vulkan_backend": "Mesa Lavapipe selected by VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json",
+    "guest_runner": "QEMU user-mode AArch64 via trace_guest13_init.py",
+    "device_used": false
+  },
+  "inputs": [
+    {
+      "path": "debian:~/twoyi-work/selfhost-research/display13.BJEehL66/vndk.manifest",
+      "sha256": "2f29da9d260bf00f89338b9624733492535f87b711bd83a5b0f89e7cb130ec51"
+    },
+    {
+      "path": "debian:~/twoyi-work/selfhost-research/display13.BJEehL66/vendor/lib64/hw/vulkan.twoyi.so",
+      "sha256": "7b7daaa5d251fe22e57e5c71557df910f2fb3db502160b1e9f19204699ee2ad4"
+    },
+    {
+      "path": "debian:~/twoyi-work/selfhost-research/display13.BJEehL66/shim",
+      "sha256": "ee84367521b95f8128ea10cae741b7a70fd3ce950f7e60ffb5b82152f912a7f0"
+    }
+  ],
+  "tools": [
+    {"path": "path-trap/tools/qemu_gfxstream.py", "sha256": "d1ae42f6d31f34a8c28df248e79ee3ce262effb3b607450a4159dbe4eeed5dd7"},
+    {"path": "path-trap/tools/qemu_gralloc.py", "sha256": "c10997b8a42eadfe9c6cb0a3a2cf35fc6c0872240a686b0cf441fc86b27b7ee5"},
+    {"path": "path-trap/tools/check_qemu_gralloc.py", "sha256": "2354f196296205213610a896022cde8593478723fc9d0789555bdf3bc2d0f4b6"},
+    {"path": "path-trap/tools/trace_guest13_init.py", "sha256": "e7b3d591c373fda2770d48eef5729dfed6c45850fa3a281112ad8b6e6da3dfd0"}
+  ],
+  "capture": {
+    "remote_dir": "debian:~/twoyi-work/selfhost-research/gralloc13.Ug5Io2TG/gralloc-after-limit.trace.d",
+    "gfxstream_sha256": "f3f7634da45a53907fbc3d43d71f0fef9e9ec2b592a267c66ad2e9cf4aa8e17d",
+    "gralloc_sha256": "f0ae4b6b58dd6bc83a80a03207d23524e40f146041ca49b5efdac246b5551469",
+    "logdw_sha256": "dc7965581b9f62cf8ad37ac6f2e692190a4f4e54b4116ccf96073d5871ba3e82",
+    "surfaceflinger_trace_sha256": "b7e94f021f8497f077fbc3c79160f0be1de5fe6efb69708e55d10a70f50075e0"
+  },
+  "integration_logs": {
+    "gralloc_content_sha256": "533193ae8113395d1414924ab30913058b7df89bdf847a36ea5f1cf259ee94c4",
+    "buffer_regression_sha256": "e95334806a47ba81732d8a7f6bdb6b7e281cd9cae9cbe3f1cecba7f58178276b"
+  }
+}

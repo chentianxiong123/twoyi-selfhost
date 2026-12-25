@@ -75,6 +75,11 @@ def trace(args):
         capture.mkdir(mode=0o700)
         data_dir = Path(tmp) / 'data'
         data_dir.mkdir()
+        # Keep the guest's own HWC diagnostics with this capture. The path is
+        # private to this bwrap run and disappears with the temporary /data.
+        hwc_log = data_dir / 'vendor/twoyi-hwc/hwc.log'
+        hwc_log.parent.mkdir(parents=True)
+        hwc_log.touch()
         # QEMU's /proc/self/exe names the shim. The image's ld.config.txt
         # assigns /data to [system], while /shim selects the fallback lookup.
         cmd.extend(['--bind', str(data_dir), '/data', '--bind', str(capture), '/capture',
@@ -94,9 +99,13 @@ def trace(args):
             cmd.extend(['--bind', str(descriptor), '/dev/twoyi-display',
                         '--ro-bind', str(args.display_caps), '/odm/lib64/display-caps.so',
                         '--setenv', 'TWOYI_QEMU_DISPLAY', '1'])
+        buffer_store = None
+        if args.gralloc_capture:
+            from qemu_gralloc import gralloc_capture
+            buffer_store = stack.enter_context(gralloc_capture(cmd, tmp, capture))
         if args.gfx_capture:
             from qemu_gfxstream import gfx_capture
-            stack.enter_context(gfx_capture(cmd, tmp, capture))
+            stack.enter_context(gfx_capture(cmd, tmp, capture, buffer_store))
         path = tmp + '/logdw'
         log.bind(path)
         log.settimeout(0.1)
@@ -142,6 +151,8 @@ def trace(args):
                     reader.join()
         with (capture / 'kmsg_debug').open('xb') as saved:
             saved.write(debug.read_bytes())
+        with (capture / 'hwc.log').open('xb') as saved:
+            saved.write(hwc_log.read_bytes())
         exports = data_dir / 'system/environ/classpath'
         if exports.resolve() == exports and exports.is_file():
             with (capture / 'classpath').open('xb') as saved:
@@ -169,7 +180,9 @@ if __name__ == '__main__':
     parser.add_argument('--vbinder-probe', type=Path, nargs=2, metavar=('LAUNCHER', 'PROBE'),
                         help='start guest Binder server and client alongside init in the private namespace')
     parser.add_argument('--gfx-capture', action='store_true',
-                        help='trace gfxstream 1.6 and use host Vulkan for instance creation and device enumeration')
+                        help='trace gfxstream 1.6 using host Vulkan, including shared memory diagnostics')
+    parser.add_argument('--gralloc-capture', action='store_true',
+                        help='serve sealed RGBA/RGBX memfds for guest gralloc diagnostics')
     parser.add_argument('--ipa', type=Path, default=WORK / 'dl/twoyi_1.5.1.ipa')
     parser.add_argument('--qemu', type=Path, default=WORK / 'tools/qemu-user-10.0.13/qemu-aarch64')
     args = parser.parse_args()

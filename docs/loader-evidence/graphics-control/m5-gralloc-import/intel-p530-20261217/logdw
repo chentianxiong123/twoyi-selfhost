@@ -1,0 +1,762 @@
+libc failed to connect to tombstoned: No such file or directory
+VBINDER /dev/vbinder running, pid: 9
+
+ashmem guest functional profile: FUTURE_WRITE is not required by memfd probe
+vbinder guest functional profile: Binder backing has no FUTURE_WRITE guarantee
+servicemanager twoyi servicemanager: explicit no-MAC UID/PID profile
+VBINDER binder ioctl unknown: :1075339789
+ENS	   121035042 ����
+derive_classpath ParseFragments for bootclasspath
+derive_classpath ReadClasspathFragment /apex/com.android.art/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /system/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.adservices/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.appsearch/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.btservices/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.conscrypt/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.ipsec/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.media/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.mediaprovider/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.ondevicepersonalization/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.os.statsd/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.permission/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.scheduling/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.sdkext/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.tethering/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.uwb/etc/classpaths/bootclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.wifi/etc/classpaths/bootclasspath.pb
+derive_classpath ParseFragments for systemserverclasspath
+derive_classpath ReadClasspathFragment /system/etc/classpaths/systemserverclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.adservices/etc/classpaths/systemserverclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.appsearch/etc/classpaths/systemserverclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.art/etc/classpaths/systemserverclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.btservices/etc/classpaths/systemserverclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.media/etc/classpaths/systemserverclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.os.statsd/etc/classpaths/systemserverclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.permission/etc/classpaths/systemserverclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.scheduling/etc/classpaths/systemserverclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.tethering/etc/classpaths/systemserverclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.uwb/etc/classpaths/systemserverclasspath.pb
+derive_classpath ReadClasspathFragment /apex/com.android.wifi/etc/classpaths/systemserverclasspath.pb
+derive_classpath WriteClasspathExports /data/system/environ/classpath
+derive_classpath WriteClasspathExports content
+export BOOTCLASSPATH /apex/com.android.art/javalib/core-oj.jar:/apex/com.android.art/javalib/core-libart.jar:/apex/com.android.art/javalib/okhttp.jar:/apex/com.android.art/javalib/bouncycastle.jar:/apex/com.android.art/javalib/apache-xml.jar:/system/framework/framework.jar:/system/framework/framework-graphics.jar:/system/framework/ext.jar:/system/framework/telephony-common.jar:/system/framework/voip-common.jar:/system/framework/ims-common.jar:/apex/com.android.i18n/javalib/core-icu4j.jar:/apex/com.android.adservices/javalib/framework-adservices.jar:/apex/com.android.adservices/javalib/framework-sdksandbox.jar:/apex/com.android.appsearch/javalib/framework-appsearch.jar:/apex/com.android.btservices/javalib/framework-bluetooth.jar:/apex/com.android.conscrypt/javalib/conscrypt.jar:/apex/com.android.ipsec/javalib/android.net.ipsec.ike.jar:/apex/com.android.media/javalib/updatable-media.jar:/apex/com.android.mediaprovider/javalib/framework-mediaprovider.jar:/apex/com.android.ondevicepersonalization/javalib/framework-ondevicepersonalization.jar:/apex/com.android.os.statsd/javalib/framework-statsd.jar:/apex/com.android.permission/javalib/framework-permission.jar:/apex/com.android.permission/javalib/framework-permission-s.jar:/apex/com.android.scheduling/javalib/framework-scheduling.jar:/apex/com.android.sdkext/javalib/framework-sdkextensions.jar:/apex/com.android.tethering/javalib/framework-connectivity.jar:/apex/com.android.tethering/javalib/framework-connectivity-t.jar:/apex/com.android.tethering/javalib/framework-tethering.jar:/apex/com.android.uwb/javalib/framework-uwb.jar:/apex/com.android.wifi/javalib/framework-wifi.jar
+export DEX2OATBOOTCLASSPATH /apex/com.android.art/javalib/core-oj.jar:/apex/com.android.art/javalib/core-libart.jar:/apex/com.android.art/javalib/okhttp.jar:/apex/com.android.art/javalib/bouncycastle.jar:/apex/com.android.art/javalib/apache-xml.jar:/system/framework/framework.jar:/system/framework/framework-graphics.jar:/system/framework/ext.jar:/system/framework/telephony-common.jar:/system/framework/voip-common.jar:/system/framework/ims-common.jar:/apex/com.android.i18n/javalib/core-icu4j.jar
+export SYSTEMSERVERCLASSPATH /system/framework/com.android.location.provider.jar:/system/framework/services.jar:/apex/com.android.adservices/javalib/service-adservices.jar:/apex/com.android.adservices/javalib/service-sdksandbox.jar:/apex/com.android.appsearch/javalib/service-appsearch.jar:/apex/com.android.art/javalib/service-art.jar:/apex/com.android.media/javalib/service-media-s.jar:/apex/com.android.permission/javalib/service-permission.jar
+export STANDALONE_SYSTEMSERVER_JARS /apex/com.android.btservices/javalib/service-bluetooth.jar:/apex/com.android.os.statsd/javalib/service-statsd.jar:/apex/com.android.scheduling/javalib/service-scheduling.jar:/apex/com.android.tethering/javalib/service-connectivity.jar:/apex/com.android.uwb/javalib/service-uwb.jar:/apex/com.android.wifi/javalib/service-wifi.jar
+
+installd installd firing up
+cutils Failed to read /data/misc/installd/layout_version: No such file or directory
+installd Assuming that device has multi-user storage layout; upgrade no longer supported
+cutils Failed to chown(/data/misc/user/0, 1000, 9997): Invalid argument
+installd Failed to setup misc for user 0
+installd Could not create directories; exiting.
+
+VHWBINDER /dev/hwbinder running, pid: 20
+
+ashmem guest functional profile: FUTURE_WRITE is not required by memfd probe
+vhwbinder guest functional profile: Binder backing has no FUTURE_WRITE guarantee
+hwservicemanager twoyi-guest/no-selinux-mac: HwServiceManager same-UID publish/list uid=0; user0 ordinary-app mapper/allocator lookup enabled
+hwservicemanager getFrameworkHalManifest: Reading VINTF information.
+hwservicemanager getDeviceHalManifest: Reading VINTF information.
+hwservicemanager getDeviceHalManifest: Successfully processed VINTF information
+hwservicemanager getFrameworkHalManifest: Successfully processed VINTF information
+VHWBINDER binder ioctl unknown: :1075339789
+ENS	   121035042 ����
+hwservicemanager hwservicemanager is ready now.
+ashmem guest functional profile: FUTURE_WRITE is not required by memfd probe
+vhwbinder guest functional profile: Binder backing has no FUTURE_WRITE guarantee
+android.hardware.configstore@1.1-service twoyi-guest/no-seccomp: configstore runs without minijail isolation
+cutils-trace Error opening trace file: No such file or directory (2)
+cutils-trace Error opening trace file: No such file or directory (2)
+HidlServiceManagement Registered android.hardware.configstore@1.1::ISurfaceFlingerConfigs/default
+HidlServiceManagement Removing namespace from process name android.hardware.configstore@1.1-service to configstore@1.1-service.
+AndroidRuntime >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+
+  ,��
+AndroidRuntime Using dalvik.vm.boot-image: '-Ximage:/system/framework/boot.art:/system/framework/boot-framework.art'
+
+AndroidRuntime Leaving lock profiling enabled
+cutils-trace Error opening trace file: No such file or directory (2)
+zygote64 ART APEX data files are untrusted.
+zygote64 Core platform API reporting enabled, enforcing=false
+zygote64 Jdwp options given when jdwp is disabled! You probably want to enable jdwp with one of:
+  -Xplugin:libopenjdkjvmti.so -agentpath:libjdwp.so=suspend=n,server=y
+  -XjdwpProvider:adbconnection -XjdwpOptions:suspend=n,server=y
+zygote64 Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+zygote64 I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt70l.dat
+Zygote Installed AndroidKeyStoreProvider in 233ms.
+zygote64 Explicit concurrent copying GC freed 7492(511KB) AllocSpace objects, 0(0B) LOS objects, 98% free, 276KB/24MB, paused 2.543ms,834us total 49.216ms
+zygote64 Explicit concurrent copying GC freed 21(36KB) AllocSpace objects, 0(0B) LOS objects, 98% free, 272KB/24MB, paused 856us,130us total 18.242ms
+Zygote64Timing PostZygoteInitGC took to complete: 82ms
+Zygote64Timing ZygoteInit took to complete: 416ms
+Zygote twoyi-guest/no-mount-namespace: inheriting guest filesystem view
+zygote64 open() failed for /dev/cgroup_info/cgroup.rc: No such file or directory
+libprocessgroup CgroupMap::LoadRcFile called for [27] failed
+libprocessgroup Failed to read task profiles from /etc/task_profiles.json
+libprocessgroup Loading /etc/task_profiles.json for [27] failed
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller memory is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller memory is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller memory is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller memory is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller memory is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller memory is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller memory is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller memory is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller cpu is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller cpu is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller cpu is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup Controller freezer is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpu is not found
+libprocessgroup SetAttribute: unknown attribute: FreezerState
+libprocessgroup SetAttribute: unknown attribute: FreezerState
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpu is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpu is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpu is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpu is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpu is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpu is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpu is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpu is not found
+libprocessgroup SetAttribute: unknown attribute: UClampLatencySensitive
+libprocessgroup SetAttribute: unknown attribute: UClampLatencySensitive
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller blkio is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller blkio is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller blkio is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller blkio is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller cpuset is not found
+libprocessgroup SetAttribute: unknown attribute: MemSoftLimit
+libprocessgroup SetAttribute: unknown attribute: MemSwappiness
+libprocessgroup SetAttribute: unknown attribute: MemSoftLimit
+libprocessgroup SetAttribute: unknown attribute: MemSwappiness
+libprocessgroup CgroupMap::FindController called for [27] failed, RC file was not initialized properly
+libprocessgroup JoinCgroup: controller memory is not found
+Zygote Forked child process 82
+Zygote System server process 82 has been created
+Zygote twoyi-guest/no-mount-namespace: system_server uid=1000 gid=1000 mount_external=1 inherits guest filesystem view
+Zygote Accepting command socket connections
+hwservicemanager getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+hwservicemanager getTransport: Cannot find entry android.hardware.graphics.mapper@3.0::IMapper/default in either framework or device VINTF manifest.
+hwservicemanager getTransport: Cannot find entry android.hardware.graphics.allocator@4.0::IAllocator/default in either framework or device VINTF manifest.
+servicemanager getDeviceHalManifest: Reading VINTF information.
+servicemanager getDeviceHalManifest: Successfully processed VINTF information
+servicemanager getFrameworkHalManifest: Reading VINTF information.
+servicemanager getFrameworkHalManifest: Successfully processed VINTF information
+servicemanager Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+hwservicemanager getTransport: Cannot find entry android.hardware.graphics.allocator@3.0::IAllocator/default in either framework or device VINTF manifest.
+system_server Failed to upload odrefresh metrics: metrics file '/data/misc/odrefresh/odrefresh-metrics.txt' could not be opened: No such file or directory
+ashmem guest functional profile: FUTURE_WRITE is not required by memfd probe
+vbinder guest functional profile: Binder backing has no FUTURE_WRITE guarantee
+SystemServerTiming InitBeforeStartServices
+      +��     +��
+SystemServer persist.sys.timezone is not valid (); setting to GMT.
+SystemServer Entered the Android system server!
+  ;��
+Process twoyi-guest/default-nice: pid=82 tid=82 requested=-2 effective=0 count=1
+servicemanager Could not find android.hardware.graphics.composer3.IComposer/default in the VINTF manifest.
+hwservicemanager getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+hwservicemanager getTransport: Cannot find entry android.hardware.graphics.mapper@3.0::IMapper/default in either framework or device VINTF manifest.
+libc Unable to set property "ctl.start" to "bootanim": error code: 0x20
+hwservicemanager getTransport: Cannot find entry android.frameworks.displayservice@1.0::IDisplayService/default in either framework or device VINTF manifest.
+�        display
+SystemServerInitThreadPool Creating instance with 1 threads
+Typeface Preloading /system/fonts/Roboto-Regular.ttf
+Typeface Preloading /system/fonts/RobotoStatic-Regular.ttf
+SystemServerTiming InitBeforeStartServices took to complete: 1258ms
+SystemServerTiming StartServices
+SystemServerTiming startBootstrapServices
+SystemServer twoyi-guest/bringup-minimal: enabled; peripheral services are unavailable; no substitute Binder services; core phases retained
+SystemServer twoyi-guest/bringup-minimal: retaining real SensorService for WMS/Display native sensor lookup; no sensor hardware claim
+SystemServerTiming StartWatchdog
+Process twoyi-guest/default-nice: pid=82 tid=113 requested=-2 effective=0 count=2
+Process twoyi-guest/default-nice: pid=82 tid=115 requested=-3 effective=0 count=1
+Process twoyi-guest/default-nice: pid=82 tid=116 requested=-4 effective=0 count=1
+Process twoyi-guest/default-nice: pid=82 tid=117 requested=-4 effective=0 count=2
+SystemServerTiming StartWatchdog took to complete: 29ms
+SystemServer Reading configuration...
+SystemServerTiming ReadingSystemConfig
+SystemServerTiming ReadingSystemConfig took to complete: 9ms
+SystemServerTiming PlatformCompat
+SystemServerTimingAsync InitThreadPoolExec:ReadingSystemConfig
+SystemServerInitThreadPool Started executing ReadingSystemConfig
+CompatConfig Found a config file: /system/etc/compatconfig/calendar-provider-compat-config.xml
+SystemConfig Reading permissions from /system/etc/sysconfig/twoyi-boot-receivers.xml
+CompatConfig Adding: com.android.server.compat.config.Change@3d5b599
+CompatConfig Found a config file: /system/etc/compatconfig/services-platform-compat-config.xml
+incfs Initial API level of the device: 33
+incfs ro.incremental.enable: on
+incfs isFsAvailable: false
+CompatConfig Adding: com.android.server.compat.config.Change@2939c3f
+CompatConfig Adding: com.android.server.compat.config.Change@a2ee90c
+CompatConfig Adding: com.android.server.compat.config.Change@c431255
+CompatConfig Adding: com.android.server.compat.config.Change@ae2e46a
+CompatConfig Adding: com.android.server.compat.config.Change@82fbd5b
+CompatConfig Adding: com.android.server.compat.config.Change@76789f8
+CompatConfig Adding: com.android.server.compat.config.Change@ef7ed1
+CompatConfig Adding: com.android.server.compat.config.Change@542dd36
+CompatConfig Adding: com.android.server.compat.config.Change@aa2d437
+CompatConfig Adding: com.android.server.compat.config.Change@d874da4
+CompatConfig Adding: com.android.server.compat.config.Change@d1c370d
+CompatConfig Adding: com.android.server.compat.config.Change@ed796c2
+CompatConfig Adding: com.android.server.compat.config.Change@dc67cd3
+CompatConfig Adding: com.android.server.compat.config.Change@5bda010
+CompatConfig Adding: com.android.server.compat.config.Change@4e23709
+CompatConfig Adding: com.android.server.compat.config.Change@b0c5d0e
+CompatConfig Adding: com.android.server.compat.config.Change@f72132f
+CompatConfig Adding: com.android.server.compat.config.Change@ac4ad3c
+CompatConfig Adding: com.android.server.compat.config.Change@aee3ac5
+CompatConfig Adding: com.android.server.compat.config.Change@6b53c1a
+CompatConfig Adding: com.android.server.compat.config.Change@996b34b
+CompatConfig Adding: com.android.server.compat.config.Change@6cd6128
+CompatConfig Adding: com.android.server.compat.config.Change@5fcbe41
+CompatConfig Adding: com.android.server.compat.config.Change@5daffe6
+CompatConfig Adding: com.android.server.compat.config.Change@a1b3927
+CompatConfig Adding: com.android.server.compat.config.Change@42b67d4
+CompatConfig Adding: com.android.server.compat.config.Change@215fd7d
+CompatConfig Adding: com.android.server.compat.config.Change@2473472
+CompatConfig Adding: com.android.server.compat.config.Change@c7840c3
+CompatConfig Adding: com.android.server.compat.config.Change@cc12d40
+CompatConfig Adding: com.android.server.compat.config.Change@989f479
+CompatConfig Adding: com.android.server.compat.config.Change@6d025be
+CompatConfig Adding: com.android.server.compat.config.Change@114261f
+CompatConfig Adding: com.android.server.compat.config.Change@42bdd6c
+CompatConfig Adding: com.android.server.compat.config.Change@1ac5f35
+CompatConfig Adding: com.android.server.compat.config.Change@364dfca
+CompatConfig Adding: com.android.server.compat.config.Change@e5f053b
+CompatConfig Adding: com.android.server.compat.config.Change@8af6458
+CompatConfig Adding: com.android.server.compat.config.Change@750b9b1
+CompatConfig Adding: com.android.server.compat.config.Change@5d92e96
+CompatConfig Adding: com.android.server.compat.config.Change@7aeba17
+CompatConfig Adding: com.android.server.compat.config.Change@6e26e04
+CompatConfig Adding: com.android.server.compat.config.Change@7063fed
+CompatConfig Adding: com.android.server.compat.config.Change@3719e22
+CompatConfig Adding: com.android.server.compat.config.Change@5dae0b3
+CompatConfig Adding: com.android.server.compat.config.Change@c1a6670
+CompatConfig Adding: com.android.server.compat.config.Change@d13ede9
+CompatConfig Adding: com.android.server.compat.config.Change@f2f7a6e
+CompatConfig Adding: com.android.server.compat.config.Change@d98d50f
+CompatConfig Adding: com.android.server.compat.config.Change@397799c
+CompatConfig Adding: com.android.server.compat.config.Change@9347fa5
+CompatConfig Adding: com.android.server.compat.config.Change@8dccf7a
+CompatConfig Adding: com.android.server.compat.config.Change@f97b32b
+CompatConfig Adding: com.android.server.compat.config.Change@a709388
+CompatConfig Adding: com.android.server.compat.config.Change@2127121
+CompatConfig Adding: com.android.server.compat.config.Change@d86946
+CompatConfig Adding: com.android.server.compat.config.Change@e5c5707
+CompatConfig Adding: com.android.server.compat.config.Change@63f6034
+CompatConfig Adding: com.android.server.compat.config.Change@483fe5d
+CompatConfig Adding: com.android.server.compat.config.Change@ca1d3d2
+CompatConfig Adding: com.android.server.compat.config.Change@5dd5ca3
+CompatConfig Adding: com.android.server.compat.config.Change@a8c4ba0
+CompatConfig Adding: com.android.server.compat.config.Change@a872359
+CompatConfig Adding: com.android.server.compat.config.Change@8255b1e
+CompatConfig Adding: com.android.server.compat.config.Change@df1fff
+CompatConfig Found a config file: /system/etc/compatconfig/contacts-provider-platform-compat-config.xml
+CompatConfig Found a config file: /system/etc/compatconfig/TeleService-platform-compat-config.xml
+CompatConfig Adding: com.android.server.compat.config.Change@fc80b2a
+CompatConfig Adding: com.android.server.compat.config.Change@80fbd1b
+CompatConfig Adding: com.android.server.compat.config.Change@833eeb8
+CompatConfig Adding: com.android.server.compat.config.Change@b28e491
+CompatConfig Adding: com.android.server.compat.config.Change@f33aff6
+CompatConfig Adding: com.android.server.compat.config.Change@6e30ff7
+SystemConfig Reading permissions from /system/etc/sysconfig/preinstalled-packages-com.android.providers.media.module.xml
+CompatConfig Found a config file: /system/etc/compatconfig/documents-ui-compat-config.xml
+CompatConfig Adding: com.android.server.compat.config.Change@e2d582
+CompatConfig Found a config file: /system/etc/compatconfig/framework-platform-compat-config.xml
+SystemConfig Reading permissions from /system/etc/permissions/com.android.mediadrm.signer.xml
+SystemConfig Ignore shared library com.android.mediadrm.signer: /system/framework/com.android.mediadrm.signer.jar does not exist
+SystemConfig Reading permissions from /system/etc/permissions/com.android.intentresolver.xml
+CompatConfig Adding: com.android.server.compat.config.Change@a6cc7ce
+CompatConfig Adding: com.android.server.compat.config.Change@c8606ef
+CompatConfig Adding: com.android.server.compat.config.Change@707f5fc
+CompatConfig Adding: com.android.server.compat.config.Change@83eb485
+CompatConfig Adding: com.android.server.compat.config.Change@19192da
+CompatConfig Adding: com.android.server.compat.config.Change@456230b
+CompatConfig Adding: com.android.server.compat.config.Change@cdc75e8
+CompatConfig Adding: com.android.server.compat.config.Change@f3b1401
+CompatConfig Adding: com.android.server.compat.config.Change@60602a6
+CompatConfig Adding: com.android.server.compat.config.Change@7c1e4e7
+CompatConfig Adding: com.android.server.compat.config.Change@2f70894
+CompatConfig Adding: com.android.server.compat.config.Change@e43ef3d
+CompatConfig Adding: com.android.server.compat.config.Change@bffa332
+CompatConfig Adding: com.android.server.compat.config.Change@a3de883
+CompatConfig Adding: com.android.server.compat.config.Change@1861a00
+CompatConfig Adding: com.android.server.compat.config.Change@e054239
+CompatConfig Adding: com.android.server.compat.config.Change@380c07e
+CompatConfig Adding: com.android.server.compat.config.Change@7ec89df
+CompatConfig Adding: com.android.server.compat.config.Change@332d62c
+CompatConfig Adding: com.android.server.compat.config.Change@beec8f5
+CompatConfig Adding: com.android.server.compat.config.Change@864668a
+CompatConfig Adding: com.android.server.compat.config.Change@2b9e4fb
+CompatConfig Adding: com.android.server.compat.config.Change@20d2918
+CompatConfig Adding: com.android.server.compat.config.Change@2afff71
+CompatConfig Adding: com.android.server.compat.config.Change@72a6156
+CompatConfig Adding: com.android.server.compat.config.Change@537d5d7
+CompatConfig Adding: com.android.server.compat.config.Change@e7421ad
+CompatConfig Adding: com.android.server.compat.config.Change@2833ce2
+SystemConfig Reading permissions from /system/etc/permissions/privapp_allowlist_com.android.adservices.api.xml
+CompatConfig Adding: com.android.server.compat.config.Change@739f873
+CompatConfig Adding: com.android.server.compat.config.Change@9540330
+CompatConfig Adding: com.android.server.compat.config.Change@8de2ba9
+CompatConfig Adding: com.android.server.compat.config.Change@59c452e
+CompatConfig Adding: com.android.server.compat.config.Change@31a8cf
+CompatConfig Adding: com.android.server.compat.config.Change@5ae225c
+CompatConfig Adding: com.android.server.compat.config.Change@8c4d965
+CompatConfig Adding: com.android.server.compat.config.Change@f2b863a
+CompatConfig Adding: com.android.server.compat.config.Change@34a02eb
+CompatConfig Adding: com.android.server.compat.config.Change@290848
+CompatConfig Adding: com.android.server.compat.config.Change@1aea6e1
+CompatConfig Adding: com.android.server.compat.config.Change@13bcc06
+CompatConfig Adding: com.android.server.compat.config.Change@143e2c7
+CompatConfig Adding: com.android.server.compat.config.Change@5ea60f4
+CompatConfig Adding: com.android.server.compat.config.Change@f0dd01d
+CompatConfig Adding: com.android.server.compat.config.Change@c11e463
+CompatConfig Adding: com.android.server.compat.config.Change@ec69860
+SystemConfig Reading permissions from /system/etc/permissions/privapp-permissions-platform.xml
+CompatConfig Adding: com.android.server.compat.config.Change@73c5119
+CompatConfig Adding: com.android.server.compat.config.Change@7ba55de
+CompatConfig Adding: com.android.server.compat.config.Change@83463bf
+CompatConfig Adding: com.android.server.compat.config.Change@96cda8c
+CompatConfig Adding: com.android.server.compat.config.Change@237e5d5
+CompatConfig Adding: com.android.server.compat.config.Change@191f1ea
+CompatConfig Adding: com.android.server.compat.config.Change@7d57cdb
+CompatConfig Adding: com.android.server.compat.config.Change@e531378
+CompatConfig Adding: com.android.server.compat.config.Change@1e0a51
+CompatConfig Adding: com.android.server.compat.config.Change@f9542b6
+CompatConfig Adding: com.android.server.compat.config.Change@ba50bb7
+CompatConfig Adding: com.android.server.compat.config.Change@561ef24
+CompatConfig Adding: com.android.server.compat.config.Change@b67fa8d
+CompatConfig Adding: com.android.server.compat.config.Change@faad442
+CompatConfig Adding: com.android.server.compat.config.Change@574ac53
+CompatConfig Adding: com.android.server.compat.config.Change@a60d990
+CompatConfig Adding: com.android.server.compat.config.Change@2e6b289
+CompatConfig Adding: com.android.server.compat.config.Change@595f28e
+CompatConfig Adding: com.android.server.compat.config.Change@893baaf
+CompatConfig Adding: com.android.server.compat.config.Change@c21febc
+CompatConfig Adding: com.android.server.compat.config.Change@77eee45
+CompatConfig Adding: com.android.server.compat.config.Change@c02a99a
+CompatConfig Adding: com.android.server.compat.config.Change@3eb52cb
+CompatConfig Adding: com.android.server.compat.config.Change@26e4aa8
+CompatConfig Adding: com.android.server.compat.config.Change@9a529c1
+CompatConfig Adding: com.android.server.compat.config.Change@a51c566
+CompatConfig Adding: com.android.server.compat.config.Change@1da50a7
+CompatConfig Adding: com.android.server.compat.config.Change@6b16954
+CompatConfig Adding: com.android.server.compat.config.Change@299a0fd
+CompatConfig Adding: com.android.server.compat.config.Change@b24d1f2
+CompatConfig Adding: com.android.server.compat.config.Change@9d15043
+CompatConfig Adding: com.android.server.compat.config.Change@b65c6c0
+CompatConfig Adding: com.android.server.compat.config.Change@5644ff9
+CompatConfig Adding: com.android.server.compat.config.Change@faa1b3e
+CompatConfig Adding: com.android.server.compat.config.Change@faead9f
+CompatConfig Adding: com.android.server.compat.config.Change@e408eec
+CompatConfig Adding: com.android.server.compat.config.Change@390f2b5
+CompatConfig Adding: com.android.server.compat.config.Change@ba8ad4a
+CompatConfig Adding: com.android.server.compat.config.Change@cda84bb
+CompatConfig Adding: com.android.server.compat.config.Change@11dadd8
+CompatConfig Adding: com.android.server.compat.config.Change@1ab0531
+CompatConfig Adding: com.android.server.compat.config.Change@64c5416
+CompatConfig Adding: com.android.server.compat.config.Change@f22b197
+CompatConfig Adding: com.android.server.compat.config.Change@5abcf84
+CompatConfig Adding: com.android.server.compat.config.Change@779c36d
+CompatConfig Adding: com.android.server.compat.config.Change@bb19ba2
+CompatConfig Adding: com.android.server.compat.config.Change@956d033
+CompatConfig Adding: com.android.server.compat.config.Change@7d85ff0
+CompatConfig Adding: com.android.server.compat.config.Change@7fc2969
+CompatConfig Adding: com.android.server.compat.config.Change@b31cfee
+CompatConfig Adding: com.android.server.compat.config.Change@1a43c8f
+CompatConfig Adding: com.android.server.compat.config.Change@2fb8b1c
+CompatConfig Adding: com.android.server.compat.config.Change@d24f325
+CompatConfig Adding: com.android.server.compat.config.Change@e6efcfa
+CompatConfig Adding: com.android.server.compat.config.Change@9b212ab
+CompatConfig Adding: com.android.server.compat.config.Change@dc43d08
+CompatConfig Found a config file: /system/etc/compatconfig/icu4j-platform-compat-config.xml
+CompatConfig Adding: com.android.server.compat.config.Change@51feec6
+CompatConfig Found a config file: /system/system_ext/etc/compatconfig/settings-platform-compat-config.xml
+CompatConfig Adding: com.android.server.compat.config.Change@8e421b4
+CompatConfig No directory /apex/com.android.media/etc/compatconfig, skipping
+SystemConfig Reading permissions from /system/etc/permissions/android.test.base.xml
+CompatConfig No directory /apex/com.android.sdkext/etc/compatconfig, skipping
+CompatConfig No directory /apex/com.android.tzdata/etc/compatconfig, skipping
+SystemConfig Ignore shared library android.test.base: /system/framework/android.test.base.jar does not exist
+CompatConfig Found a config file: /apex/com.android.tethering/etc/compatconfig/connectivity-platform-compat-config.xml
+CompatConfig Adding: com.android.server.compat.config.Change@c7ba520
+SystemConfig Reading permissions from /system/etc/permissions/android.software.input_methods.xml
+CompatConfig Found a config file: /apex/com.android.wifi/etc/compatconfig/wifi-compat-config.xml
+SystemConfig Reading permissions from /system/etc/permissions/org.apache.http.legacy.xml
+CompatConfig Adding: com.android.server.compat.config.Change@853677f
+SystemConfig Ignore shared library org.apache.http.legacy: /system/framework/org.apache.http.legacy.jar does not exist
+CompatConfig Adding: com.android.server.compat.config.Change@45f34c
+SystemConfig Reading permissions from /system/etc/permissions/com.android.location.provider.xml
+CompatConfig No directory /apex/com.android.vndk.v33/etc/compatconfig, skipping
+CompatConfig No directory /apex/com.android.uwb/etc/compatconfig, skipping
+CompatConfig Found a config file: /apex/com.android.mediaprovider/etc/compatconfig/media-provider-platform-compat-config.xml
+SystemConfig Reading permissions from /system/etc/permissions/com.android.documentsui.xml
+CompatConfig Adding: com.android.server.compat.config.Change@a84f838
+CompatConfig Adding: com.android.server.compat.config.Change@18ef011
+CompatConfig Adding: com.android.server.compat.config.Change@5279576
+CompatConfig Adding: com.android.server.compat.config.Change@a8c777
+CompatConfig Adding: com.android.server.compat.config.Change@1ad5fe4
+CompatConfig Adding: com.android.server.compat.config.Change@8617c4d
+CompatConfig Adding: com.android.server.compat.config.Change@5ef9302
+SystemConfig Reading permissions from /system/etc/permissions/privapp_allowlist_com.android.providers.media.module.xml
+CompatConfig No directory /apex/com.android.adservices/etc/compatconfig, skipping
+CompatConfig No directory /apex/com.android.ipsec/etc/compatconfig, skipping
+CompatConfig No directory /apex/com.android.scheduling/etc/compatconfig, skipping
+CompatConfig No directory /apex/com.android.conscrypt/etc/compatconfig, skipping
+CompatConfig Found a config file: /apex/com.android.btservices/etc/compatconfig/bluetooth-compat-config.xml
+SystemConfig Reading permissions from /system/etc/permissions/com.android.networkstack.xml
+CompatConfig Adding: com.android.server.compat.config.Change@347dd4e
+CompatConfig No directory /apex/com.android.permission/etc/compatconfig, skipping
+SystemConfig Reading permissions from /system/etc/permissions/platform.xml
+CompatConfig No directory /apex/com.android.extservices/etc/compatconfig, skipping
+CompatConfig Found a config file: /apex/com.android.art/etc/compatconfig/libcore-platform-compat-config.xml
+CompatConfig Adding: com.android.server.compat.config.Change@e6ee805
+CompatConfig Adding: com.android.server.compat.config.Change@8c8805a
+CompatConfig Adding: com.android.server.compat.config.Change@416428b
+CompatConfig Adding: com.android.server.compat.config.Change@842df68
+CompatConfig Adding: com.android.server.compat.config.Change@6faff81
+CompatConfig Adding: com.android.server.compat.config.Change@17e4826
+CompatConfig No directory /apex/com.android.adbd/etc/compatconfig, skipping
+CompatConfig No directory /apex/com.android.appsearch/etc/compatconfig, skipping
+CompatConfig No directory /apex/com.android.ondevicepersonalization/etc/compatconfig, skipping
+CompatConfig No directory /apex/com.android.runtime/etc/compatconfig, skipping
+CompatConfig No directory /apex/com.android.os.statsd/etc/compatconfig, skipping
+CompatConfig No directory /apex/com.android.i18n/etc/compatconfig, skipping
+SystemConfig Ignore shared library android.test.base: /system/framework/android.test.base.jar does not exist
+SystemConfig Ignore shared library android.test.mock: /system/framework/android.test.mock.jar does not exist
+SystemConfig Ignore shared library android.test.runner: /system/framework/android.test.runner.jar does not exist
+SystemConfig Ignore shared library android.hidl.base-V1.0-java: /system/framework/android.hidl.base-V1.0-java.jar does not exist
+SystemConfig Ignore shared library android.hidl.manager-V1.0-java: /system/framework/android.hidl.manager-V1.0-java.jar does not exist
+SystemConfig Reading permissions from /vendor/etc/permissions/android.hardware.hardware_keystore.xml
+SystemConfig Reading permissions from /vendor/etc/permissions/android.hardware.camera.any.xml
+SystemServerTiming PlatformCompat took to complete: 92ms
+SystemServerTiming StartFileIntegrityService
+SystemServiceManager Starting com.android.server.security.FileIntegrityService
+SystemConfig No directory /system_ext/etc/sysconfig, skipping
+SystemConfig Reading permissions from /system_ext/etc/permissions/com.android.systemui.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.sensor.light.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.location.gps.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.audio.output.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/com.android.settings.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.wifi.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.microphone.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.sensor.accelerometer.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.screen.portrait.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.bluetooth.xml
+SystemServerTiming StartFileIntegrityService took to complete: 17ms
+SystemServerTiming StartInstaller
+SystemServiceManager Starting com.android.server.pm.Installer
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.touchscreen.multitouch.jazzhand.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.software.app_widgets.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.bluetooth_le.xml
+Installer installd not found; trying again
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.sensor.compass.xml
+SystemConfig Reading permissions from /system_ext/etc/permissions/android.hardware.sensor.proximity.xml
+Process twoyi-guest/default-nice: pid=82 tid=120 requested=10 effective=0 count=1
+SystemServerTiming StartInstaller took to complete: 8ms
+SystemServerTiming DeviceIdentifiersPolicyService
+SystemServiceManager Starting com.android.server.os.DeviceIdentifiersPolicyService
+SystemConfig Reading permissions from /apex/com.android.tethering/etc/permissions/permissions.xml
+SystemServerTiming DeviceIdentifiersPolicyService took to complete: 4ms
+SystemServerTiming UriGrantsManagerService
+SystemServiceManager Starting com.android.server.uri.UriGrantsManagerService$Lifecycle
+SystemConfig Reading permissions from /apex/com.android.mediaprovider/etc/permissions/privapp_allowlist_com.android.providers.media.module.xml
+SystemConfig Reading permissions from /apex/com.android.adservices/etc/permissions/privapp_allowlist_com.android.adservices.api.xml
+SystemConfig Reading permissions from /apex/com.android.ipsec/etc/permissions/android.net.ipsec.ike.xml
+SystemConfig Reading permissions from /apex/com.android.btservices/etc/permissions/privapp_allowlist_com.android.bluetooth.xml
+SystemServerTiming UriGrantsManagerService took to complete: 8ms
+SystemServerTiming StartPowerStatsService
+SystemServiceManager Starting com.android.server.powerstats.PowerStatsService
+SystemConfig Reading permissions from /apex/com.android.permission/etc/permissions/privapp_allowlist_com.android.permissioncontroller.xml
+servicemanager Could not find android.hardware.power.stats.IPowerStats/default in the VINTF manifest.
+SystemConfig Reading permissions from /apex/com.android.extservices/etc/permissions/privapp_allowlist_android.ext.services.xml
+ashmem guest functional profile: FUTURE_WRITE is not required by memfd probe
+SystemConfig Failed to read public libraries file /vendor/etc/public.libraries.txt
+java.io.FileNotFoundException: /vendor/etc/public.libraries.txt: open failed: ENOENT (No such file or directory)
+	at libcore.io.IoBridge.open(IoBridge.java:574)
+	at java.io.FileInputStream.<init>(FileInputStream.java:160)
+	at java.io.FileReader.<init>(FileReader.java:75)
+	at com.android.server.SystemConfig.readPublicLibrariesListFile(SystemConfig.java:1825)
+	at com.android.server.SystemConfig.readPublicNativeLibrariesList(SystemConfig.java:1807)
+	at com.android.server.SystemConfig.<init>(SystemConfig.java:605)
+	at com.android.server.SystemConfig.getInstance(SystemConfig.java:369)
+	at com.android.server.SystemServer$$ExternalSyntheticLambda2.run(Unknown Source:0)
+	at com.android.server.SystemServerInitThreadPool.lambda$submitTask$0(SystemServerInitThreadPool.java:106)
+	at com.android.server.SystemServerInitThreadPool.$r8$lambda$aGlXt69ihU44Qi7EB_RNeu8pnrY(Unknown Source:0)
+	at com.android.server.SystemServerInitThreadPool$$ExternalSyntheticLambda0.run(Unknown Source:6)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:463)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1137)
+	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:637)
+	at com.android.internal.util.ConcurrentUtils$1$1.run(ConcurrentUtils.java:65)
+Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+	at libcore.io.Linux.open(Native Method)
+	at libcore.io.ForwardingOs.open(ForwardingOs.java:563)
+	at libcore.io.BlockGuardOs.open(BlockGuardOs.java:274)
+	at libcore.io.IoBridge.open(IoBridge.java:560)
+	... 15 more
+
+vhwbinder guest functional profile: Binder backing has no FUTURE_WRITE guarantee
+SystemConfig readAllPermissions took to complete: 148ms
+SystemServerInitThreadPool Finished executing ReadingSystemConfig
+SystemServerTimingAsync InitThreadPoolExec:ReadingSystemConfig took to complete: 153ms
+hwservicemanager twoyi guest denied HwServiceManager find interface=android.hardware.power.stats::IPowerStats pid=82 uid=1000
+PowerStatsService Unable to get power.stats HAL service.
+PowerStatsService nativeInit failed to connect to power.stats HAL
+SystemServerTiming StartPowerStatsService took to complete: 37ms
+SystemServerTiming StartIStatsService
+hwservicemanager twoyi guest denied HwServiceManager find interface=android.frameworks.stats::IStats pid=82 uid=1000
+HidlServiceManagement Service android.frameworks.stats@1.0::IStats/default must be in VINTF manifest in order to register/get.
+system_server Cannot register HIDL android.frameworks.stats@1.0::IStats: -2147483648
+servicemanager Found android.frameworks.stats.IStats/default in framework VINTF manifest.
+SystemServerTiming StartIStatsService took to complete: 13ms
+SystemServerTiming MemtrackProxyService
+hwservicemanager twoyi guest denied HwServiceManager find interface=android.hardware.memtrack::IMemtrack pid=82 uid=1000
+servicemanager Could not find android.hardware.memtrack.IMemtrack/default in the VINTF manifest.
+Stability Interface set with vintf stability downgraded to system stability stability
+SystemServerTiming MemtrackProxyService took to complete: 10ms
+SystemServerTiming StartActivityManager
+SystemServiceManager Starting com.android.server.wm.ActivityTaskManagerService$Lifecycle
+SystemServiceManager Starting com.android.server.am.ActivityManagerService$Lifecycle
+ActivityManager Memory class: 256
+Process twoyi-guest/default-nice: pid=82 tid=122 requested=-2 effective=0 count=4
+Binder Setting heavy hitter watcher config: false, 0, 0.0
+Process twoyi-guest/default-nice: pid=82 tid=124 requested=10 effective=0 count=2
+libpsi /proc/pressure/memory write failed for psi stall type 'some'; errno=22
+LowMemDetector Failed to register psi trigger
+Process twoyi-guest/default-nice: pid=82 tid=126 requested=-10 effective=0 count=1
+KernelSingleProcCpuThreadRdr Failed to start tracking process CPU times for 82
+BatteryStatsImpl Reading daily items from /data/system/batterystats-daily.xml
+BatteryStatsService Unable to load Power.Stats.HAL. Setting rail availability to false
+BluetoothAdapter Bluetooth service is null
+KernelCpuUidFreqTimeReader Failed to read /proc/uid_time_in_state: java.nio.file.NoSuchFileException: /proc/uid_time_in_state
+KernelCpuProcStringReader File not found. It's normal if not implemented: /proc/uid_cputime/show_uid_stat
+KernelCpuUidFreqTimeBpfMapReader Failed to start tracking
+KernelCpuProcStringReader File not found. It's normal if not implemented: /proc/uid_time_in_state
+KernelCpuUidActiveTimeBpfMapReader Failed to start tracking
+KernelCpuProcStringReader File not found. It's normal if not implemented: /proc/uid_concurrent_active_time
+KernelCpuUidClusterTimeBpfMapReader Failed to start tracking
+KernelCpuProcStringReader File not found. It's normal if not implemented: /proc/uid_concurrent_policy_time
+KernelCpuSpeedReader Failed to read cpu-freq: /sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state: open failed: ENOENT (No such file or directory)
+system_server Cannot obtain CPU frequency count
+system_server Cannot obtain CPU frequency count
+system_server Cannot obtain CPU frequency count
+system_server Cannot read thread CPU times for PID 82
+KernelWakelockReader neither /proc/wakelocks nor /d/wakeup_sources exists
+
+u        R      system_server ����   KernelWakelockReader4   neither /proc/wakelocks nor /d/wakeup_sources exists
+BatteryStatsImpl Couldn't get kernel wake lock stats
+KernelMemoryBandwidthStats No kernel memory bandwidth stats available
+    batterystats
+    batterystats
+AppOps No existing app ops /data/system/appops.xml; starting empty
+Process twoyi-guest/default-nice: pid=82 tid=130 requested=10 effective=0 count=4
+IntentFirewall Read new rules (A:0 B:0 S:0)
+OomAdjuster Not killing cached processes
+libprocessgroup set_timerslack_ns write failed: Operation not permitted
+AppOps AppOpsService published
+SystemServerTiming StartActivityManager took to complete: 431ms
+SystemServerTiming StartDataLoaderManagerService
+SystemServiceManager Starting com.android.server.pm.DataLoaderManagerService
+CriticalEventLog No log found, returning empty log proto.
+SystemServerTiming StartDataLoaderManagerService took to complete: 8ms
+SystemServerTiming StartIncrementalService
+SystemServerTiming StartIncrementalService took to complete: 0ms
+SystemServerTiming StartPowerManager
+SystemServiceManager Starting com.android.server.power.PowerManagerService
+Process twoyi-guest/default-nice: pid=82 tid=135 requested=-4 effective=0 count=4
+BluetoothAdapter Bluetooth service is null
+KernelCpuUidFreqTimeReader Failed to read /proc/uid_time_in_state: java.nio.file.NoSuchFileException: /proc/uid_time_in_state
+KernelCpuSpeedReader Failed to read cpu-freq: /sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state: open failed: ENOENT (No such file or directory)
+system_server Cannot obtain CPU frequency count
+system_server Cannot obtain CPU frequency count
+system_server Cannot obtain CPU frequency count
+system_server Cannot read thread CPU times for PID 82
+KernelWakelockReader neither /proc/wakelocks nor /d/wakeup_sources exists
+
+u        R      system_server ����   KernelWakelockReader4   neither /proc/wakelocks nor /d/wakeup_sources exists
+BatteryStatsImpl Couldn't get kernel wake lock stats
+    batterystats
+    batterystats
+PowerManagerService-JNI twoyi-guest/no-suspend-hardware: PMS callbacks active; power HAL and kernel suspend unavailable
+SystemServerTiming StartPowerManager took to complete: 35ms
+SystemServerTiming StartThermalManager
+SystemServiceManager Starting com.android.server.power.ThermalManagerService
+SystemServerTiming StartThermalManager took to complete: 4ms
+SystemServerTiming StartHintManager
+SystemServiceManager Starting com.android.server.power.hint.HintManagerService
+servicemanager Could not find android.hardware.power.IPower/default in the VINTF manifest.
+hwservicemanager twoyi guest denied HwServiceManager find interface=android.hardware.power::IPower pid=82 uid=1000
+SystemServerTiming StartHintManager took to complete: 12ms
+SystemServerTiming InitPowerManagement
+SystemServerTiming InitPowerManagement took to complete: 11ms
+SystemServerTiming StartRecoverySystemService
+Process twoyi-guest/default-nice: pid=82 tid=136 requested=-2 effective=0 count=8
+SystemServiceManager Starting com.android.server.recoverysystem.RecoverySystemService$Lifecycle
+BatteryStatsService twoyi-guest/no-suspend-hardware: wakeup monitoring unavailable
+SystemServerTiming StartRecoverySystemService took to complete: 9ms
+PackageWatchdog Syncing state, reason: added new observer
+PackageWatchdog Not pruning observers, elapsed time: 0ms
+PackageWatchdog Saving observer state to file
+PackageWatchdog Cancelling state sync, nothing to sync
+SystemServerTiming StartLightsService
+SystemServiceManager Starting com.android.server.lights.LightsService
+servicemanager Could not find android.hardware.light.ILights/default in the VINTF manifest.
+SystemServerTiming StartLightsService took to complete: 7ms
+SystemServerTiming StartDisplayOffloadService
+SystemServerTiming StartDisplayOffloadService took to complete: 0ms
+SystemServerTiming StartSidekickService
+SystemServerTiming StartSidekickService took to complete: 0ms
+SystemServerTiming StartDisplayManager
+SystemServiceManager Starting com.android.server.display.DisplayManagerService
+SystemServerTiming StartDisplayManager took to complete: 50ms
+SystemServerTiming WaitForDisplay
+SystemServiceManager Starting phase 100
+SystemServerTiming OnBootPhase_100
+SystemServerTiming OnBootPhase_100_com.android.server.security.FileIntegrityService
+SystemServerTiming OnBootPhase_100_com.android.server.security.FileIntegrityService took to complete: 0ms
+SystemServerTiming OnBootPhase_100_com.android.server.pm.Installer
+SystemServerTiming OnBootPhase_100_com.android.server.pm.Installer took to complete: 0ms
+SystemServerTiming OnBootPhase_100_com.android.server.os.DeviceIdentifiersPolicyService
+SystemServerTiming OnBootPhase_100_com.android.server.os.DeviceIdentifiersPolicyService took to complete: 0ms
+SystemServerTiming OnBootPhase_100_com.android.server.uri.UriGrantsManagerService$Lifecycle
+SystemServerTiming OnBootPhase_100_com.android.server.uri.UriGrantsManagerService$Lifecycle took to complete: 0ms
+SystemServerTiming OnBootPhase_100_com.android.server.powerstats.PowerStatsService
+SystemServerTiming OnBootPhase_100_com.android.server.powerstats.PowerStatsService took to complete: 0ms
+SystemServerTiming OnBootPhase_100_com.android.server.wm.ActivityTaskManagerService$Lifecycle
+SystemServerTiming OnBootPhase_100_com.android.server.wm.ActivityTaskManagerService$Lifecycle took to complete: 0ms
+SystemServerTiming OnBootPhase_100_com.android.server.am.ActivityManagerService$Lifecycle
+SystemServerTiming OnBootPhase_100_com.android.server.am.ActivityManagerService$Lifecycle took to complete: 1ms
+SystemServerTiming OnBootPhase_100_com.android.server.pm.DataLoaderManagerService
+SystemServerTiming OnBootPhase_100_com.android.server.pm.DataLoaderManagerService took to complete: 0ms
+SystemServerTiming OnBootPhase_100_com.android.server.power.PowerManagerService
+SystemServerTiming OnBootPhase_100_com.android.server.power.PowerManagerService took to complete: 0ms
+SystemServerTiming OnBootPhase_100_com.android.server.power.ThermalManagerService
+SystemServerTiming OnBootPhase_100_com.android.server.power.ThermalManagerService took to complete: 0ms
+SystemServerTiming OnBootPhase_100_com.android.server.power.hint.HintManagerService
+SystemServerTiming OnBootPhase_100_com.android.server.power.hint.HintManagerService took to complete: 1ms
+SystemServerTiming OnBootPhase_100_com.android.server.recoverysystem.RecoverySystemService$Lifecycle
+SystemServerTiming OnBootPhase_100_com.android.server.recoverysystem.RecoverySystemService$Lifecycle took to complete: 0ms
+SystemServerTiming OnBootPhase_100_com.android.server.lights.LightsService
+SystemServerTiming OnBootPhase_100_com.android.server.lights.LightsService took to complete: 0ms
+SystemServerTiming OnBootPhase_100_com.android.server.display.DisplayManagerService
+LocalDisplayAdapter Can't find display mode with id -1
+LocalDisplayAdapter DisplayModeSpecs base mode no longer available, using currently active mode.
+DisplayDeviceRepository Display device added: DisplayDeviceInfo{"Built-in Screen": uniqueId="local:0", 480 x 800, modeId 1, defaultModeId 1, supportedModes [{id=1, width=480, height=800, fps=60.0, alternativeRefreshRates=[]}], colorMode 0, supportedColorModes [0], hdrCapabilities HdrCapabilities{mSupportedHdrTypes=[], mMaxLuminance=500.0, mMaxAverageLuminance=500.0, mMinLuminance=0.0}, allmSupported false, gameContentTypeSupported false, density 200, 200.0 x 200.0 dpi, appVsyncOff 1000000, presDeadline 16666667, touch INTERNAL, rotation 0, type INTERNAL, address {port=0}, deviceProductInfo null, state UNKNOWN, committedState UNKNOWN, frameRateOverride , brightnessMinimum 0.0, brightnessMaximum 1.0, brightnessDefault 0.39763778, FLAG_ALLOWED_TO_BE_DEFAULT_DISPLAY, FLAG_ROTATES_WITH_CONTENT, FLAG_SECURE, FLAG_SUPPORTS_PROTECTED_BUFFERS, installOrientation 0}
+LogicalDisplayMapper Applying layout: [{addr: {port=0}, dispId: 0(ON)}], Previous layout: null
+LogicalDisplayMapper Adding new display: 0: DisplayInfo{"Built-in Screen", displayId 0", displayGroupId -1, FLAG_SECURE, FLAG_SUPPORTS_PROTECTED_BUFFERS, FLAG_TRUSTED, real 480 x 800, largest app 480 x 800, smallest app 480 x 800, appVsyncOff 1000000, presDeadline 16666667, mode 1, defaultMode 1, modes [{id=1, width=480, height=800, fps=60.0, alternativeRefreshRates=[]}], hdrCapabilities HdrCapabilities{mSupportedHdrTypes=[], mMaxLuminance=500.0, mMaxAverageLuminance=500.0, mMinLuminance=0.0}, userDisabledHdrTypes [], minimalPostProcessingSupported false, rotation 0, state UNKNOWN, committedState UNKNOWN, type INTERNAL, uniqueId "local:0", app 480 x 800, density 200 (200.0 x 200.0) dpi, layerStack 0, colorMode 0, supportedColorModes [0], address {port=0}, deviceProductInfo null, removeMode 0, refreshRateOverride 0.0, brightnessMinimum 0.0, brightnessMaximum 1.0, brightnessDefault 0.39763778, installOrientation ROTATION_0}
+LogicalDisplayMapper Setting new display group 0 for display 0, from previous group: null
+android.permission.PermissionManager Missing ActivityManager; assuming 1000 holds android.permission.READ_DEVICE_CONFIG
+libc failed to connect to tombstoned: No such file or directory
+Installer installd not found; trying again
+Installer installd not found; trying again
+DEBUG *** *** *** *** *** *** *** *** *** *** *** *** *** *** *** ***
+
+DEBUG Build fingerprint: 'twoyi/twoyi_arm64/twoyi_arm64:13/TQ3A.230805.001.S2/178:userdebug/test-keys'
+
+DEBUG Revision: 'unknown'
+
+DEBUG ABI: 'arm64'
+
+DEBUG Timestamp: 2026-12-17 12:12:54.786833582+0000
+
+DEBUG Process uptime: 4s
+
+DEBUG Cmdline: /data/diagnostic-shim --root / /system/bin/app_process64 -XX:DumpNativeStackOnSigQuit:false -Xzygote -Xusejit:false -Xuseprofiledjit:false -Xnorelocate -Ximage:/system/framework/boot.art:/system/framework/boot-framework.art -Xnoimage-dex2oat /system/bin --zygote --start-system-server --socket-name=zygote --enable-lazy-preload
+
+DEBUG pid: 82, tid: 115, name: android.display  >>> /data/diagnostic-shim <<<
+
+DEBUG uid: 0
+
+DEBUG tagged_addr_ctrl: 0000000000000001 (PR_TAGGED_ADDR_ENABLE)
+
+DEBUG signal 0 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr --------
+
+DEBUG Cause: null pointer dereference
+
+DEBUG     x0  00000000703226f8  x1  0000000000000000  x2  0000000012e26670  x3  00000000703226f8
+
+DEBUG     x4  00000000131d1800  x5  0000000000000000  x6  0000000000000001  x7  0000000000000000
+
+DEBUG     x8  0000000012da7c3c  x9  000000000000000d  x10 0000000000000000  x11 0000000000000000
+
+DEBUG     x12 00000000000063fb  x13 000076ed401e8080  x14 b40076edb641a470  x15 0000000071f02580
+
+DEBUG     x16 000076ed04df90a0  x17 000076efe799a110  x18 000076ecf5d7a000  x19 b40076eec642e4b0
+
+DEBUG     x20 0000000000000000  x21 0000000000000000  x22 0000000012e26570  x23 0000000012e26670
+
+DEBUG     x24 0000000000000000  x25 00000000703226f8  x26 0000000000000001  x27 0000000000000000
+
+DEBUG     x28 00000000131d1838  x29 00000000718df738
+
+DEBUG     lr  0000000075a4ab20  sp  000076ed04dfb0a0  pc  0000000075a4ab3c  pst 0000000040000000
+
+DEBUG backtrace:
+
+DEBUG       #00 pc 000000000355cb3c  /system/framework/arm64/boot-framework.oat (android.app.ActivityThread.acquireProvider+364) (BuildId: 50e5432b123f99d3c1fb7c34506b11166136806c)
+
+Zygote Zygote failed to write to system_server FD: Connection refused
+Zygote Process 82 exited due to signal 11 (Segmentation fault)
+Zygote Exit zygote because system server (pid 82) has terminated

@@ -1,17 +1,18 @@
-# gfxprobe — 真机图形能力探测（独立、不碰 system 分区）
+# gfxprobe — Android 宿主图形与 guest 帧桥接探针
 
-只在目标手机 `/data` 范围内运行的能力探测 APK，回答"这台手机上，真实的图形栈能给什么"：
-Android/API 级别、Vulkan 实例/设备扩展、AHardwareBuffer 分配/锁定、
-`AHardwareBuffer_isSupported`、mapper 可达性、native fence。
+探针只在手机 app 私有 `/data` 中运行。它记录宿主 Vulkan、AHardwareBuffer、EGL 和
+fence 能力，也通过自研 loader 启动 Android 13 Bionic guest ELF，并把 guest 输出的
+一帧送到 Android `Surface`。
 
-**它不等于 M5 全链路**：不装两仪 APK，不启动 guest，不做重定位/绑定到 guest surface。
-M5 是否成功是另一条线（Debian/QEMU + init/Zygote/Vulkan 的日志证据），这里只是真机能力边界。
+当前已验证 **loader → Bionic guest → RGBA 帧 → app AHardwareBuffer → EGL → Surface**。
+guest 还没有调用 Vulkan，也没有接入 gfxstream、Twoyi gralloc/HWC 或完整 Android
+framework；这是一条最小端到端显示链路，不是完整 Android-in-Android 图形基础设施。
 
 ## 运行方式（只写 /data）
 
 - 构建： `./build.sh`（NDK clang API35 + aapt2/d8/apksigner，产物 `out/gfxprobe.apk`）
 - 安装/启动：普通 `adb install` + `am start -n com.twoyi.gfxprobe/.MainActivity`
-- 输出：logcat 标签 `GFXPROBE`，报告写入 app 私有目录 `gfx_report.txt`
+- 当前帧桥接报告写入 app 私有目录 `guest_frame_report.txt`
 - 不需要：root、remount、改 SELinux、改系统属性
 
 可选：`/data/local/tmp/gfxprobe_extmode` 写一个数字（0/1/2/3）选择 `vkCreateDevice`
@@ -118,3 +119,28 @@ marble / Android 13 / Adreno 725 实测：分配 GPU sampled/color-output AHardw
 ## 双 AHB 槽位轮换（2026-12-22）
 
 报告：[双槽真机报告](evidence/2026-12-22-marble-ahb-two-slot-report.txt)。探针创建两个独立的 Vulkan-imported AHardwareBuffer/VkImage/VkDeviceMemory 槽位，在 128×128 Surface 上按 0→1→0 轮换。每帧先把当前槽从 FOREIGN 交给 Vulkan 写入，再交回 FOREIGN，由 EGLImage/GLES 采样；蓝、绿、红像素均匹配，三次 Surface swap 和 native fence 均成功，报告正常到达 `GFXPROBE_DONE`。本轮是串行槽位轮换，每次写入仍 CPU 等待 Vulkan fence，EGL 资源仍逐帧重建；它证明了两个 backing 可安全轮换，不代表两个 GPU 帧同时在途或无阻塞同步。
+
+## Bionic guest 多帧输出到 Surface（2026-12-22）
+
+报告：[三帧 Surface 报告](evidence/2026-12-22-marble-bionic-guest-3frame-report.txt)；
+[loader/TRAP 记录](evidence/2026-12-22-marble-bionic-guest-loader-report.txt)。当前 APK
+SHA-256：`e3ea6c1c469a08a3b7181bac48b6bd68c08da9dec2b3a826821964e055bfe7c9`。
+
+在 marble / Android 13 / API 33 / Adreno 725 普通 app 域中，APK 从 app 私有目录准备
+Android 13 linker、Bionic 依赖和 linkerconfig，fork 子进程后由 `shim_run_root` 启动
+动态 guest ELF。guest 连续写出三张不同颜色的 64×64 RGBA 帧；宿主依次复制到
+AHardwareBuffer，EGL 离屏采样读回每帧预期像素，随后各自成功提交到同一个 128×128
+Surface，三个 native fence 都返回 signaled。完整链路连续三轮通过。
+
+帧由 guest CPU 程序生成，宿主负责 AHardwareBuffer 写入和 EGL 提交；没有验证 guest
+Vulkan、gfxstream 命令流、Twoyi 私有 buffer/fence 协议或 SurfaceFlinger 最终屏幕
+像素。一次早期复跑发现 guest 卡住会让父进程永久等 pipe；当前增加了分段超时、失败
+回收和 shim 诊断日志，避免挂起且能定位 guest linker/TRAP 阶段。
+
+对照两仪公开源码，`Renderer.init(Surface, ...)` 经 `ANativeWindow_fromSurface` 把
+Surface 交给 native `startOpenGLRenderer`；当前探针复用了这个宿主 Surface 入口，仍未
+实现持续 renderer。上游 checkout 与固定版本见 `docs/upstream-sources.md`；Android 13
+依赖边界和 gfxstream/Twoyi buffer 证据见
+`docs/2026-12-11-Android13 guest依赖分级与替换边界.md` 与
+`docs/2026-12-13-image-provenance-and-13-entry.md`。后续按这些接口和行为自研 guest
+图形请求、宿主执行与同步路径，不把本次最小帧链路当成 gfxstream 已接通。

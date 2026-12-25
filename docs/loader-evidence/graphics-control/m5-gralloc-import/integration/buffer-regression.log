@@ -1,0 +1,7 @@
+shared backing import=VK_EXT_external_memory_host alignment=4096
+vkCreateBuffer size=16 usage=0x2 result=0
+vkAllocateMemory size=16 type=0 result=0 shared_bytes=4096
+vkBindBufferMemory offset=0 result=0
+PASS child mmap write -> vkMapMemory read: b13dcafe
+vkCreateCommandPool result=0
+PASS vkCmdFillBuffer -> child mmap read: 13b00f55

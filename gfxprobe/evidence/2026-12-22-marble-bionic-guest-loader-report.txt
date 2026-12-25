@@ -1,0 +1,155 @@
+MODE=root
+ROOT=/data/data/com.twoyi.gfxprobe/files/guest-root
+EXE=/system/bin/frame_guest
+LINKER=/system/bin/linker64
+MAIN_BASE=0x7de6fb0000
+MAIN_ENTRY=0x7de6fb46a8
+LINKER_BASE=0x7d31eea000
+LINKER_ENTRY=0x7d31f3dba0
+SP=0x7d321cdde0
+TRAP_INSTALLED
+
+JUMP pc=0x7d31f3dba0 sp=0x7d321cdde0
+H
+TRAP nr=0x30 path=/dev/urandom -> 0
+H
+TRAP nr=0x4f path=/dev/__properties__ -> 0
+H
+TRAP nr=0x30 path=/dev/__properties__/property_info -> 0
+H
+TRAP nr=0x38 path=/dev/__properties__/property_info -> 5f
+H
+TRAP nr=0x38 path=/dev/__properties__/properties_serial -> 5f
+H
+TRAP nr=0x38 path=/dev/__properties__/u:object_r:debug_prop:s0 -> 5f
+H
+TRAP nr=0x86 sig=0x6H
+TRAP nr=0x86 sig=0x7H
+TRAP nr=0x86 sig=0x8H
+TRAP nr=0x86 sig=0x4H
+TRAP nr=0x86 sig=0xbH
+TRAP nr=0x86 sig=0x10H
+TRAP nr=0x86 sig=0x1f -> 0
+H
+TRAP nr=0x86 sig=0x5H
+TRAP nr=0x86 sig=0x23H
+TRAP nr=0x4f path=/proc/self/exe -> 0
+H
+TRAP nr=0x4e path=/proc/self/exe -> 14
+H
+TRAP nr=0x4f path=/system/etc/ld.config.arm64.txt -> -2
+H
+TRAP nr=0x4f path=/linkerconfig/ld.config.txt -> 0
+H
+TRAP nr=0x38 path=/linkerconfig/ld.config.txt -> 5f
+H
+TRAP nr=0x30 path=/system/bin -> 0
+H
+TRAP nr=0x38 path=/system/bin -> 5f
+H
+TRAP nr=0x4e path=/proc/self/fd/95 -> 39
+H
+TRAP nr=0x4f path=/data/data/com.twoyi.gfxprobe/files/guest-root/system/bin -> 0
+H
+TRAP nr=0x30 path=/system/xbin -> -2
+H
+TRAP nr=0x30 path=/system/system_ext/bin -> -2
+H
+TRAP nr=0x30 path=/system/product/bin -> -2
+H
+TRAP nr=0x30 path=/odm/bin -> -2
+H
+TRAP nr=0x30 path=/vendor/bin -> -2
+H
+TRAP nr=0x30 path=/data/nativetest/odm -> -2
+H
+TRAP nr=0x30 path=/data/nativetest64/odm -> -2
+H
+TRAP nr=0x30 path=/data/benchmarktest/odm -> -2
+H
+TRAP nr=0x30 path=/data/benchmarktest64/odm -> -2
+H
+TRAP nr=0x30 path=/data/nativetest/vendor -> -2
+H
+TRAP nr=0x30 path=/data/nativetest64/vendor -> -2
+H
+TRAP nr=0x30 path=/data/benchmarktest/vendor -> -2
+H
+TRAP nr=0x30 path=/data/benchmarktest64/vendor -> -2
+H
+TRAP nr=0x30 path=/data/nativetest/unrestricted -> -2
+H
+TRAP nr=0x30 path=/data/nativetest64/unrestricted -> -2
+H
+TRAP nr=0x30 path=/data/local/tmp/isolated -> -2
+H
+TRAP nr=0x30 path=/data/local/tests/product -> -2
+H
+TRAP nr=0x30 path=/data/local/tests/system -> -2
+H
+TRAP nr=0x30 path=/data/local/tests/unrestricted -> -2
+H
+TRAP nr=0x30 path=/data/local/tests/vendor -> -2
+H
+TRAP nr=0x30 path=/data/local/tmp -> -2
+H
+TRAP nr=0x30 path=/postinstall -> -2
+H
+TRAP nr=0x30 path=/data -> -2
+H
+TRAP nr=0x30 path=/system/product/app -> -2
+H
+TRAP nr=0x38 path=/system/lib64 -> 5f
+H
+TRAP nr=0x4e path=/proc/self/fd/95 -> 3b
+H
+TRAP nr=0x4f path=/data/data/com.twoyi.gfxprobe/files/guest-root/system/lib64 -> 0
+H
+TRAP nr=0x38 path=/odm/lib64 -> -2
+H
+TRAP nr=0x38 path=/vendor/lib64 -> -2
+H
+TRAP nr=0x87 unknown how=0 p=7d321cc7e0 old=7d321cc7d8 sigmask=ffffffffffffffff->ffffffffbfffffff pc=0x7d31ff5b88 markedH
+TRAP nr=0x87 unknown how=2 p=7d321cc7d8 old=0 sigmask=80001204->80001204 pc=0x7d31ff5b88 markedH
+TRAP nr=0x38 path=/data/data/com.twoyi.gfxprobe/files/guest-root/system/lib64/libdl.so -> 5f
+H
+TRAP nr=0x4e path=/proc/self/fd/95 -> 44
+H
+TRAP nr=0x38 path=/data/data/com.twoyi.gfxprobe/files/guest-root/system/lib64/libc.so -> 60
+H
+TRAP nr=0x4e path=/proc/self/fd/96 -> 43
+H
+TRAP nr=0x87 unknown how=0 p=7d321cc580 old=7d321cc578 sigmask=ffffffffffffffff->ffffffffbfffffff pc=0x7d31ff5b88 markedH
+TRAP nr=0x87 unknown how=2 p=7d321cc578 old=0 sigmask=80001204->80001204 pc=0x7d31ff5b88 markedH
+TRAP nr=0x87 unknown how=0 p=7d321cc7c0 old=7d321cc7b8 sigmask=ffffffffffffffff->ffffffffbfffffff pc=0x7d31ff5b88 markedH
+TRAP nr=0x87 unknown how=2 p=7d321cc7b8 old=0 sigmask=80001204->80001204 pc=0x7d31ff5b88 markedH
+TRAP nr=0x30 path=/dev/urandom -> 0
+H
+TRAP nr=0x4f path=/dev/__properties__ -> 0
+H
+TRAP nr=0x30 path=/dev/__properties__/property_info -> 0
+H
+TRAP nr=0x38 path=/dev/__properties__/property_info -> 5f
+H
+TRAP nr=0x38 path=/dev/__properties__/properties_serial -> 5f
+H
+TRAP nr=0x38 path=/dev/__properties__/u:object_r:debug_prop:s0 -> 5f
+H
+TRAP nr=0x86 sig=0x27H
+TRAP nr=0x38 path=/dev/__properties__/u:object_r:gwp_asan_prop:s0 -> 5f
+H
+TRAP nr=0x38 path=/dev/__properties__/u:object_r:default_prop:s0 -> 5f
+H
+TRAP nr=0x38 path=/dev/__properties__/u:object_r:libc_debug_prop:s0 -> 5f
+H
+TRAP nr=0x38 path=/dev/__properties__/u:object_r:heapprofd_prop:s0 -> 5f
+H
+TRAP nr=0x86 sig=0x24H
+TRAP nr=0x86 sig=0x26H
+TRAP nr=0x38 path=/data/data/com.twoyi.gfxprobe/files/guest-root/system/lib64/libnetd_client.so -> -2
+H
+TRAP nr=0x38 path=/odm/lib64/libnetd_client.so -> -2
+H
+TRAP nr=0x38 path=/vendor/lib64/libnetd_client.so -> -2
+H
+TRAP nr=0x38 path=/dev/__properties__/u:object_r:build_prop:s0 -> 5f

@@ -124,10 +124,15 @@ F /apex/com.android.uwb/etc/classpaths/bootclasspath.pb 57 94e491901b58a686b198f
 F /apex/com.android.uwb/etc/classpaths/systemserverclasspath.pb 51 0511917f3d98c53f1fd2d6dbef0ac270e23d11727f0a402cf749dc99dc2da064
 F /apex/com.android.uwb/javalib/framework-uwb.jar 100913 708d6d8f65918bbff9f9554e641c6d795aa5c7af7e2cdd97dfcd2013d9fc96c5
 F /apex/com.android.uwb/javalib/service-uwb.jar 543381 434b77fd098d11fda28a240cebf294ecbf960d309fd217ece399e41f61ba52cb
+F /apex/com.android.vndk.v33/lib64/android.hardware.graphics.common@1.0.so 10472 2819ac971a01580cac967767f12e33bb163a1352ef18cc1694bdfece3424ab7e
+F /apex/com.android.vndk.v33/lib64/android.hardware.graphics.common@1.1.so 10488 6ac89f711166dec4c09a27729b2d7c80b5e90c7484baacc1527b1c554eecba02
+F /apex/com.android.vndk.v33/lib64/android.hardware.graphics.mapper@2.0.so 101800 a4556ac63d9b7dd3eeca1697e1c776742b0218d73316902ca2959cd36347883d
+F /apex/com.android.vndk.v33/lib64/android.hardware.graphics.mapper@2.1.so 106928 01f86da13eaad680e66c484bf8393944134e6cbfe9977ec9580316d098a3c143
 F /apex/com.android.vndk.v33/lib64/libbase.so 251152 fddf6fc2a7066ee4825df05cc994aa57827f59691058fd79f9b60b711a960b25
 F /apex/com.android.vndk.v33/lib64/libc++.so 704528 1ce094550eae46b28d2d85d0c90c84898a8d0c4c21f8371d4f578f1c45455612
 F /apex/com.android.vndk.v33/lib64/libcutils.so 86936 7c49d3f423c98a44102a95a5c9e61cff051ee7c535b2acf5527f156e9e919f92
 F /apex/com.android.vndk.v33/lib64/libhardware.so 10744 b32fe07d62b22e1377672934ca18fcf231f549c4a565a059f6332796ecd67407
+F /apex/com.android.vndk.v33/lib64/libhidlbase.so 808592 7cc3564ef2ef2d6dcd78320fac299507c3d3eff39c9665438ab6d4970a9f0c45
 F /apex/com.android.vndk.v33/lib64/libutils.so 116624 e5e0565c12a4b37c11f6023d7541491454ca59212f9daffac0f869a6653f5423
 F /apex/com.android.wifi/etc/classpaths/bootclasspath.pb 59 b35a407b1d8c0b0ff04c709d58431175eaec8943cc78090ac7792b4811dda7ca
 F /apex/com.android.wifi/etc/classpaths/systemserverclasspath.pb 53 0ca623436dbd6140425f37155deb1037c48b2519639ae456ab9b772e1a7211b9
@@ -830,6 +835,7 @@ F /system/vendor/lib64/egl/libEGL_angle.so 664704 ead2311fb45f448f3148416423fb8f
 F /system/vendor/lib64/egl/libGLESv1_CM_angle.so 32160 c9a393625fa02cc2764134b4e1f79ee2ee637827a4f3f92f4b24c4f8cf84e7f7
 F /system/vendor/lib64/egl/libGLESv2_angle.so 8047896 05e85771ec811ce130ef709eb7775e872d2d6dd06562520cdd59216c03adbc4e
 F /system/vendor/lib64/hw/android.hardware.graphics.allocator@2.0-impl.so 20352 1b25a08127be2752ff4121bb94ac6da3df8efaccb09e37a8f6d5044ede0a12ce
+F /system/vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl-2.1.so 34008 5386e372bf9be9a2b027d8abbb8cfe136cb2af0a4567dc12e99e79b71f1b1207
 F /system/vendor/lib64/hw/gralloc.twoyi.so 11352 c11324ba5ff2a22d73f900adb106622fbf96af5215d96bc42d9741af0f11ece7
 F /system/vendor/lib64/hw/hwcomposer.twoyi.so 23944 7fc8559c593feafbb56af91bb24e1a486d3121e4c574d10d27de8334b8a1dc15
 F /system/vendor/lib64/hw/vulkan.twoyi.so 1216552 7b7daaa5d251fe22e57e5c71557df910f2fb3db502160b1e9f19204699ee2ad4
@@ -887,6 +893,7 @@ F /vendor/lib64/egl/libEGL_angle.so 664704 ead2311fb45f448f3148416423fb8f66da0b1
 F /vendor/lib64/egl/libGLESv1_CM_angle.so 32160 c9a393625fa02cc2764134b4e1f79ee2ee637827a4f3f92f4b24c4f8cf84e7f7
 F /vendor/lib64/egl/libGLESv2_angle.so 8047896 05e85771ec811ce130ef709eb7775e872d2d6dd06562520cdd59216c03adbc4e
 F /vendor/lib64/hw/android.hardware.graphics.allocator@2.0-impl.so 20352 1b25a08127be2752ff4121bb94ac6da3df8efaccb09e37a8f6d5044ede0a12ce
+F /vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl-2.1.so 34008 5386e372bf9be9a2b027d8abbb8cfe136cb2af0a4567dc12e99e79b71f1b1207
 F /vendor/lib64/hw/gralloc.twoyi.so 11352 c11324ba5ff2a22d73f900adb106622fbf96af5215d96bc42d9741af0f11ece7
 F /vendor/lib64/hw/hwcomposer.twoyi.so 23944 7fc8559c593feafbb56af91bb24e1a486d3121e4c574d10d27de8334b8a1dc15
 F /vendor/lib64/hw/vulkan.twoyi.so 1216552 7b7daaa5d251fe22e57e5c71557df910f2fb3db502160b1e9f19204699ee2ad4

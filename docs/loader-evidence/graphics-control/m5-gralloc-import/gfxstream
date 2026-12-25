@@ -1,0 +1,221 @@
+TWYIGFXQ 1.6 bytes=112 features=0x63 sequence=1
+TWYIGFXA bytes=96 features=0x23 client_flags=0x0
+rcGetGLString GL_EXTENSIONS size=1024 ANDROID_EMU_vulkan
+rcGetRendererVersion version=0
+rcSetPuid matches handshake
+vkEnumerateInstanceExtensionProperties count=19 capacity=0 bytes=0 result=0 request=32
+vkEnumerateInstanceExtensionProperties count=19 capacity=19 bytes=4940 result=0 request=4972
+vkEnumerateInstanceVersion version=0x404135
+vkCreateInstance app=b'surfaceflinger' engine=b'ANGLE' api=0x401000 extensions=3 result=0
+vkEnumerateInstanceVersion version=0x404135
+vkEnumeratePhysicalDevices count=1 capacity=0 handles=0 result=0
+vkEnumeratePhysicalDevices count=1 capacity=1 handles=1 result=0
+vkGetPhysicalDeviceProperties name=b'llvmpipe (LLVM 19.1.7, 256 bits)' bytes=804
+vkGetPhysicalDeviceProperties name=b'llvmpipe (LLVM 19.1.7, 256 bits)' bytes=804
+vkGetPhysicalDeviceProperties name=b'llvmpipe (LLVM 19.1.7, 256 bits)' bytes=804
+vkGetPhysicalDeviceFeatures supported=48/55
+vkGetPhysicalDeviceQueueFamilyProperties count=1 bytes=0
+vkGetPhysicalDeviceQueueFamilyProperties count=1 bytes=24
+vkGetPhysicalDeviceProperties2 chain=0 bytes=812
+vkEnumerateDeviceExtensionProperties count=177 capacity=0 bytes=0 result=0 request=40
+vkEnumerateDeviceExtensionProperties count=177 capacity=177 bytes=46020 result=0 request=46060
+vkGetPhysicalDeviceProperties2 chain=0 bytes=812
+vkGetPhysicalDeviceProperties2 chain=0 bytes=812
+vkGetPhysicalDeviceProperties2 chain=0 bytes=812
+vkGetPhysicalDeviceFeatures2 chain=9 bytes=404
+vkGetPhysicalDeviceProperties2 chain=2 bytes=856
+vkGetPhysicalDeviceExternalFenceProperties type=8 flags=[8, 8, 3]
+vkGetPhysicalDeviceExternalSemaphoreProperties type=16 flags=[16, 16, 3]
+vkGetPhysicalDeviceProperties2 chain=0 bytes=812
+vkGetPhysicalDeviceProperties2 chain=0 bytes=812
+vkGetPhysicalDeviceProperties2 chain=0 bytes=812
+vkGetPhysicalDeviceProperties2 chain=0 bytes=812
+vkGetPhysicalDeviceProperties name=b'llvmpipe (LLVM 19.1.7, 256 bits)' bytes=804
+vkCreateDevice host_extensions=19 guest_native_buffer=True features=19 chain=6 result=0
+shared backing import=VK_EXT_external_memory_host alignment=4096
+vkGetPhysicalDeviceProperties name=b'llvmpipe (LLVM 19.1.7, 256 bits)' bytes=804
+vkGetPhysicalDeviceMemoryProperties types=2 heaps=1
+vkGetDeviceQueue family=0 index=0
+vkCreateCommandPool flags=3 result=0
+vkAllocateCommandBuffers level=0 count=1 result=0
+vkAllocateCommandBuffers level=0 count=1 result=0
+vkCreatePipelineCache result=0
+vkGetPhysicalDeviceMemoryProperties types=2 heaps=1
+vkGetPhysicalDeviceProperties name=b'llvmpipe (LLVM 19.1.7, 256 bits)' bytes=804
+vkGetPhysicalDeviceMemoryProperties types=2 heaps=1
+vkCreateBuffer size=4096 usage=0x19ff result=0
+vkGetBufferMemoryRequirements size=4096 alignment=64
+vkCreateBuffer size=4096 usage=0x3 result=0
+vkGetBufferMemoryRequirements size=4096 alignment=64
+vkDestroyBuffer
+vkCreateBuffer size=4096 usage=0x3 result=0
+vkGetBufferMemoryRequirements size=4096 alignment=64
+vkDestroyBuffer
+vkCreateBuffer size=4096 usage=0xa0 result=0
+vkGetBufferMemoryRequirements size=4096 alignment=64
+vkDestroyBuffer
+vkDestroyBuffer
+vkGetPhysicalDeviceFormatProperties format=124
+vkGetPhysicalDeviceFormatProperties format=129
+vkGetPhysicalDeviceFormatProperties format=125
+vkGetPhysicalDeviceFormatProperties format=126
+vkGetPhysicalDeviceFormatProperties format=130
+vkGetPhysicalDeviceFormatProperties format=127
+vkGetPhysicalDeviceFormatProperties format=76
+vkGetPhysicalDeviceFormatProperties format=8
+vkGetPhysicalDeviceFormatProperties format=100
+vkGetPhysicalDeviceFormatProperties format=9
+vkGetPhysicalDeviceFormatProperties format=180
+vkGetPhysicalDeviceFormatProperties format=179
+vkGetPhysicalDeviceFormatProperties format=174
+vkGetPhysicalDeviceFormatProperties format=173
+vkGetPhysicalDeviceFormatProperties format=176
+vkGetPhysicalDeviceFormatProperties format=175
+vkGetPhysicalDeviceFormatProperties format=178
+vkGetPhysicalDeviceFormatProperties format=177
+vkGetPhysicalDeviceFormatProperties format=182
+vkGetPhysicalDeviceFormatProperties format=181
+vkGetPhysicalDeviceFormatProperties format=184
+vkGetPhysicalDeviceFormatProperties format=183
+vkGetPhysicalDeviceFormatProperties format=158
+vkGetPhysicalDeviceFormatProperties format=157
+vkGetPhysicalDeviceFormatProperties format=160
+vkGetPhysicalDeviceFormatProperties format=159
+vkGetPhysicalDeviceFormatProperties format=162
+vkGetPhysicalDeviceFormatProperties format=161
+vkGetPhysicalDeviceFormatProperties format=164
+vkGetPhysicalDeviceFormatProperties format=163
+vkGetPhysicalDeviceFormatProperties format=166
+vkGetPhysicalDeviceFormatProperties format=165
+vkGetPhysicalDeviceFormatProperties format=168
+vkGetPhysicalDeviceFormatProperties format=167
+vkGetPhysicalDeviceFormatProperties format=170
+vkGetPhysicalDeviceFormatProperties format=169
+vkGetPhysicalDeviceFormatProperties format=172
+vkGetPhysicalDeviceFormatProperties format=171
+vkGetPhysicalDeviceFormatProperties format=58
+vkGetPhysicalDeviceFormatProperties format=3
+vkGetPhysicalDeviceFormatProperties format=7
+vkGetPhysicalDeviceFormatProperties format=5
+vkGetPhysicalDeviceFormatProperties format=44
+vkGetPhysicalDeviceFormatProperties format=50
+vkGetPhysicalDeviceFormatProperties format=133
+vkGetPhysicalDeviceFormatProperties format=134
+vkGetPhysicalDeviceFormatProperties format=131
+vkGetPhysicalDeviceFormatProperties format=132
+vkGetPhysicalDeviceFormatProperties format=135
+vkGetPhysicalDeviceFormatProperties format=136
+vkGetPhysicalDeviceFormatProperties format=137
+vkGetPhysicalDeviceFormatProperties format=138
+vkGetPhysicalDeviceFormatProperties format=140
+vkGetPhysicalDeviceFormatProperties format=139
+vkGetPhysicalDeviceFormatProperties format=142
+vkGetPhysicalDeviceFormatProperties format=141
+vkGetPhysicalDeviceFormatProperties format=144
+vkGetPhysicalDeviceFormatProperties format=143
+vkGetPhysicalDeviceFormatProperties format=145
+vkGetPhysicalDeviceFormatProperties format=146
+vkGetPhysicalDeviceFormatProperties format=156
+vkGetPhysicalDeviceFormatProperties format=78
+vkGetPhysicalDeviceFormatProperties format=155
+vkGetPhysicalDeviceFormatProperties format=77
+vkGetPhysicalDeviceFormatProperties format=154
+vkGetPhysicalDeviceFormatProperties format=71
+vkGetPhysicalDeviceFormatProperties format=153
+vkGetPhysicalDeviceFormatProperties format=70
+vkGetPhysicalDeviceFormatProperties format=147
+vkGetPhysicalDeviceFormatProperties format=37
+vkGetPhysicalDeviceFormatProperties format=150
+vkGetPhysicalDeviceFormatProperties format=43
+vkGetPhysicalDeviceFormatProperties format=149
+vkGetPhysicalDeviceFormatProperties format=152
+vkGetPhysicalDeviceFormatProperties format=151
+vkGetPhysicalDeviceFormatProperties format=148
+vkGetPhysicalDeviceFormatProperties format=1000156003
+vkGetPhysicalDeviceFormatProperties format=1000156002
+vkGetPhysicalDeviceFormatProperties format=83
+vkGetPhysicalDeviceFormatProperties format=103
+vkGetPhysicalDeviceFormatProperties format=16
+vkGetPhysicalDeviceFormatProperties format=69
+vkGetPhysicalDeviceFormatProperties format=65
+vkGetPhysicalDeviceFormatProperties format=67
+vkGetPhysicalDeviceFormatProperties format=68
+vkGetPhysicalDeviceFormatProperties format=64
+vkGetPhysicalDeviceFormatProperties format=66
+vkGetPhysicalDeviceFormatProperties format=122
+vkGetPhysicalDeviceFormatProperties format=97
+vkGetPhysicalDeviceFormatProperties format=96
+vkGetPhysicalDeviceFormatProperties format=92
+vkGetPhysicalDeviceFormatProperties format=94
+vkGetPhysicalDeviceFormatProperties format=95
+vkGetPhysicalDeviceFormatProperties format=91
+vkGetPhysicalDeviceFormatProperties format=93
+vkGetPhysicalDeviceFormatProperties format=90
+vkGetPhysicalDeviceFormatProperties format=89
+vkGetPhysicalDeviceFormatProperties format=85
+vkGetPhysicalDeviceFormatProperties format=87
+vkGetPhysicalDeviceFormatProperties format=88
+vkGetPhysicalDeviceFormatProperties format=84
+vkGetPhysicalDeviceFormatProperties format=86
+vkGetPhysicalDeviceFormatProperties format=82
+vkGetPhysicalDeviceFormatProperties format=80
+vkGetPhysicalDeviceFormatProperties format=81
+vkGetPhysicalDeviceFormatProperties format=79
+vkGetPhysicalDeviceFormatProperties format=75
+vkGetPhysicalDeviceFormatProperties format=73
+vkGetPhysicalDeviceFormatProperties format=74
+vkGetPhysicalDeviceFormatProperties format=72
+vkGetPhysicalDeviceFormatProperties format=109
+vkGetPhysicalDeviceFormatProperties format=108
+vkGetPhysicalDeviceFormatProperties format=107
+vkGetPhysicalDeviceFormatProperties format=106
+vkGetPhysicalDeviceFormatProperties format=105
+vkGetPhysicalDeviceFormatProperties format=104
+vkGetPhysicalDeviceFormatProperties format=102
+vkGetPhysicalDeviceFormatProperties format=101
+vkGetPhysicalDeviceFormatProperties format=99
+vkGetPhysicalDeviceFormatProperties format=98
+vkGetPhysicalDeviceFormatProperties format=2
+vkGetPhysicalDeviceFormatProperties format=6
+vkGetPhysicalDeviceFormatProperties format=42
+vkGetPhysicalDeviceFormatProperties format=38
+vkGetPhysicalDeviceFormatProperties format=40
+vkGetPhysicalDeviceFormatProperties format=41
+vkGetPhysicalDeviceFormatProperties format=39
+vkGetPhysicalDeviceFormatProperties format=28
+vkGetPhysicalDeviceFormatProperties format=24
+vkGetPhysicalDeviceFormatProperties format=26
+vkGetPhysicalDeviceFormatProperties format=27
+vkGetPhysicalDeviceFormatProperties format=23
+vkGetPhysicalDeviceFormatProperties format=29
+vkGetPhysicalDeviceFormatProperties format=25
+vkGetPhysicalDeviceFormatProperties format=21
+vkGetPhysicalDeviceFormatProperties format=17
+vkGetPhysicalDeviceFormatProperties format=19
+vkGetPhysicalDeviceFormatProperties format=20
+vkGetPhysicalDeviceFormatProperties format=22
+vkGetPhysicalDeviceFormatProperties format=18
+vkGetPhysicalDeviceFormatProperties format=14
+vkGetPhysicalDeviceFormatProperties format=10
+vkGetPhysicalDeviceFormatProperties format=12
+vkGetPhysicalDeviceFormatProperties format=13
+vkGetPhysicalDeviceFormatProperties format=15
+vkGetPhysicalDeviceFormatProperties format=11
+vkGetPhysicalDeviceFormatProperties format=123
+vkCreateDescriptorSetLayout bindings=1 result=0
+vkCreateDescriptorPool sets=16 result=0
+vkCreateDescriptorPool sets=16 result=0
+vkCreateBuffer size=16 usage=0xb0 result=0
+vkGetBufferMemoryRequirements size=16 alignment=64
+vkDestroyBuffer
+vkCreateBuffer size=16 usage=0xb0 result=0
+vkGetBufferMemoryRequirements size=16 alignment=64
+vkAllocateMemory size=16 type=0 result=0 shared_bytes=4096
+shared backing fd sent marker=TWYISM01
+vkBindBufferMemory offset=0 result=0
+vkCreateImage 1x1 format=37 usage=0x97 guest_ahb=True backing=unbound result=0
+vkAllocateMemory import_color=1 image=0x200e guest_type=1 host_type=0 bytes=16384 row=64 backing=same-memfd result=0
+vkBindImageMemory image=0x200e memory=0x200f result=0
+vkRegisterImageColorBufferGOOGLE image=0x200e color=1 verified
+vkCreateBuffer size=4611686018427387904 usage=0x19ff result=-2 reason=diagnostic_limit
+stream ended peer closed at 0/8

@@ -1,5 +1,7 @@
 # M5 · 从 Zygote fork 到 SurfaceFlinger 枚举 Vulkan 设备
 
+> 12 月 16 日进展：[gralloc 与 Vulkan image 导入已打通到 1×1 buffer 注册](2026-12-16-m5-gralloc-image-import.md)，并分配两个 480×800 buffer；首帧/呈现仍未闭环。下文保留早期采集的边界。
+
 Debian x86_64、QEMU user 10.0.13、cortex-a76。两仪 iOS 1.5.1 的 Android 13 原始 `init` 启动了 `app_process64`，Zygote fork 的子进程进入 Java SystemServer。ActivityManager 和 PowerManager 启动阶段返回，DisplayManager 仍在等 SurfaceFlinger。引入可选的显示诊断后，原版 composer 注册成功，原版 SurfaceFlinger 通过 ANGLE 请求创建 Vulkan 实例并枚举出一个 Mesa 软件设备。当前停在 `vkGetPhysicalDeviceProperties`。没有默认显示、首帧、桌面或手机 M5 运行证据。
 
 ## 日志和判据

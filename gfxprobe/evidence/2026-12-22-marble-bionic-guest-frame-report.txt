@@ -1,0 +1,21 @@
+GUESTFRAME_START pid=23616
+ITEM guest_loader_frame OK Android 13 Bionic guest wrote 16384 RGBA bytes and exited 0
+surface_geometry rc=0
+ITEM guest_frame_ahb_copy OK 64x64 RGBA copied into app AHardwareBuffer
+ITEM ahb_surface_sample OK frame=2 64x64 guest-written AHB pixel=17,83,201,255 matches expected
+ITEM surface_swap OK window=128x128
+ITEM surface_native_fence OK fd=103 wait=signaled
+GUESTFRAME_DONE
+
+Device: marble / Android 13 / API 33 / Adreno 725
+Execution domain: ordinary app process; no root
+Storage touched: APK under /data/app; guest files and report under app-private /data
+Guest: dynamically linked Android 13 Bionic ELF launched through loader_shim shim_run_root
+Guest output: one 64x64 RGBA frame (16384 bytes), pixel value 17,83,201,255
+Host path: CPU copy into AHardwareBuffer, EGLImage/GLES sampling, 128x128 Surface swap
+Result: pass
+Installed APK SHA-256: 02f2f81ffeb7d6b7f342ae7d7fe6427b30cafa3669eb691401e280a68e297ef2
+
+Scope: this proves guest process launch and one-frame delivery to an Android Surface. The
+guest does not issue Vulkan calls. This run does not exercise gfxstream, Twoyi's private
+graphics buffer protocol, a full Android framework, or final SurfaceFlinger screen pixels.

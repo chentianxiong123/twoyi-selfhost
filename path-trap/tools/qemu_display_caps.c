@@ -30,6 +30,15 @@ int display_ioctl(int fd, unsigned op, uintptr_t arg) {
     if (!available || (op & 0xff00) != 0x4c00 || fstat(fd, &st) ||
         st.st_dev != device.st_dev || st.st_ino != device.st_ino)
         return syscall(SYS_ioctl, fd, op, arg);
+    if (op == 0x80204c44) {
+        const unsigned char *p = (const unsigned char *)arg;
+        char hex[129];
+        for (size_t i = 0; i < 64; ++i) snprintf(hex + i * 2, 3, "%02x", p[i]);
+        hex[128] = '\0';
+        dprintf(2, "display13: init ioctl=0x%x arg=0x%lx bytes=%s\n", op,
+                (unsigned long)arg, hex);
+        return 0;
+    }
     if (op != 0x80204c40) {
         dprintf(2, "display13: unsupported ioctl=0x%x\n", op);
         errno = ENOTSUP;
