@@ -1,14 +1,14 @@
 > **仓库说明（2026-12-25）**
 >
 > 本仓库原名 `HomeSense`（智能家居 Agent 系统，2026-04 开发，216 文件 / 9 提交）。
-> 2026-12-25 起内容切换为**两仪**项目，原代码完整归档在 `archive/v0-2026-04` 分支。
+> 2026-12-25 起内容切换为**安卓容器**项目，原代码完整归档在 `archive/v0-2026-04` 分支。
 > 仓库已更名为 `twoyi-selfhost`。
 >
 > ---
 
 # twoyi-selfhost
 
-自研移动端运行层（Agent 原生 OS 方向）的工作仓库。沿两仪（Twoyi）的启动机制自研 loader 和运行层。唯一在用的 Android 13 样本来自 Debian 上两仪 iOS 1.5.1 的解包树 `~/twoyi-work/extract/ios/erofs_out/`。
+自研移动端运行层（Agent 原生 OS 方向）的工作仓库。沿安卓容器（原 Twoyi）的启动机制自研 loader 和运行层。唯一在用的 Android 13 样本来自 Debian 上两仪 iOS 1.5.1 的解包树 `~/twoyi-work/extract/ios/erofs_out/`。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **当前阶段：M5 图形桥接（Debian/QEMU/Lavapipe 诊断）。** Android 13 guest 已分配并注册 480×800 gralloc backing；1×1 backing 已导入 Vulkan image 并完成独立跨进程共享读回。SurfaceFlinger 首帧、present/fence 和手机 M5 仍未验证。详见[最新 M5 记录](docs/2026-12-16-m5-gralloc-image-import.md)。
@@ -56,7 +56,7 @@
 1. 不编译 AOSP。
 2. 必须可发行、能上架；不给 su、不做深度 hook；对外口径是合规的中性沙箱/环境。
 3. 共享宿主内核；不以 namespace/chroot/proot 为主路线。
-4. 窄目标：现代 Android 13 guest + agent 原生入口 + 可发行；不追两仪全部产品形态。
+4. 窄目标：现代 Android 13 guest + agent 原生入口 + 可发行；不追上游全部产品形态。
 5. 手机只有临时 root，所有设备操作限于 `/data`。禁止试写系统分区、remount、修改 SELinux 或系统配置。
 
 ## 证据纪律
