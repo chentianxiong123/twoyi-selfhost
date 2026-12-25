@@ -41,10 +41,6 @@
 #include <vulkan/vulkan_core.h>
 #include <vulkan/vulkan_android.h>
 
-int shim_run_root(const char *root, const char *exe_rel, int nargs,
-                  char **nargv, char **envp);
-extern char **environ;
-
 // ---------------------------------------------------------------- reporter --
 static char *g_buf = NULL;
 static size_t g_len = 0, g_cap = 0;
@@ -218,181 +214,6 @@ typedef struct {
 static AhbSlot g_ahb_slots[2];
 static unsigned g_ahb_slot_count = 0;
 static unsigned g_ahb_slot_current = 0;
-static bool g_guest_frames_ready = false;
-static AHardwareBuffer *g_guest_ahb[3];
-static void *g_guest_map[3];
-static uint32_t g_guest_stride[3];
-
-static int run_guest_frame(const char *root) {
-    AHardwareBuffer_Desc desc = {0};
-    desc.width = 64;
-    desc.height = 64;
-    desc.layers = 1;
-    desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
-    desc.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
-                 AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
-    unsigned prepared = 0;
-    for (; prepared < 3; prepared++) {
-        int rc = AHardwareBuffer_allocate(&desc, &g_guest_ahb[prepared]);
-        if (rc != 0) {
-            FAILD("guest_shared_ahb", "frame=%u allocate errno=%d", prepared, rc);
-            break;
-        }
-        AHardwareBuffer_Desc actual = {0};
-        AHardwareBuffer_describe(g_guest_ahb[prepared], &actual);
-        g_guest_stride[prepared] = actual.stride;
-        rc = AHardwareBuffer_lock(g_guest_ahb[prepared], AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN,
-                                  -1, NULL, &g_guest_map[prepared]);
-        if (rc != 0 || !g_guest_map[prepared] || actual.width != 64 || actual.height != 64 ||
-            actual.stride < 64) {
-            FAILD("guest_shared_ahb", "frame=%u lock=%d map=%p size=%ux%u stride=%u",
-                  prepared, rc, g_guest_map[prepared], actual.width, actual.height, actual.stride);
-            if (g_guest_map[prepared]) {
-                int fence = -1;
-                AHardwareBuffer_unlock(g_guest_ahb[prepared], &fence);
-                if (fence >= 0) close(fence);
-                g_guest_map[prepared] = NULL;
-            }
-            prepared++;
-            break;
-        }
-        PASSD("guest_shared_ahb", "frame=%u ptr=%p stride=%u", prepared,
-              g_guest_map[prepared], g_guest_stride[prepared]);
-    }
-    if (prepared != 3) {
-        for (unsigned i = 0; i < prepared; i++) {
-            if (g_guest_map[i]) {
-                int fence = -1;
-                AHardwareBuffer_unlock(g_guest_ahb[i], &fence);
-                if (fence >= 0) close(fence);
-                g_guest_map[i] = NULL;
-            }
-            if (g_guest_ahb[i]) AHardwareBuffer_release(g_guest_ahb[i]);
-            g_guest_ahb[i] = NULL;
-        }
-        return -1;
-    }
-
-    int output[2];
-    if (pipe(output) < 0) {
-        FAILD("guest_pipe", "errno=%d", errno);
-        for (unsigned i = 0; i < 3; i++) {
-            int fence = -1;
-            AHardwareBuffer_unlock(g_guest_ahb[i], &fence);
-            if (fence >= 0) close(fence);
-            AHardwareBuffer_release(g_guest_ahb[i]);
-            g_guest_ahb[i] = NULL;
-            g_guest_map[i] = NULL;
-        }
-        return -1;
-    }
-    pid_t pid = fork();
-    if (pid < 0) {
-        FAILD("guest_fork", "errno=%d", errno);
-        close(output[0]); close(output[1]);
-        for (unsigned i = 0; i < 3; i++) {
-            int fence = -1;
-            AHardwareBuffer_unlock(g_guest_ahb[i], &fence);
-            if (fence >= 0) close(fence);
-            AHardwareBuffer_release(g_guest_ahb[i]);
-            g_guest_ahb[i] = NULL;
-            g_guest_map[i] = NULL;
-        }
-        return -1;
-    }
-    char guest_args[3][2][32];
-    char *guest_argv[6];
-    for (unsigned i = 0; i < 3; i++) {
-        snprintf(guest_args[i][0], sizeof(guest_args[i][0]), "%p", g_guest_map[i]);
-        snprintf(guest_args[i][1], sizeof(guest_args[i][1]), "%u", g_guest_stride[i]);
-        guest_argv[i * 2] = guest_args[i][0];
-        guest_argv[i * 2 + 1] = guest_args[i][1];
-    }
-    if (pid == 0) {
-        close(output[0]);
-        if (dup2(output[1], STDOUT_FILENO) < 0) _exit(120);
-        close(output[1]);
-        char shim_report[PATH_MAX];
-        if (snprintf(shim_report, sizeof(shim_report), "%s/shim_guest_report.txt", root)
-                >= (int)sizeof(shim_report)) _exit(122);
-        setenv("SHIM_REPORT", shim_report, 1);
-        unsetenv("SHIM_DEBUG");
-        shim_run_root(root, "system/bin/frame_guest", 6, guest_argv, environ);
-        _exit(121);
-    }
-
-    close(output[1]);
-    const size_t expected_bytes = 3;
-    size_t used = 0;
-    bool timed_out = false;
-    unsigned char marks[3] = {0xff, 0xff, 0xff};
-    while (used < expected_bytes) {
-        struct pollfd pfd = {.fd = output[0], .events = POLLIN | POLLHUP};
-        int ready = poll(&pfd, 1, 5000);
-        if (ready <= 0) { timed_out = ready == 0; break; }
-        ssize_t n = read(output[0], &marks[used], 1);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-        if (marks[used] != used) break;
-        used += (size_t)n;
-    }
-    unsigned char extra;
-    ssize_t tail = -1;
-    if (!timed_out && used == expected_bytes) {
-        struct pollfd pfd = {.fd = output[0], .events = POLLIN | POLLHUP};
-        int ready = poll(&pfd, 1, 5000);
-        if (ready > 0) {
-            do { tail = read(output[0], &extra, 1); } while (tail < 0 && errno == EINTR);
-        } else {
-            timed_out = ready == 0;
-        }
-    }
-    close(output[0]);
-
-    int status = 0;
-    if (timed_out) kill(pid, SIGKILL);
-    pid_t waited;
-    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
-    if (timed_out || used != expected_bytes || tail != 0 || waited != pid ||
-        !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-        FAILD("guest_loader_frames", "markers=%zu expected=%zu tail=%zd timeout=%d wait=%d status=0x%x",
-              used, expected_bytes, tail, timed_out, (int)waited, status);
-        for (unsigned i = 0; i < 3; i++) {
-            if (g_guest_map[i]) {
-                int fence = -1;
-                AHardwareBuffer_unlock(g_guest_ahb[i], &fence);
-                if (fence >= 0) close(fence);
-                g_guest_map[i] = NULL;
-            }
-            if (g_guest_ahb[i]) AHardwareBuffer_release(g_guest_ahb[i]);
-            g_guest_ahb[i] = NULL;
-        }
-        return -1;
-    }
-    for (unsigned i = 0; i < 3; i++) {
-        int fence = -1;
-        int rc = AHardwareBuffer_unlock(g_guest_ahb[i], &fence);
-        g_guest_map[i] = NULL;
-        if (rc != 0) {
-            FAILD("guest_shared_unlock", "frame=%u rc=%d", i, rc);
-            if (fence >= 0) close(fence);
-            return -1;
-        }
-        if (fence >= 0) {
-            int32_t timeout = 3000;
-            if (ioctl(fence, SYNC_IOC_WAIT, &timeout) < 0) {
-                FAILD("guest_shared_unlock", "frame=%u fence wait errno=%d", i, errno);
-                close(fence);
-                return -1;
-            }
-            close(fence);
-        }
-        PASSD("guest_shared_unlock", "frame=%u writer released", i);
-    }
-    g_guest_frames_ready = true;
-    PASSD("guest_loader_frames", "Android 13 Bionic guest wrote 3 shared AHardwareBuffer frames and exited 0");
-    return 0;
-}
 
 static void probe_vulkan(void) {
     gvk = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
@@ -1579,14 +1400,11 @@ static void probe_surface_present(JNIEnv *env, jobject java_surface) {
     desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
     desc.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
                  AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
-    bool from_guest = g_guest_frames_ready && g_present_frame < 3;
-    AHardwareBuffer *buffer = from_guest ? g_guest_ahb[g_present_frame]
-                                         : g_vulkan_written_ahb;
+    AHardwareBuffer *buffer = g_vulkan_written_ahb;
     int arc = 0;
     bool from_vulkan = buffer != NULL;
-    if (from_guest) from_vulkan = false;
     if (!buffer) arc = AHardwareBuffer_allocate(&desc, &buffer);
-    if (arc == 0 && buffer && !from_vulkan && !from_guest) {
+    if (arc == 0 && buffer && !from_vulkan) {
         void *pixels = NULL;
         arc = AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN,
                                    -1, NULL, &pixels);
@@ -1674,16 +1492,7 @@ static void probe_surface_present(JNIEnv *env, jobject java_surface) {
                 }
                 const GLubyte expected[3][3] = {{20, 51, 224}, {26, 199, 46}, {217, 38, 31}};
                 bool pixel_ok = fbo_status == GL_FRAMEBUFFER_COMPLETE && ge == GL_NO_ERROR;
-                if (pixel_ok && g_guest_frames_ready && !from_vulkan) {
-                    static const unsigned expected_guest[3][4] = {
-                        {17, 83, 201, 255}, {41, 177, 93, 255}, {211, 67, 29, 255}
-                    };
-                    const unsigned *expected = expected_guest[g_present_frame % 3];
-                    pixel_ok = abs((int)pixel[0] - (int)expected[0]) <= 2 &&
-                               abs((int)pixel[1] - (int)expected[1]) <= 2 &&
-                               abs((int)pixel[2] - (int)expected[2]) <= 2 &&
-                               pixel[3] >= 253;
-                } else if (pixel_ok && from_vulkan) {
+                if (pixel_ok && from_vulkan) {
                     unsigned ix = g_present_frame % 3;
                     pixel_ok = abs((int)pixel[0] - expected[ix][0]) <= 10 &&
                                abs((int)pixel[1] - expected[ix][1]) <= 10 &&
@@ -1693,9 +1502,9 @@ static void probe_surface_present(JNIEnv *env, jobject java_surface) {
                     ahb_drawn = true;
                     PASSD("ahb_surface_sample", "frame=%u 64x64 %s AHB pixel=%u,%u,%u,%u%s",
                           g_present_frame, from_vulkan ? "Vulkan-written" :
-                              (g_guest_frames_ready ? "guest-written" : "CPU-written"),
+                              "CPU-written",
                           pixel[0], pixel[1], pixel[2], pixel[3],
-                          (from_vulkan || g_guest_frames_ready) ? " matches expected" : "");
+                          from_vulkan ? " matches expected" : "");
                 } else if (ge != GL_NO_ERROR) {
                     FAILD("ahb_surface_sample", "frame=%u glError=0x%x", g_present_frame, ge);
                 } else {
@@ -1713,7 +1522,7 @@ static void probe_surface_present(JNIEnv *env, jobject java_surface) {
             PFN_destroyImageKHR destroyImage = (PFN_destroyImageKHR)(void*)
                 eglGetProcAddress("eglDestroyImageKHR");
             if (destroyImage) destroyImage(dpy, image);
-                if (!from_vulkan && !from_guest) AHardwareBuffer_release(buffer);
+            if (!from_vulkan) AHardwareBuffer_release(buffer);
         } else FAILD("ahb_surface_eglimage", "err=0x%x", eglGetError());
     } else {
         FAILD("ahb_surface_eglimage", "alloc=%d buffer=%p get=%d create=%d bind=%d",
@@ -1764,7 +1573,7 @@ static void probe_surface_present(JNIEnv *env, jobject java_surface) {
     eglDestroySurface(dpy, surf); eglDestroyContext(dpy, ctx);
     eglTerminate(dpy); ANativeWindow_release(window);
     g_ahb_slots[g_ahb_slot_current].sync_fd = g_vulkan_sync_fd;
-    if (!g_guest_frames_ready && g_present_frame < 2) {
+    if (g_present_frame < 2) {
         g_present_frame++;
         if (g_ahb_slot_count == 2) {
             g_ahb_slot_current = (g_ahb_slot_current + 1) % 2;
@@ -1843,42 +1652,5 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runProbe(JNIEnv *
     }
     probe_surface_present(env, surface);
     LINE("GFXPROBE_DONE");
-    return (*env)->NewStringUTF(env, g_buf ? g_buf : "");
-}
-
-JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
-        JNIEnv *env, jobject obj, jobject surface, jstring guest_root) {
-    (void)obj;
-    free(g_buf); g_buf = NULL; g_len = 0; g_cap = 0;
-    g_guest_frames_ready = false;
-    g_present_frame = 0;
-    LINE("GUESTFRAME_START pid=%d", (int)getpid());
-    if (!guest_root) {
-        FAILD("guest_root", "null app-private root");
-    } else {
-        const char *root = (*env)->GetStringUTFChars(env, guest_root, NULL);
-        if (!root) {
-            FAILD("guest_root", "JNI string conversion failed");
-        } else {
-            if (run_guest_frame(root) == 0) {
-                probe_surface_present(env, surface);
-                if (g_guest_frames_ready) {
-                    for (unsigned i = 1; i < 3; i++) {
-                        g_present_frame = i;
-                        probe_surface_present(env, surface);
-                    }
-                    for (unsigned i = 0; i < 3; i++) {
-                        if (g_guest_ahb[i]) AHardwareBuffer_release(g_guest_ahb[i]);
-                        g_guest_ahb[i] = NULL;
-                    }
-                }
-                LINE("GUESTFRAME_DONE");
-            } else {
-                LINE("GUESTFRAME_FAILED");
-            }
-            (*env)->ReleaseStringUTFChars(env, guest_root, root);
-        }
-    }
-    g_guest_frames_ready = false;
     return (*env)->NewStringUTF(env, g_buf ? g_buf : "");
 }

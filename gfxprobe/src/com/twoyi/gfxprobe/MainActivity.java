@@ -14,7 +14,8 @@ import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     static { System.loadLibrary("gfxprobe"); }
-    private native String runGuestFrame(Surface surface, String guestRoot);
+    private volatile int surfaceGeneration;
+    private native String runGuestFrame(Surface surface, String guestRoot, int generation);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,8 +46,6 @@ public class MainActivity extends Activity {
             throw new IllegalStateException("cannot prepare app-private guest fixture", e);
         }
         final SurfaceView surfaceView = new SurfaceView(this);
-        // Keep diagnostic colors in a small, centered target. The probe writes
-        // three known frames, so a full-screen SurfaceView is needlessly jarring.
         FrameLayout frame = new FrameLayout(this);
         frame.setBackgroundColor(0xff101820);
         FrameLayout.LayoutParams surfaceParams = new FrameLayout.LayoutParams(
@@ -57,8 +56,16 @@ public class MainActivity extends Activity {
             @Override public void surfaceCreated(SurfaceHolder holder) {
                 android.util.Log.i("GUESTFRAME", "surfaceCreated");
                 final Surface surface = holder.getSurface();
+                final int generation = ++surfaceGeneration;
+                // Post a parent buffer so SurfaceView can finish its first draw.
+                android.graphics.Canvas canvas = holder.lockCanvas();
+                if (canvas != null) {
+                    canvas.drawColor(0xff101820);
+                    holder.unlockCanvasAndPost(canvas);
+                }
                 new Thread(() -> {
-                    final String report = runGuestFrame(surface, guestRoot.getAbsolutePath());
+                    final String report = runGuestFrame(surface, guestRoot.getAbsolutePath(), generation);
+                    if (generation != surfaceGeneration) return;
                     android.util.Log.i("GUESTFRAME", "native path returned bytes=" + report.length());
                     try (FileOutputStream out = new FileOutputStream(
                             new File(getFilesDir(), "guest_frame_report.txt"))) {
@@ -70,6 +77,7 @@ public class MainActivity extends Activity {
             }
             @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
             @Override public void surfaceDestroyed(SurfaceHolder holder) {
+                ++surfaceGeneration;
                 android.util.Log.i("GUESTFRAME", "surfaceDestroyed");
             }
         });

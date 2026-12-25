@@ -1,0 +1,45 @@
+APK SHA256 af1139abe52d1e2d869a6e66a8c9ad9b3e8b84b8698ae21942eb1ef32044ed0c
+--------- beginning of main
+I/GUESTFRAME( 1693): surfaceCreated
+I/GUESTFRAME( 1693): START host=1693 uid=10227 generation=1
+I/GUESTFRAME( 1693): QUEUE guest=411 slots=2 stride=256,256 size=256x256 window=352x352
+I/GUESTFRAME( 1693): LATCH seq=0 slot=0 time_ns=162401547259296 present_fds=1 release_fds=0
+I/GUESTFRAME( 1693): LATCH seq=1 slot=1 time_ns=162401597410494 present_fds=2 release_fds=1
+I/GUESTFRAME( 1693): LATCH seq=2 slot=0 time_ns=162401647413202 present_fds=3 release_fds=2
+I/GUESTFRAME( 1693): LATCH seq=29 slot=1 time_ns=162403000541014 present_fds=30 release_fds=28
+I/GUESTFRAME( 1693): LATCH seq=59 slot=1 time_ns=162404437377316 present_fds=60 release_fds=58
+I/GUESTFRAME( 1693): LATCH seq=89 slot=1 time_ns=162405940960076 present_fds=90 release_fds=88
+I/GUESTFRAME( 1693): LATCH seq=119 slot=1 time_ns=162407444540075 present_fds=120 release_fds=118
+I/GUESTFRAME( 1693): LATCH seq=149 slot=1 time_ns=162408948755231 present_fds=150 release_fds=148
+I/GUESTFRAME( 1693): LATCH seq=179 slot=1 time_ns=162410451882522 present_fds=180 release_fds=178
+I/GUESTFRAME( 1693): DONE frames=180 reuses=178 elapsed_ms=8904 acquire_fds=0 present_signaled=180 release_signaled=178 guest_exit=0
+I/GUESTFRAME( 1693): native path returned bytes=884
+
+* Layer 0xb4000076f03be000 (AndroidContainer.Guest#47402)
+  - Output Layer 0xb40000777fcb2c00(AndroidContainer.Guest#47402)
+ AndroidContainer.Guest#47402
+  rel      1 |            0 |            0 |     DEVICE |          0 |  364 1126  716 1478 |    0.0    0.0  256.0  256.0 |                                              [*]
++ BufferStateLayer (AndroidContainer.Guest#47402  screenFlags = 0) uid=10227
+
+Run 2: verify_display.py (same APK, display crops decoded in host memory)
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=1650 ppid=1694
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=1694 ppid=1202
+LAYER AndroidContainer.Guest#47436 rect=(364, 1126, 716, 1478)
+SCREEN seq=26 disc_x=90.0 bar_px=38
+SCREEN seq=66 disc_x=170.0 bar_px=95
+--------- beginning of main
+surfaceCreated
+START host=1694 uid=10227 generation=1
+QUEUE guest=1650 slots=2 stride=256,256 size=256x256 window=352x352
+LATCH seq=0 slot=0 time_ns=162669691874246 present_fds=1 release_fds=0
+LATCH seq=1 slot=1 time_ns=162669741778569 present_fds=2 release_fds=1
+LATCH seq=2 slot=0 time_ns=162669791818569 present_fds=3 release_fds=2
+LATCH seq=29 slot=1 time_ns=162671144957162 present_fds=30 release_fds=28
+LATCH seq=59 slot=1 time_ns=162672648691276 present_fds=60 release_fds=58
+LATCH seq=89 slot=1 time_ns=162674152245807 present_fds=90 release_fds=88
+LATCH seq=119 slot=1 time_ns=162675657177577 present_fds=120 release_fds=118
+LATCH seq=149 slot=1 time_ns=162677160688097 present_fds=150 release_fds=148
+LATCH seq=179 slot=1 time_ns=162678663636169 present_fds=180 release_fds=178
+DONE frames=180 reuses=178 elapsed_ms=8971 acquire_fds=0 present_signaled=180 release_signaled=178 guest_exit=0
+native path returned bytes=885
+SCREEN seq=179 disc_x=40.0 bar_px=256

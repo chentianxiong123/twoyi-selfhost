@@ -1,23 +1,37 @@
-# gfxprobe — Android 宿主图形与 guest 帧桥接探针
+# 安卓容器 · 显示（gfxprobe）
 
-探针只在手机 app 私有 `/data` 中运行。它记录宿主 Vulkan、AHardwareBuffer、EGL 和
-fence 能力，也通过自研 loader 启动 Android 13 Bionic guest ELF，并把 guest 输出的
-一帧送到 Android `Surface`。
+当前入口：自研 loader 启动 Android 13 Bionic 测试程序，guest CPU 交替写两个共享
+AHardwareBuffer，APK 用一个 SurfaceControl 子图层持续提交给**手机宿主** SurfaceFlinger。
+2026-12-25 在 marble 上跑通两轮，每轮 180 帧。已用合成截图核对动态帧；guest 的
+SurfaceFlinger、gralloc/HWC 与 GPU 产帧尚未接入。见 [M5 记录](../docs/android-container/2026-12-25-m5-surfacecontrol.md)
+及 [两轮真机报告](evidence/2026-12-25-marble-surfacecontrol.txt)。
 
-当前已验证 **loader → Bionic guest → RGBA 帧 → app AHardwareBuffer → EGL → Surface**。
-guest 还没有调用 Vulkan，也没有接入 gfxstream、Twoyi gralloc/HWC 或完整 Android
-framework；这是一条最小端到端显示链路，不是完整 Android-in-Android 图形基础设施。
+## 构建与屏幕验收
 
-## 运行方式（只写 /data）
+在 `gfxprobe/` 下执行。需要 `build.sh` 中的 SDK/NDK 和本地生成的
+`../path-trap/android-probe/assets/guest13-flat`。应用包名 `io.androidcontainer.gfxprobe`，
+保留原 Java/JNI 类名，可以和以前的 `com.twoyi.gfxprobe` 并存。
 
-- 构建： `./build.sh`（NDK clang API35 + aapt2/d8/apksigner，产物 `out/gfxprobe.apk`）
-- 安装/启动：普通 `adb install` + `am start -n com.twoyi.gfxprobe/.MainActivity`
-- 当前帧桥接报告写入 app 私有目录 `guest_frame_report.txt`
-- 不需要：root、remount、改 SELinux、改系统属性
+```sh
+./build.sh
+adb -s SERIAL install -r out/gfxprobe.apk
+python3 verify_display.py -s SERIAL --crops /tmp/guest-crops
+```
 
-可选：`/data/local/tmp/gfxprobe_extmode` 写一个数字（0/1/2/3）选择 `vkCreateDevice`
-启用的扩展集，以隔离"哪个扩展触发驱动问题"：0=无扩展，1=swapchain，2=swapchain+AHB，
-3=默认全集。无此文件即为 3。
+替换 `SERIAL`。手机亮屏、解锁，保持测试区域无遮挡。脚本需要 Python 3 + Pillow，
+按 marble 的 `dumpsys SurfaceFlinger` 输出解析图层位置；只保存通过图案校验的裁剪图。
+脚本启动应用，检查两进程域、两张运行中的画面及结束帧，然后停止该应用。
+只手动看效果时，直接打开“安卓容器 · 显示”，或执行：
+
+```sh
+adb -s SERIAL shell am start -n io.androidcontainer.gfxprobe/com.twoyi.gfxprobe.MainActivity
+adb -s SERIAL logcat -d -s GUESTFRAME:I
+```
+
+报告写入应用私有 `files/guest_frame_report.txt`。仅使用 APK 与 `/data`，无需 root。
+`guest/frame_guest.c` 是测试生产者，`guest/frame_protocol.h` 定义帧号和槽位；
+`jni/guest_display.c` 负责调度、提交和 fence。`jni/gfx_probe.c` 保留早期宿主 Vulkan/EGL
+能力探测，当前 Activity 不运行这套探测。以下为历次实验记录，所列旧包名和 APK 哈希仅对应当时版本。
 
 ## marble（Redmi, Android 13 / API 33）实测结论（2026-12-15）
 
@@ -69,26 +83,6 @@ framework；这是一条最小端到端显示链路，不是完整 Android-in-An
 3. **Instance-level 分发拿 PD/设备函数的风险**：应直接 `dlsym(libvulkan.so)`
    取 loader 导出的主干符号（trampoline 自带正确分发），不要依赖
    `vkGetInstanceProcAddr(NULL, ...)`.
-
-## 源码结构
-
-- `jni/gfx_probe.c`：主探测（单文件，JNI 入口 `runProbe`；输出 `ITEM <name> <OK|FAIL|SKIPPED> <details>`）
-- `src/com/twoyi/gfxprobe/MainActivity.java`：宿主，`System.loadLibrary("gfxprobe")`，
-  后台线程执行，结果写 `filesDir/gfx_report.txt` 并显示到 UI
-- `AndroidManifest.xml`、`build.sh`
-- `evidence/`：设备实测报告
-
-## 重新验证
-
-```bash
-cd gfxprobe && ./build.sh
-adb install -r out/gfxprobe.apk
-adb shell am force-stop com.twoyi.gfxprobe && adb logcat -c
-adb shell am start -n com.twoyi.gfxprobe/.MainActivity
-sleep 8
-adb logcat -d -s GFXPROBE:I | grep -E "^.*ITEM|GFXPROBE_DONE"
-adb shell cat /data/data/com.twoyi.gfxprobe/files/gfx_report.txt
-```
 
 ## 真机 Surface swap 与 native fence（2026-12-21）
 

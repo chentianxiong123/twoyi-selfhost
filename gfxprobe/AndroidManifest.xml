@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.twoyi.gfxprobe">
+    package="io.androidcontainer.gfxprobe">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
-    <application android:label="Twoyi GfxProbe" android:theme="@android:style/Theme.Material">
-        <activity android:name=".MainActivity" android:exported="true">
+    <application android:label="安卓容器 · 显示" android:theme="@android:style/Theme.Material">
+        <activity android:name="com.twoyi.gfxprobe.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

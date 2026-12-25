@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Verify composed guest frames on an awake, unlocked device (adb + Pillow)."""
+import argparse
+import io
+from pathlib import Path
+import re
+import subprocess
+import time
+
+from PIL import Image
+
+PACKAGE = 'io.androidcontainer.gfxprobe'
+
+
+def decode(crop):
+    # Normalize scaling and tolerate the display's dithering/color conversion.
+    image = crop.convert('RGB').resize((256, 256), Image.Resampling.BOX)
+    green = lambda x, y: image.getpixel((x, y))[1] > 150
+    sequence = sum(int(green(16 + 32 * i, 36)) << i for i in range(8))
+    disc = [x for x in range(256) if green(x, 128)]
+    bar = sum(image.getpixel((x, 216))[0] > 175 for x in range(256))
+    center = (disc[0] + disc[-1]) / 2 if disc else -1
+    expected = 38 + 2 * min(sequence, 180 - sequence)
+    if (sequence >= 180 or abs(center - expected) > 2 or abs(len(disc) - 55) > 3
+            or abs(bar - (sequence + 1) * 256 // 180) > 2):
+        raise RuntimeError(f'pattern mismatch: seq={sequence} center={center} bar={bar}')
+    print(f'SCREEN seq={sequence} disc_x={center} bar_px={bar}', flush=True)
+    return sequence
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('-s', '--serial', required=True)
+    parser.add_argument('--crops', type=Path, help='save only verified guest layer crops')
+    args = parser.parse_args()
+
+    def adb(*cmd):
+        return subprocess.check_output(['adb', '-s', args.serial, *cmd], timeout=15)
+
+    def shell(*cmd):
+        return adb('shell', *cmd).decode()
+
+    shell('am', 'force-stop', PACKAGE)
+    try:
+        shell('am', 'start', '-W', '-n', PACKAGE + '/com.twoyi.gfxprobe.MainActivity')
+        time.sleep(0.6)
+        processes = [line.split() for line in shell('ps', '-AZ').splitlines()
+                     if line.endswith(' ' + PACKAGE)]
+        for row in processes:
+            print(f'PROCESS domain={row[0]} pid={row[2]} ppid={row[3]}')
+        if len(processes) != 2 or not all(p[0].startswith('u:r:untrusted_app:') for p in processes):
+            raise RuntimeError('expected host and guest in untrusted_app')
+        pid, = [p[2] for p in processes if any(q[3] == p[2] for q in processes)]
+        dump = shell('dumpsys', 'SurfaceFlinger')
+        layer = re.search(r'Output Layer .*?\(AndroidContainer\.Guest#(\d+)\)\s+'
+                          r'Region visibleRegion .*?count=1\)\s+\[(.*?)\]', dump)
+        if not layer:
+            raise RuntimeError('no unobscured guest layer in SurfaceFlinger')
+        rect = tuple(map(int, re.findall(r'\d+', layer[2])))
+        print(f'LAYER AndroidContainer.Guest#{layer[1]} rect={rect}')
+
+        def capture():
+            image = Image.open(io.BytesIO(adb('exec-out', 'screencap', '-p')))
+            crop = image.crop(rect)
+            seq = decode(crop)
+            if args.crops:
+                args.crops.mkdir(parents=True, exist_ok=True)
+                crop.save(args.crops / f'frame-{seq:03}.png')
+            return seq
+
+        first = capture()
+        time.sleep(0.35)
+        second = capture()
+        if not first < second < 179:
+            raise RuntimeError('expected two different live frames before the final frame')
+        for _ in range(30):
+            log = adb('logcat', '-d', '--pid=' + pid, '-v', 'raw', 'GUESTFRAME:I', '*:S').decode()
+            if 'FAIL ' in log or 'DONE frames=' in log:
+                break
+            time.sleep(0.5)
+        print(log.strip())
+        if 'DONE frames=180 reuses=178' not in log or 'guest_exit=0' not in log or capture() != 179:
+            raise RuntimeError('missing completion or last frame')
+    finally:
+        shell('am', 'force-stop', PACKAGE)
+
+
+if __name__ == '__main__':
+    main()

@@ -30,6 +30,7 @@ cp "$GUEST_ASSETS/linkerconfig/ld.config.txt" "$OUT/stage/assets/guest13/linkerc
 "$CLANG" -fPIC -shared -O2 -Wall -Wextra -Werror -std=c11 \
   -I"$SYSROOT/usr/include" \
   -o "$OUT/stage/lib/arm64-v8a/libgfxprobe.so" \
+  "$APP/jni/guest_display.c" \
   "$APP/jni/gfx_probe.c" \
   "$APP/../path-trap/loader-shim/loader_shim.c" \
   -DSHIM_LIB \
