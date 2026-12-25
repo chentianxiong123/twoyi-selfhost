@@ -3,12 +3,14 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/eventfd.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
 int main(int argc, char **argv) {
-    assert(argc == 3);
+    assert(argc == 4);
+    unsigned frames = !strcmp(argv[3], "--remote") ? FRAME_COUNT : 4;
     int allocator = atoi(argv[1]), composer = atoi(argv[2]);
     RegisteredBuffer pool[POOL_SIZE] = {0};
     const uint32_t *maps[SLOT_COUNT];
@@ -26,7 +28,7 @@ int main(int argc, char **argv) {
         close(fd);
     }
     close(allocator);
-    for (unsigned n = 0; n < 4; ++n) {
+    for (unsigned n = 0; n < frames; ++n) {
         Packet p;
         int fds[MAX_FDS];
         int count = receive_packet(composer, &p, fds);
@@ -35,7 +37,7 @@ int main(int argc, char **argv) {
         const uint32_t *pixels = maps[p.info.slot];
         for (unsigned y = 0; y < HEIGHT; ++y) {
             for (unsigned x = 0; x < WIDTH; ++x)
-                assert(pixels[y * p.info.stride + x] == (0xff000000 | (n << 20) | (y << 9) | x));
+                assert(pixels[y * p.info.stride + x] == (0xff000000 | (((y << 9) | x) ^ (n * 0x010101u))));
             for (unsigned x = WIDTH; x < p.info.stride; ++x)
                 assert(pixels[y * p.info.stride + x] == 0);
         }
@@ -45,5 +47,5 @@ int main(int argc, char **argv) {
         assert(send_packet(composer, &reply, out, n ? 2 : 1));
         close(out[0]); close(out[1]);
     }
-    puts("PASS host: 4 HIDL frames, both original inodes, all RGBA pixels and stride padding");
+    printf("PASS host: %u HIDL frames, both original inodes, all RGBA pixels and stride padding\n", frames);
 }

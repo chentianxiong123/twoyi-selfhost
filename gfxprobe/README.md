@@ -17,10 +17,10 @@ guest 独立提交 480×800 底图和
 ```sh
 root=~/android-container-reference/guest13/erofs_out
 bash tests/build_hidl.sh "$root"
-python3 tests/run_hidl.py "$root"
+python3 tests/run_hidl.py "$root" --remote
 ```
 
-只读挂载兼容镜像，使用其中的虚拟 Binder、服务管理器、Allocator 2.0、Mapper 2.0 和 Composer 2.1；隔离目录只加载自研 gralloc 和 HWC。客户端经 FMQ 协商 CLIENT 并提交四帧，宿主检查两个原始文件、整帧像素、行尾填充，回传 eventfd。仅支持一次借出两块 480×800 RGBA 缓冲，后续重复使用缓存槽。`gralloc.offline.so` 只用 memfd，`gralloc.container.so` 要求 dma-buf 同步。此项不运行 SurfaceFlinger，不使用手机或 GPU。
+只读挂载兼容镜像，使用其中的虚拟 Binder、服务管理器、Allocator 2.0、Mapper 2.0 和 Composer 2.1；隔离目录只加载自研 gralloc 和 HWC。`--remote` 把 `IGraphicBufferProducer` 通过 Binder 交给独立绘制进程。该进程在 `ANativeWindow` 写入 180 帧，另一进程从 `AImageReader` 取出 BufferQueue 图像，经 FMQ 协商 CLIENT 并提交。宿主检查两个原始文件、整帧像素、行尾填充，回传 eventfd。`--window` 在同进程生产和取帧；无参数时直接用 Mapper 写入，均跑四帧。仅支持一次借出两块 480×800 RGBA 缓冲，后续重复使用缓存槽。`gralloc.offline.so` 只用 memfd，`gralloc.container.so` 要求 dma-buf 同步。此项不运行 SurfaceFlinger，不使用手机或 GPU。
 
 ## 构建与屏幕验收
 

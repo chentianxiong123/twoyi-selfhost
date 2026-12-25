@@ -43,7 +43,7 @@ def property_area(values):
     return data
 
 
-def run(root, qemu, tmp):
+def run(root, qemu, tmp, mode):
     prop = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     prop.bind(str(tmp / 'property_service'))
     prop.listen()
@@ -76,17 +76,25 @@ def run(root, qemu, tmp):
             '--ro-bind', '/bin/dash', '/dash']
     for path in ('/lib/x86_64-linux-gnu/libc.so.6', '/lib64/ld-linux-x86-64.so.2'):
         cmd += ['--ro-bind', path, path]
+    # dash only accepts single-digit redirect descriptors. Do not pass the
+    # host channels to the managers, painter, or client, even accidentally.
+    alloc, hwc = alloc_fd.fileno(), hwc_fd.fileno()
+    if max(alloc, hwc) > 9:
+        raise RuntimeError('launch this test without extra inherited file descriptors')
+    close_channels = f'{alloc}>&- {hwc}>&-'
     # Wait for both manager property writes before launching the HALs. getService
     # in the client then blocks for registration, without a fixed startup delay.
     cmd += ['--', '/dash', '-ec', f'''
-        /qemu /system/bin/servicemanager /dev/vbinder &
-        /qemu /system/bin/hwservicemanager &
+        /qemu /system/bin/servicemanager /dev/vbinder {close_channels} &
+        /qemu /system/bin/hwservicemanager {close_channels} &
         read ready
-        AC_ALLOCATOR_FD={alloc_fd.fileno()} /qemu /vendor/bin/hw/android.hardware.graphics.allocator@2.0-service &
-        AC_COMPOSER_FD={hwc_fd.fileno()} /qemu /vendor/bin/hw/android.hardware.graphics.composer@2.1-service &
-        exec /qemu /data/hidl-client
+        AC_ALLOCATOR_FD={alloc} /qemu /vendor/bin/hw/android.hardware.graphics.allocator@2.0-service {hwc}>&- &
+        AC_COMPOSER_FD={hwc} /qemu /vendor/bin/hw/android.hardware.graphics.composer@2.1-service {alloc}>&- &
+        exec {close_channels}
+        {"/qemu /data/hidl-client --painter &" if mode == "--remote" else ""}
+        exec /qemu /data/hidl-client {mode}
     ''']
-    with subprocess.Popen(cmd, pass_fds=(alloc_fd.fileno(), hwc_fd.fileno()), stdin=subprocess.PIPE) as guest:
+    with subprocess.Popen(cmd, pass_fds=(alloc, hwc), stdin=subprocess.PIPE) as guest:
         alloc_fd.close()
         hwc_fd.close()
         try:
@@ -104,14 +112,15 @@ def run(root, qemu, tmp):
                         values[key] = b'true'
             publisher.seek(0)
             publisher.write(property_area(values))
-            with subprocess.Popen([OUT / 'hidl-peer', str(allocator.fileno()), str(composer.fileno())],
+            with subprocess.Popen([OUT / 'hidl-peer', str(allocator.fileno()), str(composer.fileno()),
+                                   mode],
                                   pass_fds=(allocator.fileno(), composer.fileno())) as peer:
                 allocator.close()
                 composer.close()
                 try:
                     guest.stdin.write(b'ready\n')
                     guest.stdin.close()
-                    status = guest.wait(timeout=12)
+                    status = guest.wait(timeout=25)
                     if status or peer.wait(timeout=2):
                         raise SystemExit(f'HIDL failure: guest={status} peer={peer.poll()}')
                 finally:
@@ -127,8 +136,13 @@ def run(root, qemu, tmp):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root', type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--window', dest='mode', action='store_const', const='--window', default='',
+                      help='produce frames through Android BufferQueue')
+    mode.add_argument('--remote', dest='mode', action='store_const', const='--remote',
+                      help='hand the BufferQueue producer to a separate Android process')
     parser.add_argument('--qemu', type=Path, default=Path('/usr/bin/qemu-aarch64'))
     args = parser.parse_args()
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     with tempfile.TemporaryDirectory() as work:
-        run(args.root.resolve(strict=True), args.qemu, Path(work))
+        run(args.root.resolve(strict=True), args.qemu, Path(work), args.mode)

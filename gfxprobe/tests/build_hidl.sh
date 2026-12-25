@@ -9,11 +9,21 @@ inc=$cache/vndk33/arm64/include
 ndk=${ANDROID_NDK_HOME:-/usr/local/android-sdk/ndk/28.2.13676358}
 cc=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android33-clang
 mkdir -p out
-headers=()
-for dir in "$inc"/{system/{core/{libutils,libcutils,libsystem},libbase,libhidl/{base,transport},libhwbinder,libfmq},hardware/libhardware,frameworks/native/libs/{nativebase,nativewindow}}/include \
+# Android 13's InlineStdAllocator predates libc++'s mandatory allocator rebind.
+# Add the nested type to an out-of-tree header without changing its object layout.
+mkdir -p out/compat/ui
+sed '/typedef T value_type;/a\    template<class U> struct rebind { using other = InlineStdAllocator<U, SIZE>; };' \
+    "$inc/frameworks/native/libs/ui/include/ui/FatVector.h" > out/compat/ui/FatVector.h
+headers=(-isystem out/compat)
+for dir in "$inc"/{system/{core/{libutils,libcutils,libsystem},libbase,libhidl/{base,transport,transport/token/1.0/utils},libhwbinder,libfmq},hardware/libhardware,frameworks/native/libs/{nativebase,nativewindow,gui,ui,math,binder,arect}}/include \
+    "$inc"/generated-headers/frameworks/native/libs/gui/libgui/android_vendor.33_arm64_armv8-a_shared/gen/aidl \
+    "$inc"/generated-headers/frameworks/native/libs/gui/libgui_aidl_static/android_vendor.33_arm64_armv8-a_static/gen/aidl \
+    "$inc"/generated-headers/hardware/interfaces/media/1.0/*/gen \
+    "$inc"/generated-headers/hardware/interfaces/graphics/common/aidl/*-V3-ndk-source/gen/include \
+    "$inc"/frameworks/native/libs/binder/ndk/include_cpp \
     "$inc"/system/logging/liblog/include_vndk \
-    "$inc"/generated-headers/system/libhidl/transport/{base,manager}/1.0/*/gen \
-    "$inc"/generated-headers/hardware/interfaces/graphics/{common/1.0,mapper/2.0,allocator/2.0}/*/gen \
+    "$inc"/generated-headers/system/libhidl/transport/{base,manager,token}/1.0/*/gen \
+    "$inc"/generated-headers/hardware/interfaces/graphics/{common/1.{0,1,2},bufferqueue/{1,2}.0,mapper/2.0,allocator/2.0}/*/gen \
     "$cache"/vndk30/arm64/include/generated-headers/hardware/interfaces/graphics/composer/2.1/*/gen; do
     test -d "$dir" || { echo "Missing VNDK headers: $dir" >&2; exit 1; }
     headers+=(-isystem "$dir")
@@ -22,11 +32,11 @@ flags=(-O2 -Wall -Wextra -Werror -Iguest "${headers[@]}")
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -Iguest/platform -isystem "$(sh hwc-headers.sh)" \
     -fPIC -shared -fvisibility=hidden -Wl,-z,defs -Wl,-soname,hwcomposer.container.so \
     guest/composer.c guest/client_target.c guest/frame_protocol.c -o out/hwcomposer.container.so
-"$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
+"$cc++" -include ui/FatVector.h -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     -isystem "$inc/system/libfmq/base" "${flags[@]}" tests/hidl_client.cpp \
     -L"$root/system/lib64" -l:android.hardware.graphics.composer@2.1.so \
     -l:android.hardware.graphics.allocator@2.0.so -l:android.hardware.graphics.mapper@2.0.so \
-    -lhidlbase -lfmq -lutils -lcutils -llog -lbase -lc++ -o out/hidl-client
+    -lgui -lbinder -lui -lmediandk -lnativewindow -lhidlbase -lfmq -lutils -lcutils -llog -lbase -lc++ -o out/hidl-client
 for mode in container offline; do
     extra=()
     if [ "$mode" = offline ]; then extra=(-DAC_OFFLINE_SHM); fi

@@ -6,7 +6,16 @@
 #include <fmq/MessageQueue.h>
 #include <android/hardware/graphics/mapper/2.0/IMapper.h>
 #include <android/hardware/graphics/allocator/2.0/IAllocator.h>
+#include <android/native_window.h>
+#include <binder/IServiceManager.h>
+#include <binder/ProcessState.h>
+#include <binder/IPCThreadState.h>
+#include <binder/Parcel.h>
+#include <gui/Surface.h>
+#include <media/NdkImageReader.h>
+#include <vndk/hardware_buffer.h>
 #include <atomic>
+#include <cstring>
 #include <cstdio>
 #include <unistd.h>
 extern "C" {
@@ -42,48 +51,30 @@ using Format = graphics::common::V1_0::PixelFormat;
 
 static uint32_t op(Cmd cmd, unsigned length) { return uint32_t(cmd) | length; }
 
-static void submit(const sp<Client>& client, uint64_t layer) {
-    auto mapper = Mapper::getService();
-    auto allocator = Allocator::getService();
-    CHECK(mapper && !mapper->isRemote() && allocator && allocator->isRemote());
-    hidl_vec<uint32_t> descriptor;
-    constexpr auto write = uint64_t(Usage::CPU_WRITE_OFTEN);
-    CHECK(mapper->createDescriptor({WIDTH, HEIGHT, 1, Format::RGBA_8888,
-          write | uint64_t(Usage::COMPOSER_CLIENT_TARGET)}, [&](MapError e, const auto& d) {
-        CHECK(e == MapError::NONE); descriptor = d;
-    }).isOk());
-    void *buffers[SLOT_COUNT] = {};
-    uint32_t stride = 0;
-    CHECK(allocator->allocate(descriptor, SLOT_COUNT, [&](MapError e, uint32_t pitch, const auto& handles) {
-        CHECK(e == MapError::NONE && handles.size() == SLOT_COUNT && pitch >= WIDTH);
-        stride = pitch;
-        for (unsigned i = 0; i < SLOT_COUNT; ++i) {
-            CHECK(mapper->importBuffer(handles[i], [&](MapError result, void *ptr) {
-                CHECK(result == MapError::NONE && ptr); buffers[i] = ptr;
-            }).isOk());
-        }
-    }).isOk());
-    CHECK(client->setClientTargetSlotCount(0, SLOT_COUNT) == Error::NONE);
-    Queue input(256);
-    CHECK(input.isValid() && client->setInputCommandQueue(*input.getDesc()) == Error::NONE);
+static void fill(void *ptr, uint32_t stride, unsigned n) {
+    auto *pixels = static_cast<uint32_t *>(ptr);
+    for (unsigned y = 0; y < HEIGHT; ++y) for (unsigned x = 0; x < WIDTH; ++x)
+        pixels[y * stride + x] = 0xff000000 | (((y << 9) | x) ^ (n * 0x010101u));
+}
+
+struct Presenter {
+    sp<Client> client;
+    uint64_t layer;
+    Queue input{256};
     std::unique_ptr<Queue> output;
-    for (unsigned n = 0; n < 4; ++n) {
+
+    Presenter(const sp<Client>& c, uint64_t id) : client(c), layer(id) {
+        CHECK(client->setClientTargetSlotCount(0, SLOT_COUNT) == Error::NONE);
+        CHECK(input.isValid() && client->setInputCommandQueue(*input.getDesc()) == Error::NONE);
+    }
+
+    void present(unsigned n, const native_handle_t *buffer) {
         unsigned slot = n % SLOT_COUNT;
-        void *buffer = buffers[slot];
-        CHECK(mapper->lock(buffer, write, {0, 0, WIDTH, HEIGHT}, {}, [&](MapError e, void *ptr) {
-            CHECK(e == MapError::NONE && ptr);
-            auto *pixels = static_cast<uint32_t *>(ptr);
-            for (unsigned y = 0; y < HEIGHT; ++y) for (unsigned x = 0; x < WIDTH; ++x)
-                pixels[y * stride + x] = 0xff000000 | (n << 20) | (y << 9) | x;
-        }).isOk());
-        CHECK(mapper->unlock(buffer, [](MapError e, const hidl_handle& fence) {
-            CHECK(e == MapError::NONE && !fence.getNativeHandle());
-        }).isOk());
         bool cached = n >= SLOT_COUNT;
         hidl_vec<hidl_handle> handles;
         if (!cached) {
             handles.resize(1);
-            handles[0].setTo(static_cast<native_handle_t *>(buffer), false);
+            handles[0] = buffer;
         }
         // Ask for DEVICE so the reply must negotiate CLIENT. Then use the
         // real HIDL slot cache on the second pass (no native handles sent).
@@ -135,10 +126,136 @@ static void submit(const sp<Client>& client, uint64_t layer) {
         }).isOk());
         CHECK(negotiated && presented);
     }
+};
+
+static void submit_buffers(Presenter& display) {
+    auto mapper = Mapper::getService();
+    auto allocator = Allocator::getService();
+    CHECK(mapper && !mapper->isRemote() && allocator && allocator->isRemote());
+    hidl_vec<uint32_t> descriptor;
+    constexpr auto write = uint64_t(Usage::CPU_WRITE_OFTEN);
+    CHECK(mapper->createDescriptor({WIDTH, HEIGHT, 1, Format::RGBA_8888,
+          write | uint64_t(Usage::COMPOSER_CLIENT_TARGET)}, [&](MapError e, const auto& d) {
+        CHECK(e == MapError::NONE); descriptor = d;
+    }).isOk());
+    void *buffers[SLOT_COUNT] = {};
+    uint32_t stride = 0;
+    CHECK(allocator->allocate(descriptor, SLOT_COUNT, [&](MapError e, uint32_t pitch, const auto& handles) {
+        CHECK(e == MapError::NONE && handles.size() == SLOT_COUNT && pitch >= WIDTH);
+        stride = pitch;
+        for (unsigned i = 0; i < SLOT_COUNT; ++i) {
+            CHECK(mapper->importBuffer(handles[i], [&](MapError result, void *ptr) {
+                CHECK(result == MapError::NONE && ptr); buffers[i] = ptr;
+            }).isOk());
+        }
+    }).isOk());
+    for (unsigned n = 0; n < 4; ++n) {
+        void *buffer = buffers[n % SLOT_COUNT];
+        CHECK(mapper->lock(buffer, write, {0, 0, WIDTH, HEIGHT}, {}, [&](MapError e, void *ptr) {
+            CHECK(e == MapError::NONE && ptr);
+            fill(ptr, stride, n);
+        }).isOk());
+        CHECK(mapper->unlock(buffer, [](MapError e, const hidl_handle& fence) {
+            CHECK(e == MapError::NONE && !fence.getNativeHandle());
+        }).isOk());
+        display.present(n, static_cast<native_handle_t *>(buffer));
+    }
     for (auto buffer : buffers) CHECK(mapper->freeBuffer(buffer) == MapError::NONE);
 }
 
-int main() {
+static void paint(ANativeWindow *window, unsigned n) {
+    ANativeWindow_Buffer b{};
+    ARect dirty{0, 0, WIDTH, HEIGHT};
+    CHECK(ANativeWindow_lock(window, &b, &dirty) == 0);
+    CHECK(b.bits && b.width == WIDTH && b.height == HEIGHT && b.stride >= WIDTH &&
+          b.format == FORMAT_RGBA8888);
+    fill(b.bits, b.stride, n);
+    CHECK(ANativeWindow_unlockAndPost(window) == 0);
+}
+
+using android::Surface;
+using android::IGraphicBufferProducer;
+static const android::String16 kPainter("container.window.painter");
+constexpr uint32_t DRAW_FRAME = android::IBinder::FIRST_CALL_TRANSACTION;
+
+// Only a queue endpoint and frame number cross this test RPC. Android's
+// IGraphicBufferProducer handles dequeue/requestBuffer/queueBuffer itself.
+struct Painter : android::BBinder {
+    sp<Surface> surface;
+    android::status_t onTransact(uint32_t code, const android::Parcel& data, android::Parcel *reply,
+                                 uint32_t flags) override {
+        if (code != DRAW_FRAME) return BBinder::onTransact(code, data, reply, flags);
+        uint32_t n = data.readUint32();
+        if (!n) {
+            auto binder = data.readStrongBinder();
+            CHECK(binder && binder->remoteBinder());
+            auto producer = android::interface_cast<IGraphicBufferProducer>(binder);
+            CHECK(producer && !surface);
+            surface = sp<Surface>::make(producer);
+        }
+        CHECK(surface);
+        paint(surface.get(), n);
+        return reply->writeUint32(n);
+    }
+};
+
+static void submit_window(Presenter& display, bool remote) {
+    AImageReader *reader = nullptr;
+    CHECK(AImageReader_newWithUsage(WIDTH, HEIGHT, AIMAGE_FORMAT_RGBA_8888,
+          AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, SLOT_COUNT, &reader) == AMEDIA_OK);
+    ANativeWindow *window = nullptr;
+    CHECK(AImageReader_getWindow(reader, &window) == AMEDIA_OK && window);
+    sp<android::IBinder> painter;
+    if (remote) {
+        android::ProcessState::self()->startThreadPool();
+        auto sm = android::defaultServiceManager();
+        CHECK(sm);
+        painter = sm->waitForService(kPainter);
+        CHECK(painter && painter->remoteBinder());
+    }
+    AImage *previous = nullptr;
+    const unsigned frames = remote ? FRAME_COUNT : 4;
+    for (unsigned n = 0; n < frames; ++n) {
+        if (remote) {
+            android::Parcel data, reply;
+            CHECK(data.writeUint32(n) == 0);
+            if (!n) {
+                auto producer = static_cast<Surface *>(window)->getIGraphicBufferProducer();
+                CHECK(data.writeStrongBinder(android::IInterface::asBinder(producer)) == 0);
+            }
+            CHECK(painter->transact(DRAW_FRAME, data, &reply) == 0);
+            uint32_t done;
+            CHECK(reply.readUint32(&done) == 0 && done == n);
+        } else {
+            paint(window, n);
+        }
+        AImage *image = nullptr;
+        CHECK(AImageReader_acquireNextImage(reader, &image) == AMEDIA_OK && image);
+        AHardwareBuffer *buffer = nullptr;
+        CHECK(AImage_getHardwareBuffer(image, &buffer) == AMEDIA_OK && buffer);
+        const native_handle_t *handle = AHardwareBuffer_getNativeHandle(buffer);
+        CHECK(handle);
+        display.present(n, handle);
+        // HWC waits for the previous target's release before returning from present.
+        if (previous) AImage_delete(previous);
+        previous = image;
+    }
+    AImage_delete(previous);
+    AImageReader_delete(reader);
+    if (remote) puts("PASS independent Binder producer: remote IGraphicBufferProducer");
+    puts("PASS ANativeWindow -> BufferQueue -> AImageReader -> Composer");
+}
+
+int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--painter")) {
+        android::ProcessState::self()->startThreadPool();
+        auto sm = android::defaultServiceManager();
+        CHECK(sm && sm->addService(kPainter, sp<Painter>::make()) == 0);
+        android::IPCThreadState::self()->joinThreadPool();
+        return 1;
+    }
+    bool remote = argc == 2 && !strcmp(argv[1], "--remote");
+    CHECK(argc == 1 || remote || (argc == 2 && !strcmp(argv[1], "--window")));
     configureRpcThreadpool(3, false);
     auto service = IComposer::getService("default");
     CHECK(service && service->isRemote());
@@ -175,7 +292,9 @@ int main() {
         CHECK(e == Error::NONE); layer = id;
     }).isOk());
     CHECK(layer != 0);
-    submit(client, layer);
+    Presenter display(client, layer);
+    if (argc == 2) submit_window(display, remote);
+    else submit_buffers(display);
     CHECK(client->destroyLayer(0, layer) == Error::NONE);
     puts("PASS remote Composer 2.1: AndroidContainer 480x800, hotplug, vsync, allocation, FMQ present, cached targets");
     return 0;
