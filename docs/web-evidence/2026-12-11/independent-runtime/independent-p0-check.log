@@ -1,0 +1,46 @@
+rm -f p0_runner guest_exit guest_interp_main interp interp_guest p1_dyn p1_relr p1_tls p1_interp p1_real guest_root_test *.o
+rm -rf root_fixture
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-gcc-14 --sysroot=/home/a1/twoyi-work/tools/aarch64-gcc-14/root -O2 -Wall -Wextra -Werror -static -c -o p0_runner.o p0_runner.c
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-as -o enter.o enter.S
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-gcc-14 --sysroot=/home/a1/twoyi-work/tools/aarch64-gcc-14/root -O2 -Wall -Wextra -Werror -static -c -o guest_root.o guest_root.c
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-gcc-14 --sysroot=/home/a1/twoyi-work/tools/aarch64-gcc-14/root -static -o p0_runner p0_runner.o enter.o guest_root.o
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-as -o guest_exit.o guest_exit.S
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-ld -static -e _start -Ttext=0x40000000 -o guest_exit guest_exit.o
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-as -o guest_interp_main.o guest_interp_main.S
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-ld -static -e _start -Ttext=0x40000000 -o guest_interp_main guest_interp_main.o
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-as -o interp.o interp.S
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-ld -static -e _start -Ttext=0x50000000 -o interp interp.o
+python3 make_interp_fixture.py guest_interp_main interp_guest
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-as -o p1_dyn.o p1_dyn.S
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-ld -pie -nostdlib -e _start -Ttext-segment=0 -o p1_dyn p1_dyn.o
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-ld -pie -z pack-relative-relocs -nostdlib -e _start -Ttext-segment=0 -o p1_relr p1_dyn.o
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-as -o p1_tls.o p1_tls.S
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-ld -pie -nostdlib -e _start -Ttext-segment=0 -o p1_tls p1_tls.o
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-as -o p1_interp.o p1_interp.S
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-ld -pie --no-dynamic-linker -nostdlib -e _start -Ttext-segment=0 -o p1_interp p1_interp.o
+python3 make_root_fixture.py root_fixture p1_interp p1_dyn
+cc -O2 -Wall -Wextra -Werror -std=c11 -o guest_root_test guest_root_test.c guest_root.c
+./guest_root_test
+GUEST_ROOT_PASS
+set +e; /home/a1/twoyi-work/tools/qemu-user-10.0.13/qemu-aarch64 ./p0_runner ./guest_exit; rc=$?; set -e; test $rc -eq 42
+p0_runner: abi=interpreter-owned type=2 interp=<none> main_bias=0x0 interp_bias=0x0 entry=0x40000000 sp=0x7b82b337cf10 phdr=0x3fff0040
+set +e; P0_INTERP=./interp /home/a1/twoyi-work/tools/qemu-user-10.0.13/qemu-aarch64 ./p0_runner ./interp_guest; rc=$?; set -e; test $rc -eq 43
+p0_runner: abi=interpreter-owned type=2 interp=/guest/ld-mini main_bias=0x0 interp_bias=0x0 entry=0x50000000 sp=0x7374c2b7cf10 phdr=0x3fff0040
+set +e; P0_FIXTURE_ABI=1 P0_INTERP=./interp /home/a1/twoyi-work/tools/qemu-user-10.0.13/qemu-aarch64 ./p0_runner ./p1_dyn; rc=$?; set -e; test $rc -eq 42
+p0_runner: abi=fixture type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x76ea5e5fe000 interp_bias=0x0 entry=0x50000000 sp=0x76ea5c5fdf10 phdr=0x76ea5e5fe040
+set +e; P0_FIXTURE_ABI=1 P0_INTERP=./interp /home/a1/twoyi-work/tools/qemu-user-10.0.13/qemu-aarch64 ./p0_runner ./p1_tls; rc=$?; set -e; test $rc -eq 90
+p0_runner: abi=fixture type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7f005ac51000 interp_bias=0x0 entry=0x50000000 sp=0x7f0058bfdf10 phdr=0x7f005ac51040
+set +e; P0_FIXTURE_ABI=1 P0_INTERP=./p1_interp /home/a1/twoyi-work/tools/qemu-user-10.0.13/qemu-aarch64 ./p0_runner ./p1_dyn; rc=$?; set -e; test $rc -eq 42
+p0_runner: abi=fixture type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7671c7807000 interp_bias=0x7671c575c000 entry=0x7671c575c1a8 sp=0x7671c575bf10 phdr=0x7671c7807040
+set +e; P0_FIXTURE_ABI=1 P0_INTERP=./p1_interp /home/a1/twoyi-work/tools/qemu-user-10.0.13/qemu-aarch64 ./p0_runner ./p1_relr; rc=$?; set -e; test $rc -eq 42
+p0_runner: abi=fixture type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x747d6ab1b000 interp_bias=0x747d6aafa000 entry=0x747d6aafa1a8 sp=0x747d6aaf9f10 phdr=0x747d6ab1b040
+set +e; P0_FIXTURE_ABI=1 P0_ROOT=./root_fixture /home/a1/twoyi-work/tools/qemu-user-10.0.13/qemu-aarch64 ./p0_runner /bin/p1_dyn; rc=$?; set -e; test $rc -eq 42
+p0_runner: abi=fixture type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7ab1e7e89000 interp_bias=0x7ab1e7e68000 entry=0x7ab1e7e681a8 sp=0x7ab1e5dfdf10 phdr=0x7ab1e7e89040
+/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/bin/aarch64-linux-gnu-gcc-14 --sysroot=/home/a1/twoyi-work/tools/aarch64-gcc-14/root -O2 -Wall -Wextra -Werror -fPIE -pie -pthread -Wl,-rpath,/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/aarch64-linux-gnu/lib -o p1_real p1_real.c
+set +e; env -u P0_FIXTURE_ABI -u P0_ROOT P0_INTERP=/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 /home/a1/twoyi-work/tools/qemu-user-10.0.13/qemu-aarch64 ./p0_runner ./p1_dyn; rc=$?; set -e; test $rc -eq 42
+p0_runner: abi=interpreter-owned type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x79187a888000 interp_bias=0x79187a846000 entry=0x79187a860340 sp=0x7918787fdf10 phdr=0x79187a888040
+set +e; env -u P0_FIXTURE_ABI -u P0_ROOT P0_INTERP=/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 /home/a1/twoyi-work/tools/qemu-user-10.0.13/qemu-aarch64 ./p0_runner ./p1_relr; rc=$?; set -e; test $rc -eq 42
+p0_runner: abi=interpreter-owned type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x71ef6c75d000 interp_bias=0x71ef6c71b000 entry=0x71ef6c735340 sp=0x71ef6c71af10 phdr=0x71ef6c75d040
+env -u P0_FIXTURE_ABI -u P0_ROOT P0_INTERP=/home/a1/twoyi-work/tools/aarch64-gcc-14/root/usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 /home/a1/twoyi-work/tools/qemu-user-10.0.13/qemu-aarch64 ./p0_runner ./p1_real
+p0_runner: abi=interpreter-owned type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7071968e4000 interp_bias=0x7071968a2000 entry=0x7071968bc340 sp=0x7071947fdf10 phdr=0x7071968e4040
+PASS real-linker: constructor, malloc/free, pthread, independent TLS and errno

@@ -1,0 +1,11 @@
+{
+  "decoded_groups": 56,
+  "new_decoded_bytes": 213,
+  "round1_decoded_bytes_preserved": true,
+  "consumer_count": 38,
+  "linker_libc_offsets_equal": true,
+  "table_span_bytes": 536,
+  "table_span_slots": 67,
+  "table_complete_semantics_verified": false,
+  "execution_performed": false
+}

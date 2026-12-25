@@ -1,0 +1,12 @@
+{
+  "result": "PASS",
+  "verifier": "offline reference; Android JNI NOT_RUN",
+  "schemaVersion": 1,
+  "apiLevel": 27,
+  "runtime": "direct",
+  "dataOffset": 10213,
+  "contentSize": 626176000,
+  "windowSize": 67108864,
+  "dictionaryId": 0,
+  "blocks": 18997
+}

@@ -1,0 +1,53 @@
+$ make clean
+rm -f p0_runner guest_exit guest_interp_main interp interp_guest p1_dyn p1_relr p1_tls p1_interp p1_real *.o
+rm -rf root_fixture
+exit=0
+
+$ make
+aarch64-linux-gnu-gcc -O2 -Wall -Wextra -Werror -static -c -o p0_runner.o p0_runner.c
+aarch64-linux-gnu-as -o enter.o enter.S
+aarch64-linux-gnu-gcc -static -o p0_runner p0_runner.o enter.o
+aarch64-linux-gnu-as -o guest_exit.o guest_exit.S
+aarch64-linux-gnu-ld -static -e _start -Ttext=0x40000000 -o guest_exit guest_exit.o
+aarch64-linux-gnu-as -o guest_interp_main.o guest_interp_main.S
+aarch64-linux-gnu-ld -static -e _start -Ttext=0x40000000 -o guest_interp_main guest_interp_main.o
+aarch64-linux-gnu-as -o interp.o interp.S
+aarch64-linux-gnu-ld -static -e _start -Ttext=0x50000000 -o interp interp.o
+python3 make_interp_fixture.py guest_interp_main interp_guest
+aarch64-linux-gnu-as -o p1_dyn.o p1_dyn.S
+aarch64-linux-gnu-ld -pie -nostdlib -e _start -Ttext-segment=0 -o p1_dyn p1_dyn.o
+aarch64-linux-gnu-ld -pie -z pack-relative-relocs -nostdlib -e _start -Ttext-segment=0 -o p1_relr p1_dyn.o
+aarch64-linux-gnu-as -o p1_tls.o p1_tls.S
+aarch64-linux-gnu-ld -pie -nostdlib -e _start -Ttext-segment=0 -o p1_tls p1_tls.o
+aarch64-linux-gnu-as -o p1_interp.o p1_interp.S
+aarch64-linux-gnu-ld -pie --no-dynamic-linker -nostdlib -e _start -Ttext-segment=0 -o p1_interp p1_interp.o
+python3 make_root_fixture.py root_fixture p1_interp p1_dyn
+aarch64-linux-gnu-gcc -O2 -Wall -Wextra -Werror -fPIE -pie -pthread -Wl,-rpath,/usr/aarch64-linux-gnu/lib -o p1_real p1_real.c
+exit=0
+
+$ make check
+set +e; qemu-aarch64 ./p0_runner ./guest_exit; rc=$?; set -e; test $rc -eq 42
+set +e; P0_INTERP=./interp qemu-aarch64 ./p0_runner ./interp_guest; rc=$?; set -e; test $rc -eq 43
+set +e; P0_FIXTURE_ABI=1 P0_INTERP=./interp qemu-aarch64 ./p0_runner ./p1_dyn; rc=$?; set -e; test $rc -eq 42
+set +e; P0_FIXTURE_ABI=1 P0_INTERP=./interp qemu-aarch64 ./p0_runner ./p1_tls; rc=$?; set -e; test $rc -eq 90
+set +e; P0_FIXTURE_ABI=1 P0_INTERP=./p1_interp qemu-aarch64 ./p0_runner ./p1_dyn; rc=$?; set -e; test $rc -eq 42
+set +e; P0_FIXTURE_ABI=1 P0_INTERP=./p1_interp qemu-aarch64 ./p0_runner ./p1_relr; rc=$?; set -e; test $rc -eq 42
+set +e; P0_FIXTURE_ABI=1 P0_ROOT=./root_fixture qemu-aarch64 ./p0_runner /bin/p1_dyn; rc=$?; set -e; test $rc -eq 42
+make check-real
+make[1]: Entering directory '/home/a1/twoyi-selfhost/p0'
+set +e; env -u P0_FIXTURE_ABI -u P0_ROOT P0_INTERP=/usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 qemu-aarch64 ./p0_runner ./p1_dyn; rc=$?; set -e; test $rc -eq 42
+set +e; env -u P0_FIXTURE_ABI -u P0_ROOT P0_INTERP=/usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 qemu-aarch64 ./p0_runner ./p1_relr; rc=$?; set -e; test $rc -eq 42
+env -u P0_FIXTURE_ABI -u P0_ROOT P0_INTERP=/usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 qemu-aarch64 ./p0_runner ./p1_real
+PASS real-linker: constructor, malloc/free, pthread, independent TLS and errno
+make[1]: Leaving directory '/home/a1/twoyi-selfhost/p0'
+p0_runner: abi=interpreter-owned type=2 interp=<none> main_bias=0x0 interp_bias=0x0 entry=0x40000000 sp=0x7f305ad10f20 phdr=0x3fff0040
+p0_runner: abi=interpreter-owned type=2 interp=/guest/ld-mini main_bias=0x0 interp_bias=0x0 entry=0x50000000 sp=0x7fb885b7bf20 phdr=0x3fff0040
+p0_runner: abi=fixture type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7fb9b941c000 interp_bias=0x0 entry=0x50000000 sp=0x7fb9b73fdf20 phdr=0x7fb9b941c040
+p0_runner: abi=fixture type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7fd6093de000 interp_bias=0x0 entry=0x50000000 sp=0x7fd6093ddf20 phdr=0x7fd6093de040
+p0_runner: abi=fixture type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7f3568405000 interp_bias=0x7f35663dd000 entry=0x7f35663dd1a8 sp=0x7f35663dcf20 phdr=0x7f3568405040
+p0_runner: abi=fixture type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7f5e6c34d000 interp_bias=0x7f5e6c32c000 entry=0x7f5e6c32c1a8 sp=0x7f5e6c32bf20 phdr=0x7f5e6c34d040
+p0_runner: abi=fixture type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7f41f6ee2000 interp_bias=0x7f41f6ec1000 entry=0x7f41f6ec11a8 sp=0x7f41f4dfdf20 phdr=0x7f41f6ee2040
+p0_runner: abi=interpreter-owned type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7f868e8ff000 interp_bias=0x7f868e8bd000 entry=0x7f868e8d7340 sp=0x7f868c7fdf20 phdr=0x7f868e8ff040
+p0_runner: abi=interpreter-owned type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7f1b7c3dd000 interp_bias=0x7f1b7c39b000 entry=0x7f1b7c3b5340 sp=0x7f1b7c39af20 phdr=0x7f1b7c3dd040
+p0_runner: abi=interpreter-owned type=3 interp=/lib/ld-linux-aarch64.so.1 main_bias=0x7f3458051000 interp_bias=0x7f345800f000 entry=0x7f3458029340 sp=0x7f3455ffdf20 phdr=0x7f3458051040
+exit=0

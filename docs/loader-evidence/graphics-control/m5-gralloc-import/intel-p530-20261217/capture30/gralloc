@@ -1,0 +1,20 @@
+request opcode=1 sequence=1 size=16 fd=0
+hello identity=184086080522 features=0x1f
+request opcode=1 sequence=1 size=16 fd=0
+hello identity=156711180389 features=0x1f
+request opcode=2 sequence=2 size=24 fd=0
+allocate id=1 1x1 format=1 usage=0x300 stride=1 bytes=16384 seals=0x7
+request opcode=3 sequence=2 size=72 fd=1
+register id=1 token=1 backing=verified
+request opcode=2 sequence=3 size=24 fd=0
+allocate id=2 480x800 format=1 usage=0x1b00 stride=480 bytes=1540096 seals=0x7
+request opcode=3 sequence=3 size=72 fd=1
+register id=2 token=2 backing=verified
+request opcode=2 sequence=4 size=24 fd=0
+allocate id=3 480x800 format=1 usage=0x1b00 stride=480 bytes=1540096 seals=0x7
+request opcode=3 sequence=4 size=72 fd=1
+register id=3 token=3 backing=verified
+connection closed registrations=0
+stream ended: peer closed at 0/32
+connection closed registrations=3
+stream ended: peer closed at 0/32

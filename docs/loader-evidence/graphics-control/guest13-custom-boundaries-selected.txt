@@ -1,0 +1,190 @@
+STATIC CANDIDATE INVENTORY; NOT A COMPLETE SOURCE MODIFICATION LIST
+
+/system/framework/framework.jar
+  STRING twoyi-guest/traffic-stats: unavailable in bringup_minimal; optional initialization skipped
+  STRING Lcom/android/internal/view/TwoyiDisplayCutout;
+  STRING twoyi-guest/bringup-minimal: ViewRoot navigation/click sound effects unavailable; repeat_sound_effects=false
+  CLASS Lcom/android/internal/view/TwoyiDisplayCutout;
+  STRING Lcom/android/internal/view/TwoyiDisplayCutout;
+/system/framework/services.jar
+  CLASS Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda0;
+  CLASS Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda1;
+  CLASS Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda2;
+  CLASS Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda5;
+  CLASS Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda6;
+  CLASS Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda7;
+  CLASS Lcom/android/server/TwoyiControlService$1;
+  CLASS Lcom/android/server/TwoyiControlService$2;
+  CLASS Lcom/android/server/TwoyiControlService$UiTask;
+  CLASS Lcom/android/server/TwoyiControlService;
+  CLASS Lcom/android/server/TwoyiOfflineNetworkManagementService;
+  CLASS Lcom/android/server/TwoyiOfflineVpnManagerService$$ExternalSyntheticLambda0;
+  CLASS Lcom/android/server/TwoyiOfflineVpnManagerService$1;
+  CLASS Lcom/android/server/TwoyiOfflineVpnManagerService$2;
+  CLASS Lcom/android/server/TwoyiOfflineVpnManagerService$3;
+  CLASS Lcom/android/server/TwoyiOfflineVpnManagerService$Connection-IA;
+  CLASS Lcom/android/server/TwoyiOfflineVpnManagerService$Connection;
+  CLASS Lcom/android/server/TwoyiOfflineVpnManagerService;
+  CLASS Lcom/android/server/net/TwoyiOfflineNetworkPolicyService$OfflineNetworkPolicyManagerInternal-IA;
+  CLASS Lcom/android/server/net/TwoyiOfflineNetworkPolicyService;
+  CLASS Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda3;
+  CLASS Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda4;
+  CLASS Lcom/android/server/net/TwoyiOfflineNetworkPolicyService$OfflineNetworkPolicyManagerInternal;
+  STRING Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda0;
+  STRING Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda1;
+  STRING Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda2;
+  STRING Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda3;
+  STRING Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda4;
+  STRING Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda5;
+  STRING Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda6;
+  STRING Lcom/android/server/TwoyiControlService$$ExternalSyntheticLambda7;
+  STRING Lcom/android/server/TwoyiControlService$1;
+  STRING Lcom/android/server/TwoyiControlService$2;
+  STRING Lcom/android/server/TwoyiControlService$UiTask;
+  STRING Lcom/android/server/TwoyiControlService$UiTask<
+  STRING Lcom/android/server/TwoyiControlService;
+  STRING Lcom/android/server/TwoyiOfflineNetworkManagementService;
+  STRING Lcom/android/server/TwoyiOfflineVpnManagerService$$ExternalSyntheticLambda0;
+  STRING Lcom/android/server/TwoyiOfflineVpnManagerService$1;
+  STRING Lcom/android/server/TwoyiOfflineVpnManagerService$2;
+  STRING Lcom/android/server/TwoyiOfflineVpnManagerService$3;
+  STRING Lcom/android/server/TwoyiOfflineVpnManagerService$Connection-IA;
+  STRING Lcom/android/server/TwoyiOfflineVpnManagerService$Connection;
+  STRING Lcom/android/server/TwoyiOfflineVpnManagerService;
+  STRING Lcom/android/server/net/TwoyiOfflineNetworkPolicyService$OfflineNetworkPolicyManagerInternal-IA;
+  STRING Lcom/android/server/net/TwoyiOfflineNetworkPolicyService$OfflineNetworkPolicyManagerInternal;
+  STRING Lcom/android/server/net/TwoyiOfflineNetworkPolicyService;
+  STRING TwoyiControl
+  STRING TwoyiControl-
+  STRING TwoyiControl-ui
+  STRING TwoyiControlService.java
+  STRING twoyi-guest/bringup-minimal: enabled; peripheral services are unavailable; no substitute Binder services; core phases retained
+  STRING twoyi-guest/bringup-minimal: retaining real SensorService for WMS/Display native sensor lookup; no sensor hardware claim
+  STRING twoyi-guest/bringup-minimal: unavailable=
+  STRING twoyi-guest/no-mount-namespace: 
+  STRING twoyi-guest/no-network: network constraints remain unsatisfied; non-network jobs retain normal scheduling
+  CLASS Lcom/android/server/wm/TwoyiBootCompletionPolicy;
+  STRING Lcom/android/server/wm/TwoyiBootCompletionPolicy;
+  STRING twoyi-guest/bringup-minimal: location tags unavailable; no location allowlist populated
+  STRING twoyi-guest/webview-relro-deferred: first WebView load, creating relro for 
+  STRING twoyi-guest/webview-relro-deferred: provider 
+
+/system/app/TwoyiBrowser/oat/arm64/TwoyiBrowser.odex
+  NEEDED 
+  STRING /system/app/TwoyiBrowser/TwoyiBrowser.apk2
+
+/system/bin/hwservicemanager
+  NEEDED android.hidl.token@1.0.so, libcrypto.so, libbase.so, libhidl-gen-utils.so, libselinux.so, libutils.so, libvintf.so, libhidlbase.so, liblog.so, libcutils.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/bin/init
+  NEEDED libpackagelistparser.so, libbacktrace.so, libbase.so, libbootloader_message.so, libcrypto.so, libcutils.so, libext4_utils.so, libfs_mgr.so, libgsi.so, libhidl-gen-utils.so, libkeyutils.so, liblog.so, liblogwrap.so, liblp.so, libprocessgroup.so, libprocessgroup_setup.so, libselinux.so, libutils.so, libziparchive.so, libc++.so, libc.so, libm.so, libdl.so
+  STRING /dev/twoyi-display
+  STRING /system/bin/twoyi-restorecon-app-data
+
+/system/bin/servicemanager
+  NEEDED libbase.so, libbinder.so, libvintf.so, libcutils.so, liblog.so, libutils.so, libselinux.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/bin/twoyi-restorecon-app-data
+  NEEDED libselinux.so, libbase.so, libcutils.so, liblog.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/bin/vold
+  NEEDED android.system.keystore2-V2-ndk.so, android.hardware.boot@1.0.so, libbase.so, libbinder.so, libcrypto.so, libcrypto_utils.so, libcutils.so, libdiskconfig.so, libext4_utils.so, libf2fs_sparseblock.so, libgsi.so, libhardware.so, libhardware_legacy.so, libincfs.so, libhidlbase.so, libkeyutils.so, liblog.so, liblogwrap.so, libselinux.so, libsysutils.so, libutils.so, android.hardware.health.storage@1.0.so, android.hardware.health.storage-V1-ndk.so, android.security.maintenance-ndk.so, libbinder_ndk.so, libkeymint_support.so, libc++.so, libc.so, libm.so, libdl.so
+  STRING twoyi: no netlink uevent socket in the guest; disk hotplug not monitored
+
+/system/lib64/bootstrap/libc.so
+  NEEDED ld-android.so, libdl.so
+  STRING kTwoyiHalSocket
+
+/system/lib64/libalarm_jni.so
+  NEEDED libnativehelper.so, liblog.so, libbase.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/lib64/libandroid_runtime.so
+  NEEDED libbase.so, libharfbuzz_ng.so, liblog.so, libminikin.so, libz.so, android.media.audio.common.types-V1-cpp.so, audioclient-types-aidl-cpp.so, audioflinger-aidl-cpp.so, audiopolicy-types-aidl-cpp.so, spatializer-aidl-cpp.so, av-types-aidl-cpp.so, android.hardware.camera.device@3.2.so, libandroid_net.so, libandroidicu.so, libbattery.so, libnetdutils.so, libmemtrack.so, libandroidfw.so, libappfuse.so, libcrypto.so, libcutils.so, libdebuggerd_client.so, libutils.so, libbinder.so, libbinder_ndk.so, libui.so, libgraphicsenv.so, libgui.so, libhwui.so, libmediandk.so, libpermission.so, libsensor.so, libinput.so, libcamera_client.so, libcamera_metadata.so, libprocinfo.so, libsqlite.so, libEGL.so, libGLESv1_CM.so, libGLESv2.so, libGLESv3.so, libincfs.so, libdataloader.so, libvulkan.so, libETC1.so, libjpeg.so, libhardware.so, libhardware_legacy.so, libselinux.so, libmedia.so, libmedia_helper.so, libmediametrics.so, libmeminfo.so, libaudioclient.so, libaudioclient_aidl_conversion.so, libaudiofoundation.so, libaudiopolicy.so, libusbhost.so, libpdfium.so, libimg_utils.so, libnetd_client.so, libprocessgroup.so, libnativebridge_lazy.so, libnativeloader_lazy.so, libmemunreachable.so, libhidlbase.so, libvintf.so, libnativedisplay.so, libnativewindow.so, libdl_android.so, libtimeinstate.so, server_configurable_flags.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/lib64/libandroid_servers.so
+  NEEDED libadb_pairing_server.so, libadb_pairing_connection.so, libandroid.so, libandroid_runtime.so, libandroidfw.so, libaudioclient.so, libbase.so, libappfuse.so, libbinder_ndk.so, libbinder.so, libchrome.so, libcutils.so, libcrypto.so, liblog.so, libgraphicsenv.so, libgralloctypes.so, libhardware.so, libhardware_legacy.so, libmeminfo.so, libmemtrackproxy.so, libmtp.so, libnativehelper.so, libnativewindow.so, libpowermanager.so, libprocessgroup.so, libui.so, libvibratorservice.so, libPlatformProperties.so, libinput.so, libinputflinger.so, libinputflinger_base.so, libinputservice.so, libservices.core-gnss.so, libstatshidl.so, libstatspull.so, libstatssocket.so, libstatslog.so, libschedulerservicehidl.so, libsensorservice.so, libsensorservicehidl.so, libgui.so, libtimestats_atoms_proto.so, libusbhost.so, libtinyalsa.so, libEGL.so, libGLESv2.so, libnetutils.so, libhidlbase.so, libutils.so, libhwui.so, libpsi.so, libdataloader.so, libincfs.so, android.hardware.audio.common@2.0.so, android.hardware.broadcastradio@1.0.so, android.hardware.broadcastradio@1.1.so, android.hardware.contexthub@1.0.so, android.hardware.gnss-V2-cpp.so, android.hardware.gnss@1.0.so, android.hardware.gnss@1.1.so, android.hardware.gnss@2.0.so, android.hardware.gnss@2.1.so, android.hardware.gnss.measurement_corrections@1.0.so, android.hardware.graphics.bufferqueue@1.0.so, android.hardware.graphics.bufferqueue@2.0.so, android.hardware.graphics.common@1.2.so, android.hardware.graphics.common-V3-ndk.so, android.hardware.graphics.mapper@4.0.so, android.hardware.input.processor-V1-ndk.so, android.hardware.ir@1.0.so, android.hardware.light@2.0.so, android.hardware.memtrack-V1-ndk.so, android.hardware.power@1.0.so, android.hardware.power@1.1.so, android.hardware.power-V3-cpp.so, android.hardware.power.stats@1.0.so, android.hardware.power.stats-V1-ndk.so, android.hardware.thermal@1.0.so, android.hardware.tv.input@1.0.so, android.hardware.vibrator-V2-cpp.so, android.hardware.vibrator@1.0.so, android.hardware.vibrator@1.1.so, android.hardware.vibrator@1.2.so, android.hardware.vibrator@1.3.so, android.hardware.vr@1.0.so, android.hidl.token@1.0-utils.so, android.frameworks.schedulerservice@1.0.so, android.frameworks.sensorservice@1.0.so, android.frameworks.stats@1.0.so, android.frameworks.stats-V1-ndk.so, android.system.suspend.control-V1-cpp.so, android.system.suspend.control.internal-cpp.so, android.system.suspend-V1-ndk.so, service.incremental.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/lib64/libbinder.so
+  NEEDED liblog.so, libcutils.so, libutils.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/lib64/libhidlbase.so
+  NEEDED libbase.so, liblog.so, libutils.so, libcutils.so, libvndksupport.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/lib64/libhwui.so
+  NEEDED libpng.so, libz.so, libdng_sdk.so, libjpeg.so, libpiex.so, libexpat.so, libbase.so, libharfbuzz_ng.so, libminikin.so, libbinder.so, libbinder_ndk.so, libmediandk.so, libpdfium.so, libheif.so, android.hardware.graphics.common-V3-ndk.so, android.hardware.graphics.common@1.2.so, android.hardware.graphics.composer3-V1-ndk.so, liblog.so, libcutils.so, libutils.so, libEGL.so, libGLESv1_CM.so, libGLESv2.so, libGLESv3.so, libvulkan.so, libnativedisplay.so, libnativewindow.so, libprotobuf-cpp-lite.so, libft2.so, libandroidfw.so, libcrypto.so, libsync.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/lib64/libinputreader.so
+  NEEDED libbase.so, libcap.so, libcrypto.so, libcutils.so, libinput.so, liblog.so, libstatslog.so, libui.so, libutils.so, libPlatformProperties.so, libinputflinger_base.so, libc++.so, libc.so, libm.so, libdl.so
+  STRING Twoyi input socket %s closed with a partial event (%zu bytes)
+  STRING Twoyi input socket read failed for %s: %s
+
+/system/lib64/libminijail.so
+  NEEDED libcap.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/lib64/libnetd_client.so
+  NEEDED libc++.so, libc.so, libm.so, libdl.so
+
+/system/lib64/libvulkan.so
+  NEEDED android.hardware.configstore@1.0.so, android.hardware.configstore-utils.so, libziparchive.so, libhardware.so, libsync.so, libbase.so, libhidlbase.so, liblog.so, libui.so, libgraphicsenv.so, libutils.so, libcutils.so, libz.so, libnativebridge_lazy.so, libnativeloader_lazy.so, libnativewindow.so, libvndksupport.so, android.hardware.graphics.common@1.0.so, libSurfaceFlingerProp.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/system_ext/app/TwoyiLauncher/oat/arm64/TwoyiLauncher.odex
+  NEEDED 
+  STRING /system/system_ext/app/TwoyiLauncher/TwoyiLauncher.apk
+
+/system/vendor/bin/hw/android.hardware.camera.provider@2.4-service
+  NEEDED android.hardware.camera.provider@2.4.so, libcutils.so, libhidlbase.so, liblog.so, libutils.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/bin/hw/android.hardware.configstore@1.1-service
+  NEEDED libhidlbase.so, libbase.so, libhwminijail.so, liblog.so, libutils.so, android.hardware.configstore@1.0.so, android.hardware.configstore@1.1.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/bin/hw/android.hardware.gnss@2.1-service.twoyi
+  NEEDED libcutils.so, libhidlbase.so, liblog.so, libutils.so, android.hardware.gnss.measurement_corrections@1.0.so, android.hardware.gnss.measurement_corrections@1.1.so, android.hardware.gnss.visibility_control@1.0.so, android.hardware.gnss@1.0.so, android.hardware.gnss@1.1.so, android.hardware.gnss@2.0.so, android.hardware.gnss@2.1.so, android.hardware.gnss-V2-ndk.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/bin/hw/android.hardware.health@2.1-service.twoyi
+  NEEDED libbase.so, libcutils.so, libhidlbase.so, liblog.so, libutils.so, android.hardware.health@2.1.so, android.hardware.health@2.0.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/bin/hw/android.hardware.media.c2@1.2-service.twoyi
+  NEEDED libbase.so, libcodec2.so, android.hardware.media.c2@1.0.so, android.hardware.media.c2@1.1.so, android.hardware.media.c2@1.2.so, libcodec2_hidl@1.0.so, libcodec2_hidl@1.1.so, libcodec2_hidl@1.2.so, libcodec2_vndk.so, libhidlbase.so, libcodec2_soft_common.so, libsfplugin_ccodec_utils.so, libstagefright_foundation.so, liblog.so, libutils.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/bin/hw/android.hardware.security.keymint-service.twoyi
+  NEEDED android.hardware.security.keymint-V2-ndk.so, android.hardware.security.sharedsecret-V1-ndk.so, android.hardware.security.secureclock-V1-ndk.so, libbase.so, libbinder_ndk.so, libcppbor_external.so, libcrypto.so, libkeymaster_portable.so, libkeymint.so, liblog.so, libpuresoftkeymasterdevice.so, libutils.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/bin/hw/android.hardware.vibrator-service.twoyi
+  NEEDED android.hardware.vibrator-V2-ndk.so, libbase.so, libbinder_ndk.so, libcutils.so, liblog.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/lib64/hw/audio.primary.twoyi.so
+  NEEDED libcutils.so, liblog.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/lib64/hw/camera.twoyi.jpeg.so
+  NEEDED libcutils.so, libexif.so, libjpeg.so, liblog.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/lib64/hw/camera.twoyi.so
+  NEEDED libcamera_metadata.so, libcutils.so, libexif.so, libhardware.so, liblog.so, libsync.so, libtwoyi_gralloc.so, libui.so, libutils.so, libc++.so, libc.so, libm.so, libdl.so
+  STRING /vendor/lib64/hw/camera.twoyi.jpeg.so
+  STRING _ZN7android16CameraQemuClient10queryFrameEmRKNS_22twoyi_camera_transport13FrameControlsEPvmPNS1_11FrameResultE
+  STRING _ZN7android16CameraQemuClient12queryOutputsEmRKNS_22twoyi_camera_transport13FrameControlsERKNSt3__16vectorINS1_13CaptureOutputENS5_9allocatorIS7_EEEEPNS1_11FrameResultE
+  STRING _ZNK7android19EmulatedQemuCamera320extractFrameControlsERKNS_8hardware6camera6common4V1_06helper14CameraMetadataEPNS_22twoyi_camera_transport13FrameControlsE
+
+/system/vendor/lib64/hw/gralloc.twoyi.so
+  NEEDED libhardware.so, liblog.so, libtwoyi_gralloc.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/lib64/hw/hwcomposer.twoyi.so
+  NEEDED libhardware.so, libcutils.so, libsync.so, liblog.so, libtwoyi_gralloc.so, libc++.so, libc.so, libm.so, libdl.so
+  STRING /data/vendor/twoyi-hwc/hwc.log
+  STRING /dev/twoyi-display
+
+/system/vendor/lib64/hw/sensors.twoyi.so
+  NEEDED liblog.so, libcutils.so, libhardware.so, libhardware_legacy.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/lib64/hw/vulkan.twoyi.so
+  NEEDED libandroidemu.so, libcutils.so, libhardware.so, liblog.so, libnativewindow.so, libsync.so, libtwoyi_gralloc.so, libutils.so, libc++.so, libc.so, libm.so, libdl.so
+  STRING Failed to connect Twoyi gfxstream socket %s: %s
+  STRING Failed to connect to host (TwoyiSocketStream)
+  STRING Failed to create Twoyi gfxstream socket: %s
+
+/system/vendor/lib64/libhwc2on1adapter.so
+  NEEDED libsync.so, libutils.so, libcutils.so, liblog.so, libhardware.so, libc++.so, libc.so, libm.so, libdl.so
+
+/system/vendor/lib64/libtwoyi_gralloc.so
+  NEEDED libcutils.so, libhardware.so, liblog.so, libc++.so, libc.so, libm.so, libdl.so
+  STRING /dev/socket/twoyi-gfx-buffer

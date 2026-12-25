@@ -1,0 +1,674 @@
+[
+  {
+    "offset": "0x0",
+    "loader_elf_va": "0x2fa40",
+    "decompiler_assignments": [
+      "FUN_0011fc70"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x8",
+    "loader_elf_va": "0x2fa48",
+    "decompiler_assignments": [
+      "puVar5"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x10",
+    "loader_elf_va": "0x2fa50",
+    "decompiler_assignments": [
+      "FUN_00120c70"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x18",
+    "loader_elf_va": "0x2fa58",
+    "decompiler_assignments": [
+      "FUN_00120d84"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x20",
+    "loader_elf_va": "0x2fa60",
+    "decompiler_assignments": [
+      "PTR_dladdr_00129ed0"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x28",
+    "loader_elf_va": "0x2fa68",
+    "decompiler_assignments": [
+      "0"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x30",
+    "loader_elf_va": "0x2fa70",
+    "decompiler_assignments": [
+      "0"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x38",
+    "loader_elf_va": "0x2fa78",
+    "decompiler_assignments": [
+      "PTR_dl_iterate_phdr_00129e68"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x40",
+    "loader_elf_va": "0x2fa80",
+    "decompiler_assignments": [
+      "0"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x48",
+    "loader_elf_va": "0x2fa88",
+    "decompiler_assignments": [
+      "0"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x50",
+    "loader_elf_va": "0x2fa90",
+    "decompiler_assignments": [
+      "0"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x58",
+    "loader_elf_va": "0x2fa98",
+    "decompiler_assignments": [
+      "PTR_calloc_00129dc0"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____calloc"
+    ]
+  },
+  {
+    "offset": "0x60",
+    "loader_elf_va": "0x2faa0",
+    "decompiler_assignments": [
+      "PTR_free_00129db8"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____free"
+    ]
+  },
+  {
+    "offset": "0x68",
+    "loader_elf_va": "0x2faa8",
+    "decompiler_assignments": [
+      "PTR_mallinfo_00129e70"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____mallinfo"
+    ]
+  },
+  {
+    "offset": "0x70",
+    "loader_elf_va": "0x2fab0",
+    "decompiler_assignments": [
+      "PTR_malloc_00129db0"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____malloc"
+    ]
+  },
+  {
+    "offset": "0x78",
+    "loader_elf_va": "0x2fab8",
+    "decompiler_assignments": [
+      "PTR_malloc_usable_size_00129e78"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____malloc_usable_size"
+    ]
+  },
+  {
+    "offset": "0x80",
+    "loader_elf_va": "0x2fac0",
+    "decompiler_assignments": [
+      "PTR_memalign_00129dc8"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____memalign"
+    ]
+  },
+  {
+    "offset": "0x88",
+    "loader_elf_va": "0x2fac8",
+    "decompiler_assignments": [
+      "PTR_posix_memalign_00129e80"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____posix_memalign"
+    ]
+  },
+  {
+    "offset": "0x90",
+    "loader_elf_va": "0x2fad0",
+    "decompiler_assignments": [
+      "0"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____pvalloc"
+    ]
+  },
+  {
+    "offset": "0x98",
+    "loader_elf_va": "0x2fad8",
+    "decompiler_assignments": [
+      "PTR_realloc_00129e88"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____realloc"
+    ]
+  },
+  {
+    "offset": "0xa0",
+    "loader_elf_va": "0x2fae0",
+    "decompiler_assignments": [
+      "0"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____valloc"
+    ]
+  },
+  {
+    "offset": "0xa8",
+    "loader_elf_va": "0x2fae8",
+    "decompiler_assignments": [
+      "FUN_0012108c"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____pthread_key_clean_all"
+    ]
+  },
+  {
+    "offset": "0xb0",
+    "loader_elf_va": "0x2faf0",
+    "decompiler_assignments": [
+      "PTR_pthread_key_create_00129e90"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____pthread_key_create"
+    ]
+  },
+  {
+    "offset": "0xb8",
+    "loader_elf_va": "0x2faf8",
+    "decompiler_assignments": [
+      "PTR_pthread_key_delete_00129e98"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____pthread_key_delete"
+    ]
+  },
+  {
+    "offset": "0xc0",
+    "loader_elf_va": "0x2fb00",
+    "decompiler_assignments": [
+      "PTR_pthread_getspecific_00129ea0"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____pthread_getspecific"
+    ]
+  },
+  {
+    "offset": "0xc8",
+    "loader_elf_va": "0x2fb08",
+    "decompiler_assignments": [
+      "PTR_pthread_setspecific_00129ea8"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____pthread_setspecific"
+    ]
+  },
+  {
+    "offset": "0xd0",
+    "loader_elf_va": "0x2fb10",
+    "decompiler_assignments": [
+      "FUN_0012126c"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0xd8",
+    "loader_elf_va": "0x2fb18",
+    "decompiler_assignments": [
+      "FUN_00121400"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0xe0",
+    "loader_elf_va": "0x2fb20",
+    "decompiler_assignments": [
+      "FUN_001215f8"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0xe8",
+    "loader_elf_va": "0x2fb28",
+    "decompiler_assignments": [
+      "PTR_pthread_atfork_00129eb0"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0xf0",
+    "loader_elf_va": "0x2fb30",
+    "decompiler_assignments": [
+      "PTR_pthread_create_00129ec0"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____pthread_create"
+    ]
+  },
+  {
+    "offset": "0xf8",
+    "loader_elf_va": "0x2fb38",
+    "decompiler_assignments": [
+      "PTR___pthread_cleanup_push_00129eb8"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl______pthread_cleanup_push"
+    ]
+  },
+  {
+    "offset": "0x100",
+    "loader_elf_va": "0x2fb40",
+    "decompiler_assignments": [
+      "PTR___pthread_cleanup_pop_00129ec8"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl______pthread_cleanup_pop"
+    ]
+  },
+  {
+    "offset": "0x108",
+    "loader_elf_va": "0x2fb48",
+    "decompiler_assignments": [],
+    "assembly_annotation": "pthread_exit",
+    "consumer": [
+      "__dl____pthread_exit"
+    ]
+  },
+  {
+    "offset": "0x110",
+    "loader_elf_va": "0x2fb50",
+    "decompiler_assignments": [],
+    "assembly_annotation": "pthread_kill",
+    "consumer": [
+      "__dl____pthread_kill"
+    ]
+  },
+  {
+    "offset": "0x118",
+    "loader_elf_va": "0x2fb58",
+    "decompiler_assignments": [],
+    "assembly_annotation": "pthread_join",
+    "consumer": [
+      "__dl____pthread_join"
+    ]
+  },
+  {
+    "offset": "0x120",
+    "loader_elf_va": "0x2fb60",
+    "decompiler_assignments": [
+      "extraout_x8_01",
+      "extraout_x8_02"
+    ],
+    "assembly_annotation": "pthread_detach",
+    "consumer": [
+      "__dl____pthread_detach"
+    ]
+  },
+  {
+    "offset": "0x128",
+    "loader_elf_va": "0x2fb68",
+    "decompiler_assignments": [
+      "*(undefined **)(extraout_x10 + 0xdd8)",
+      "PTR_pthread_getcpuclockid_00129dd8"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____pthread_getcpuclockid"
+    ]
+  },
+  {
+    "offset": "0x130",
+    "loader_elf_va": "0x2fb70",
+    "decompiler_assignments": [
+      "PTR_pthread_getschedparam_00129de8"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x138",
+    "loader_elf_va": "0x2fb78",
+    "decompiler_assignments": [
+      "PTR_pthread_setschedparam_00129df0"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x140",
+    "loader_elf_va": "0x2fb80",
+    "decompiler_assignments": [
+      "PTR_pthread_setname_np_00129df8"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x148",
+    "loader_elf_va": "0x2fb88",
+    "decompiler_assignments": [
+      "PTR_pthread_getattr_np_00129e00"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____pthread_getattr_np"
+    ]
+  },
+  {
+    "offset": "0x150",
+    "loader_elf_va": "0x2fb90",
+    "decompiler_assignments": [
+      "PTR_getpid_00129e08"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____getpid"
+    ]
+  },
+  {
+    "offset": "0x158",
+    "loader_elf_va": "0x2fb98",
+    "decompiler_assignments": [
+      "PTR_gettid_00129e10"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____gettid"
+    ]
+  },
+  {
+    "offset": "0x160",
+    "loader_elf_va": "0x2fba0",
+    "decompiler_assignments": [
+      "PTR_pthread_gettid_np_00129e18"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____pthread_gettid_np"
+    ]
+  },
+  {
+    "offset": "0x168",
+    "loader_elf_va": "0x2fba8",
+    "decompiler_assignments": [
+      "PTR_fork_00129e20"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____fork"
+    ]
+  },
+  {
+    "offset": "0x170",
+    "loader_elf_va": "0x2fbb0",
+    "decompiler_assignments": [
+      "PTR_clone_00129e28"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____clone"
+    ]
+  },
+  {
+    "offset": "0x178",
+    "loader_elf_va": "0x2fbb8",
+    "decompiler_assignments": [
+      "PTR_exit_00129e30"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____exit"
+    ]
+  },
+  {
+    "offset": "0x180",
+    "loader_elf_va": "0x2fbc0",
+    "decompiler_assignments": [
+      "0"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x188",
+    "loader_elf_va": "0x2fbc8",
+    "decompiler_assignments": [
+      "0"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x190",
+    "loader_elf_va": "0x2fbd0",
+    "decompiler_assignments": [
+      "PTR_getaddrinfo_00129e38"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x198",
+    "loader_elf_va": "0x2fbd8",
+    "decompiler_assignments": [
+      "PTR_gethostbyname_00129e40"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x1a0",
+    "loader_elf_va": "0x2fbe0",
+    "decompiler_assignments": [
+      "PTR_gethostbyname2_00129e48"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x1a8",
+    "loader_elf_va": "0x2fbe8",
+    "decompiler_assignments": [
+      "PTR_gethostbyaddr_00129e50"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x1b0",
+    "loader_elf_va": "0x2fbf0",
+    "decompiler_assignments": [
+      "PTR_getnameinfo_00129e58"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x1b8",
+    "loader_elf_va": "0x2fbf8",
+    "decompiler_assignments": [
+      "PTR_pthread_self_00129e60"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x1c0",
+    "loader_elf_va": "0x2fc00",
+    "decompiler_assignments": [
+      "FUN_0012176c"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____iterate"
+    ]
+  },
+  {
+    "offset": "0x1c8",
+    "loader_elf_va": "0x2fc08",
+    "decompiler_assignments": [
+      "extraout_x11",
+      "FUN_001224fc"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____malloc_disable"
+    ]
+  },
+  {
+    "offset": "0x1d0",
+    "loader_elf_va": "0x2fc10",
+    "decompiler_assignments": [
+      "FUN_00122b90"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____malloc_enable"
+    ]
+  },
+  {
+    "offset": "0x1d8",
+    "loader_elf_va": "0x2fc18",
+    "decompiler_assignments": [
+      "FUN_00123330"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl______register_atfork"
+    ]
+  },
+  {
+    "offset": "0x1e0",
+    "loader_elf_va": "0x2fc20",
+    "decompiler_assignments": [
+      "FUN_00123610"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl______unregister_atfork"
+    ]
+  },
+  {
+    "offset": "0x1e8",
+    "loader_elf_va": "0x2fc28",
+    "decompiler_assignments": [],
+    "assembly_annotation": "loader ELF 0x23fcc wrapper",
+    "consumer": [
+      "__dl______cxa_thread_atexit_impl"
+    ]
+  },
+  {
+    "offset": "0x1f0",
+    "loader_elf_va": "0x2fc30",
+    "decompiler_assignments": [],
+    "assembly_annotation": "0",
+    "consumer": []
+  },
+  {
+    "offset": "0x1f8",
+    "loader_elf_va": "0x2fc38",
+    "decompiler_assignments": [
+      "FUN_0012579c()"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  },
+  {
+    "offset": "0x200",
+    "loader_elf_va": "0x2fc40",
+    "decompiler_assignments": [
+      "FUN_00124584"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____mallopt"
+    ]
+  },
+  {
+    "offset": "0x208",
+    "loader_elf_va": "0x2fc48",
+    "decompiler_assignments": [
+      "FUN_00124e2c"
+    ],
+    "assembly_annotation": null,
+    "consumer": [
+      "__dl____aligned_alloc"
+    ]
+  },
+  {
+    "offset": "0x210",
+    "loader_elf_va": "0x2fc50",
+    "decompiler_assignments": [
+      "0"
+    ],
+    "assembly_annotation": null,
+    "consumer": []
+  }
+]

@@ -1,0 +1,36 @@
+# 构建中间产物（可从源码重建；证据类 APK/报告仍入库）
+/p0/*.o
+/broker/*.o
+/path-trap/**/*.o
+__pycache__/
+*.pyc
+*.pyo
+
+path-trap/android-probe/build/classes/
+path-trap/android-probe/build/dex/
+path-trap/android-probe/build/gen/
+path-trap/android-probe/build/stage/
+path-trap/android-probe/build/aligned.apk
+path-trap/android-probe/build/base.apk
+
+# 上游源码禁止入库（见 docs/upstream-sources.md）
+/docs/source-evidence/
+
+# assets/</file_modules: APK guest13-flat is DERIVED (make_guest13_min.py --flatten), keep out of git
+path-trap/android-probe/assets/
+
+# 二进制不入库（2026-12-25 历史重写排除，证据图另存 ~/twoyi-evidence-png-20261225）
+*.apk
+*.apk.idsig
+*.idsig
+*.dex
+*.class
+*.so
+*.keystore
+gfxprobe/out/
+docs/device-evidence/**/*.png
+
+# 可重抓的取证素材不入库（2026-12-25，历史已清除）
+docs/loader-evidence/**/*.trace
+docs/web-evidence/**/*.json
+docs/device-evidence/**/*.txt

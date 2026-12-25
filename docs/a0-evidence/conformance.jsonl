@@ -1,0 +1,17 @@
+{"test": "official original: signature, single frame, payload hashes", "result": "PASS", "observed": {"result": "PASS", "verifier": "offline reference; Android JNI NOT_RUN", "schemaVersion": 1, "apiLevel": 27, "runtime": "direct", "dataOffset": 10213, "contentSize": 626176000, "windowSize": 67108864, "dictionaryId": 0, "blocks": 18997}}
+{"test": "canonical manifest tampering invalidates official signature", "result": "PASS", "observed": "EXPECTED REJECTION: ROM signature is invalid or crypto failed: ROM signature is invalid"}
+{"test": "construct schema v2/API33/direct signed lab artifact", "result": "PASS", "observed": {"result": "PACKED", "output": "/home/a1/twoyi-work/a0/lab/conformance-11h0383r/rootfs_3rd.zst", "keyId": "sha256:a7ee188858f84746f36b5d131e15656e064e11a87daabd7ad1e0281fd038f7a8", "note": "Requires this key in the receiving App trust store"}}
+{"test": "lab artifact rejected against official APK trust store", "result": "PASS", "observed": "EXPECTED REJECTION: ROM signature key is not trusted: sha256:a7ee188858f84746f36b5d131e15656e064e11a87daabd7ad1e0281fd038f7a8"}
+{"test": "lab artifact accepted by offline verifier with lab trust", "result": "PASS", "observed": {"result": "PASS", "verifier": "offline reference; Android JNI NOT_RUN", "schemaVersion": 2, "apiLevel": 33, "runtime": "direct", "dataOffset": 708, "contentSize": 10240, "windowSize": 10240, "dictionaryId": 0, "blocks": 1}}
+{"test": "trusted key with wrong channel rejected", "result": "PASS", "observed": "EXPECTED REJECTION: ROM signing key role/channel mismatch"}
+{"test": "trailing byte rejected", "result": "PASS", "observed": "EXPECTED REJECTION: ROM artifact must end after exactly one zstd frame"}
+{"test": "second data frame rejected", "result": "PASS", "observed": "EXPECTED REJECTION: ROM artifact must end after exactly one zstd frame"}
+{"test": "payload checksum byte change caught by signed frame hash", "result": "PASS", "observed": "EXPECTED REJECTION: zstdFrameSha256 mismatch"}
+{"test": "unknown manifest field rejected", "result": "PASS", "observed": "EXPECTED REJECTION: object keys mismatch: bomVersion channel loaderAbi romVersion rootfs schemaVersion target runtime"}
+{"test": "API33 appzygote rejected by actual importer profile", "result": "PASS", "observed": "EXPECTED REJECTION: ROM profile mismatch: runtime=appzygote"}
+{"test": "schema v1 API33 rejected", "result": "PASS", "observed": "EXPECTED REJECTION: ROM schema/runtime/API profile is unsupported"}
+{"test": "noncanonical immutable artifact path rejected", "result": "PASS", "observed": "EXPECTED REJECTION: ROM artifact path is not canonical"}
+{"test": "noncanonical JSON rejected", "result": "PASS", "observed": "EXPECTED REJECTION: JSON is not canonical"}
+rootfs/
+rootfs/A0-FORMAT-ONLY
+{"result": "PASS", "checks": 14, "Android_JNI": "NOT_RUN", "Android_13_boot": "NOT_RUN"}

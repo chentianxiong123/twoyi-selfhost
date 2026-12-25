@@ -1,0 +1,564 @@
+#define _GNU_SOURCE
+#include "../../../p0/guest_root.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <jni.h>
+#include <limits.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <poll.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/prctl.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/uio.h>
+#include <unistd.h>
+
+#ifndef SYS_SECCOMP
+#define SYS_SECCOMP 1
+#endif
+static int guest_root_fd = -1;
+static char *guest_root_path;
+static char probe_result[512];
+static volatile sig_atomic_t trapped_calls;
+static volatile sig_atomic_t probe_stage;
+static volatile sig_atomic_t last_outer_syscall;
+
+struct notif_worker_msg { int listener_fd; int error; };
+
+struct notif_case {
+    const char *name;
+    const char *path;
+    int flags;
+    const char *rel;   /* optional second request, opened relative to the injected dir fd */
+    int rel_flags;
+};
+
+static const struct notif_case *notif_active_case;
+static int notif_pipe[2] = {-1, -1};
+static char notif_debug[192];
+
+static void notif_signal_handler(int signo) { (void)signo; }
+
+static void *notif_guest_child_main(void *unused) {
+    (void)unused;
+    struct notif_worker_msg msg = {.listener_fd = -1, .error = 0};
+    int fd = (int)syscall(SYS_openat, AT_FDCWD, notif_active_case->path, notif_active_case->flags, 0);
+    if (fd < 0) { msg.error = errno; (void)write(notif_pipe[1], &msg, sizeof(msg)); return NULL; }
+    if (notif_active_case->rel) {
+        int sub = (int)syscall(SYS_openat, fd, notif_active_case->rel, notif_active_case->rel_flags, 0);
+        if (sub < 0) msg.error = errno;
+        else {
+            char content[16] = {0};
+            ssize_t got = read(sub, content, sizeof(content));
+            if (got != 11 || memcmp(content, "guest-root\n", 11) != 0) msg.error = got < 0 ? errno : EIO;
+            close(sub);
+        }
+    }
+    close(fd);
+    (void)write(notif_pipe[1], &msg, sizeof(msg));
+    return NULL;
+}
+
+static void *notif_worker_main(void *unused) {
+    (void)unused;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = notif_signal_handler;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGUSR1, &sa, NULL);
+
+    struct sock_filter code[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_openat, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_USER_NOTIF),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+    struct sock_fprog program = {
+        .len = (unsigned short)(sizeof(code) / sizeof(code[0])),
+        .filter = code,
+    };
+    struct notif_worker_msg msg = {.listener_fd = -1, .error = 0};
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0) msg.error = errno;
+    if (!msg.error) {
+        int fd = (int)syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER,
+                             SECCOMP_FILTER_FLAG_NEW_LISTENER, &program);
+        if (fd < 0) msg.error = errno;
+        else msg.listener_fd = fd;
+    }
+    (void)write(notif_pipe[1], &msg, sizeof(msg));
+    if (!msg.error) {
+        pthread_t guest_thread;
+        int create_error = pthread_create(&guest_thread, NULL, notif_guest_child_main, NULL);
+        if (create_error) {
+            struct notif_worker_msg failed = {.listener_fd = -1, .error = create_error};
+            (void)write(notif_pipe[1], &failed, sizeof(failed));
+        } else {
+            (void)pthread_join(guest_thread, NULL);
+        }
+        close(msg.listener_fd);
+    }
+    return NULL;
+}
+
+#ifndef REPORT_CAP
+#define REPORT_CAP 8192
+#endif
+
+static void rappend(char *buf, size_t cap, size_t *off, const char *fmt, ...) {
+    if (*off >= cap) return;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf + *off, cap - *off, fmt, ap);
+    va_end(ap);
+    if (n <= 0) return;
+    size_t add = (size_t)n;
+    if (add >= cap - *off) add = cap - *off - 1;
+    *off += add;
+}
+
+static int notif_read_guest_path(pid_t pid, uint64_t address, char *dst, size_t cap) {
+    size_t length = 0;
+    while (length < cap) {
+        struct iovec local = {.iov_base = dst + length, .iov_len = 1};
+        struct iovec remote = {.iov_base = (void *)(uintptr_t)(address + length), .iov_len = 1};
+        ssize_t copied = process_vm_readv(pid, &local, 1, &remote, 1, 0);
+        if (copied != 1) return copied < 0 ? errno : EFAULT;
+        if (dst[length++] == '\0') return 0;
+    }
+    return ENAMETOOLONG;
+}
+
+struct guest_fd_path { int fd; char path[PATH_MAX + 1]; };
+
+static int notif_run_case(const struct notif_case *test_case, char *report, size_t cap, size_t *off) {
+    int error = 0;
+    rappend(report, cap, off, "[%s] trapped openat(AT_FDCWD, \"%s\", 0x%x)%s\n",
+            test_case->name, test_case->path, test_case->flags,
+            test_case->rel ? " then openat(dirfd, rel)" : "");
+    if (pipe(notif_pipe) < 0) return errno;
+    notif_active_case = test_case;
+    pthread_t worker;
+    int create_error = pthread_create(&worker, NULL, notif_worker_main, NULL);
+    if (create_error) { close(notif_pipe[0]); close(notif_pipe[1]); return create_error; }
+    struct notif_worker_msg msg = {.listener_fd = -1, .error = 0};
+    ssize_t n = read(notif_pipe[0], &msg, sizeof(msg));
+    if (n != (ssize_t)sizeof(msg)) error = EIO;
+    if (!error && msg.error) error = msg.error;
+    rappend(report, cap, off, "  listener_fd=%d setup_errno=%d\n", msg.listener_fd, msg.error);
+    struct guest_fd_path dirs[4];
+    size_t dir_count = 0;
+    unsigned handled = 0, want = test_case->rel ? 2 : 1;
+    while (!error && handled < want) {
+        struct pollfd pfd = {.fd = msg.listener_fd, .events = POLLIN};
+        int ready = poll(&pfd, 1, 3000);
+        if (ready <= 0) { error = ready == 0 ? ETIMEDOUT : errno; break; }
+        struct seccomp_notif request;
+        memset(&request, 0, sizeof(request));
+        if (ioctl(msg.listener_fd, SECCOMP_IOCTL_NOTIF_RECV, &request) < 0) { error = errno; break; }
+        if (request.data.nr != SYS_openat) { error = EPROTO; break; }
+        struct seccomp_notif_resp response;
+        memset(&response, 0, sizeof(response));
+        response.id = request.id;
+        char guest_path[PATH_MAX + 1] = {0};
+        int copy_error = notif_read_guest_path(getpid(), request.data.args[1], guest_path, sizeof(guest_path));
+        int dirfd_arg = (int)(uint32_t)request.data.args[0];
+        int guest_flags = (int)request.data.args[2];
+        uint64_t id = request.id;
+        errno = 0;
+        int id_valid = ioctl(msg.listener_fd, SECCOMP_IOCTL_NOTIF_ID_VALID, &id);
+        int id_valid_errno = errno;
+        rappend(report, cap, off,
+                "  req%u: id=%llu id_valid=%d(errno=%d) dirfd=%d(%s) path=\"%s\" flags=0x%x copy_err=%d\n",
+                handled + 1, (unsigned long long)request.id, id_valid, id_valid_errno,
+                dirfd_arg, dirfd_arg == AT_FDCWD ? "AT_FDCWD" : "fd", guest_path, guest_flags, copy_error);
+        if (copy_error) response.error = -copy_error;
+        char resolved_path[PATH_MAX + 1] = {0};
+        if (!response.error) {
+            if (guest_path[0] == '/') {
+                snprintf(resolved_path, sizeof(resolved_path), "%s", guest_path);
+            } else {
+                const char *base = NULL;
+                for (size_t i = 0; i < dir_count; ++i)
+                    if (dirs[i].fd == dirfd_arg) { base = dirs[i].path; break; }
+                if (!base) { response.error = -EBADF; rappend(report, cap, off, "    fd-map miss dirfd=%d\n", dirfd_arg); }
+                else snprintf(resolved_path, sizeof(resolved_path), "%s%s%s", base,
+                              base[strlen(base) - 1] == '/' ? "" : "/", guest_path);
+            }
+        }
+        int inject_flags = guest_flags;
+        const char *normalized = "no";
+#ifndef PROBE_NO_OPATH_FIX
+        if (inject_flags & O_PATH) {
+            /* Linux seccomp_notify_addfd() resolves srcfd with fget(), which masks
+             * FMODE_PATH and therefore rejects O_PATH descriptors with EBADF on all
+             * upstream kernels (5.10..6.12). Inject an equivalent readable fd. */
+            inject_flags &= ~O_PATH;
+            normalized = "O_PATH->O_RDONLY";
+        }
+#endif
+        rappend(report, cap, off, "    resolved=\"%s\" inject_flags=0x%x o_path_norm=%s\n",
+                resolved_path, inject_flags, normalized);
+        int source_fd = -1;
+        if (!response.error) {
+            source_fd = guest_root_open(guest_root_fd, resolved_path, inject_flags, (mode_t)request.data.args[3]);
+            if (source_fd < 0) {
+                response.error = -errno;
+                rappend(report, cap, off, "    source: open failed errno=%d\n", errno);
+            }
+        }
+        if (source_fd >= 0) {
+            errno = 0;
+            int fd_flags = fcntl(source_fd, F_GETFD);
+            int fd_flags_errno = errno;
+            struct stat source_stat;
+            memset(&source_stat, 0, sizeof(source_stat));
+            errno = 0;
+            int stat_rc = fstat(source_fd, &source_stat);
+            int stat_errno = errno;
+            rappend(report, cap, off,
+                    "    source: fd=%d F_GETFD=0x%x(errno=%d) fstat=%d(errno=%d) mode=0%o isdir=%d size=%lld\n",
+                    source_fd, fd_flags, fd_flags_errno, stat_rc, stat_errno,
+                    source_stat.st_mode, S_ISDIR(source_stat.st_mode), (long long)source_stat.st_size);
+            struct seccomp_notif_addfd addfd;
+            memset(&addfd, 0, sizeof(addfd));
+            addfd.id = request.id;
+            addfd.srcfd = (uint32_t)source_fd;
+            addfd.newfd_flags = O_CLOEXEC;
+            errno = 0;
+            int target_fd = ioctl(msg.listener_fd, SECCOMP_IOCTL_NOTIF_ADDFD, &addfd);
+            int addfd_errno = errno;
+            rappend(report, cap, off, "    addfd: rc=%d errno=%d\n", target_fd, addfd_errno);
+            if (target_fd < 0) {
+                response.error = -addfd_errno;
+                snprintf(notif_debug, sizeof(notif_debug), "%s addfd src=%d req=%u errno=%d",
+                         test_case->name, source_fd, handled + 1, addfd_errno);
+            } else {
+                response.val = target_fd;
+                if (stat_rc == 0 && S_ISDIR(source_stat.st_mode) && dir_count < 4) {
+                    dirs[dir_count].fd = target_fd;
+                    snprintf(dirs[dir_count].path, sizeof(dirs[dir_count].path), "%s", resolved_path);
+                    ++dir_count;
+                }
+            }
+            close(source_fd);
+        }
+        if (ioctl(msg.listener_fd, SECCOMP_IOCTL_NOTIF_SEND, &response) < 0) { error = errno; break; }
+        rappend(report, cap, off, "    reply: val=%lld error=%d\n",
+                (long long)response.val, response.error);
+        if (response.error) { error = -response.error; break; }
+        ++handled;
+    }
+    if (error) pthread_kill(worker, SIGUSR1);
+    if (!error) {
+        struct notif_worker_msg completed = {.listener_fd = -1, .error = 0};
+        n = read(notif_pipe[0], &completed, sizeof(completed));
+        if (n != (ssize_t)sizeof(completed)) error = EIO;
+        else if (completed.error) { error = completed.error; rappend(report, cap, off, "    guest errno=%d\n", completed.error); }
+    }
+    pthread_join(worker, NULL);
+    close(notif_pipe[0]);
+    close(notif_pipe[1]);
+    notif_pipe[0] = notif_pipe[1] = -1;
+    if (error) rappend(report, cap, off, "  RESULT FAIL errno=%d %s\n", error, notif_debug);
+    else rappend(report, cap, off, "  RESULT PASS\n");
+    return error;
+}
+
+static const struct notif_case notif_cases[] = {
+    {"file-abs-O_RDONLY", "/system/etc/marker", O_RDONLY | O_CLOEXEC, NULL, 0},
+    {"dir-abs-O_RDONLY|O_DIRECTORY", "/system", O_RDONLY | O_DIRECTORY | O_CLOEXEC,
+     "etc/marker", O_RDONLY | O_CLOEXEC},
+    {"dir-abs-O_PATH|O_DIRECTORY", "/system", O_PATH | O_DIRECTORY | O_CLOEXEC,
+     "etc/marker", O_RDONLY | O_CLOEXEC},
+};
+
+static jstring run_user_notification_probe(JNIEnv *env, const char *report_path) {
+    static char report[REPORT_CAP];
+    size_t off = 0;
+    report[0] = '\0';
+    if (guest_root_fd < 0) {
+        snprintf(report, sizeof(report), "USER_NOTIF SKIP guest root fd invalid; run path probe first\n");
+    } else {
+        int passed = 0, failed = 0;
+        for (size_t i = 0; i < sizeof(notif_cases) / sizeof(notif_cases[0]); ++i) {
+            if (notif_run_case(&notif_cases[i], report, sizeof(report), &off)) ++failed;
+            else ++passed;
+        }
+        rappend(report, sizeof(report), &off,
+                "SUMMARY cases=%zu pass=%d fail=%d uid=%d min_api=%d kernel=%s seccomp=%s\n",
+                sizeof(notif_cases) / sizeof(notif_cases[0]), passed, failed, (int)getuid(),
+                __ANDROID_API__, "5.10.149-android12-9",
+#ifdef PROBE_NO_OPATH_FIX
+                "no-o_path-fix"
+#else
+                "o_path-normalized"
+#endif
+        );
+    }
+    if (report_path && report_path[0]) {
+        int fd = open(report_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        if (fd >= 0) { (void)write(fd, report, strlen(report)); close(fd); }
+    }
+    return (*env)->NewStringUTF(env, report);
+}
+
+static unsigned long arg_word(const ucontext_t *uc, unsigned index) {
+    return (unsigned long)uc->uc_mcontext.regs[index];
+}
+
+static void set_result(ucontext_t *uc, long value) {
+    uc->uc_mcontext.regs[0] = (unsigned long)value;
+}
+
+static const char *rooted_path(const char *path, char storage[PATH_MAX + 1], int *error) {
+    if (!path) { *error = EFAULT; return NULL; }
+    if (path[0] == '/') return path;
+    size_t length = strnlen(path, PATH_MAX);
+    if (length == 0) { *error = ENOENT; return NULL; }
+    if (length >= PATH_MAX) { *error = ENAMETOOLONG; return NULL; }
+    storage[0] = '/';
+    memcpy(storage + 1, path, length + 1);
+    return storage;
+}
+
+static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
+    (void)signo;
+    ucontext_t *uc = opaque;
+    if (info) last_outer_syscall = info->si_syscall;
+    if (!info || info->si_code != SYS_SECCOMP || (int)arg_word(uc, 0) != AT_FDCWD) {
+        set_result(uc, -ENOSYS);
+        return;
+    }
+    char rooted_storage[PATH_MAX + 1];
+    int path_error = 0;
+    const char *path;
+    int fd;
+    if (info->si_syscall == SYS_openat) {
+        path = rooted_path((const char *)arg_word(uc, 1), rooted_storage, &path_error);
+        if (!path) { set_result(uc, -(long)path_error); return; }
+        fd = guest_root_open(guest_root_fd, path, (int)arg_word(uc, 2), (mode_t)arg_word(uc, 3));
+        ++trapped_calls;
+        set_result(uc, fd < 0 ? -(long)errno : (long)fd);
+        return;
+    }
+    if (info->si_syscall == SYS_newfstatat) {
+        path = rooted_path((const char *)arg_word(uc, 1), rooted_storage, &path_error);
+        struct stat *out = (struct stat *)arg_word(uc, 2);
+        int flags = (int)arg_word(uc, 3);
+        if (!path) { set_result(uc, -(long)path_error); return; }
+        if (!out) { set_result(uc, -EFAULT); return; }
+        if (flags != 0) { set_result(uc, -ENOTSUP); return; }
+        fd = guest_root_open(guest_root_fd, path, O_PATH | O_CLOEXEC, 0);
+        if (fd < 0) { set_result(uc, -(long)errno); return; }
+        int rc = fstat(fd, out);
+        int saved_errno = errno;
+        close(fd);
+        ++trapped_calls;
+        set_result(uc, rc < 0 ? -(long)saved_errno : 0);
+        return;
+    }
+    if (info->si_syscall == SYS_faccessat) {
+        path = rooted_path((const char *)arg_word(uc, 1), rooted_storage, &path_error);
+        if (!path) { set_result(uc, -(long)path_error); return; }
+        int mode = (int)arg_word(uc, 2);
+        int open_flags;
+        if (mode == F_OK) open_flags = O_PATH | O_CLOEXEC;
+        else if (mode == R_OK) open_flags = O_RDONLY | O_CLOEXEC;
+        else { set_result(uc, -ENOTSUP); return; }
+        fd = guest_root_open(guest_root_fd, path, open_flags, 0);
+        if (fd < 0) {
+            int saved_errno = errno;
+            ++trapped_calls;
+            set_result(uc, -(long)saved_errno);
+            return;
+        }
+        close(fd);
+        ++trapped_calls;
+        set_result(uc, 0);
+        return;
+    }
+    if (info->si_syscall == SYS_readlinkat) {
+        path = rooted_path((const char *)arg_word(uc, 1), rooted_storage, &path_error);
+        if (!path) { set_result(uc, -(long)path_error); return; }
+        const char *name = path + 1;
+        char *buffer = (char *)arg_word(uc, 2);
+        size_t capacity = (size_t)arg_word(uc, 3);
+        if (!buffer) { set_result(uc, -EFAULT); return; }
+        /* This probe intentionally covers only a root-level guest symlink. */
+        if (!*name || strchr(name, '/') || !strcmp(name, ".") || !strcmp(name, "..")) {
+            set_result(uc, -ENOTSUP);
+            return;
+        }
+        fd = openat(guest_root_fd, name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) {
+            int saved_errno = errno;
+            ++trapped_calls;
+            set_result(uc, -(long)saved_errno);
+            return;
+        }
+        ssize_t rc = readlinkat(fd, "", buffer, capacity);
+        int saved_errno = errno;
+        close(fd);
+        ++trapped_calls;
+        set_result(uc, rc < 0 ? -(long)saved_errno : (long)rc);
+        return;
+    }
+    set_result(uc, -ENOSYS);
+}
+
+static int install_filter(void) {
+#define TRAP_AT_FDCWD(syscall_number) \
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)), \
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, syscall_number, 0, 3), \
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[0])), \
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)AT_FDCWD, 0, 1), \
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP)
+    struct sock_filter code[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_AARCH64, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        TRAP_AT_FDCWD(SYS_openat),
+        TRAP_AT_FDCWD(SYS_newfstatat),
+        TRAP_AT_FDCWD(SYS_faccessat),
+        TRAP_AT_FDCWD(SYS_readlinkat),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+#undef TRAP_AT_FDCWD
+    struct sock_fprog program = {
+        .len = (unsigned short)(sizeof(code) / sizeof(code[0])),
+        .filter = code,
+    };
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = sigsys_handler;
+    sa.sa_flags = SA_SIGINFO | SA_NODEFER;
+    sigemptyset(&sa.sa_mask);
+    if (sigaction(SIGSYS, &sa, NULL) < 0) return errno;
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0) return errno;
+    if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) < 0) return errno;
+    return 0;
+}
+
+static int make_fixture(void) {
+    char path[PATH_MAX + 1];
+    if (snprintf(path, sizeof(path), "%s/system", guest_root_path) >= (int)sizeof(path)) return ENAMETOOLONG;
+    if (mkdir(path, 0700) < 0 && errno != EEXIST) return errno;
+    if (snprintf(path, sizeof(path), "%s/system/etc", guest_root_path) >= (int)sizeof(path)) return ENAMETOOLONG;
+    if (mkdir(path, 0700) < 0 && errno != EEXIST) return errno;
+    if (snprintf(path, sizeof(path), "%s/system/etc/marker", guest_root_path) >= (int)sizeof(path)) return ENAMETOOLONG;
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return errno;
+    static const char payload[] = "guest-root\n";
+    ssize_t written = write(fd, payload, sizeof(payload) - 1);
+    int saved_errno = errno;
+    close(fd);
+    if (written != (ssize_t)(sizeof(payload) - 1)) return written < 0 ? saved_errno : EIO;
+    if (snprintf(path, sizeof(path), "%s/absolute-link", guest_root_path) >= (int)sizeof(path)) return ENAMETOOLONG;
+    unlink(path);
+    if (symlink("/system/etc/marker", path) < 0) return errno;
+    guest_root_fd = open(guest_root_path, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    return guest_root_fd < 0 ? errno : 0;
+}
+
+static int expect_file(const char *path) {
+    int fd = (int)syscall(SYS_openat, AT_FDCWD, path, O_RDONLY | O_CLOEXEC, 0);
+    if (fd < 0) return errno;
+    char buf[32] = {0};
+    ssize_t n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    return n == 11 && memcmp(buf, "guest-root\n", 11) == 0 ? 0 : EIO;
+}
+
+static int run_worker(void) {
+    probe_stage = 0;
+    last_outer_syscall = 0;
+    int error = make_fixture();
+    if (error) { snprintf(probe_result, sizeof(probe_result), "fixture setup failed: errno=%d", error); return 0; }
+    error = install_filter();
+    if (error) { snprintf(probe_result, sizeof(probe_result), "seccomp filter install failed: errno=%d", error); return 0; }
+    probe_stage = 1;
+    error = expect_file("/system/etc/marker");
+    if (error) goto failed;
+    probe_stage = 2;
+    error = expect_file("system/etc/marker");
+    if (error) goto failed;
+    probe_stage = 3;
+    error = expect_file("/absolute-link");
+    if (error) goto failed;
+    struct stat st;
+    probe_stage = 4;
+    if (syscall(SYS_newfstatat, AT_FDCWD, "/system/etc/marker", &st, 0) < 0) { error = errno; goto failed; }
+    if (st.st_size != 11) { error = EIO; goto failed; }
+    probe_stage = 5;
+    if (syscall(SYS_faccessat, AT_FDCWD, "/system/etc/marker", R_OK, 0) < 0) { error = errno; goto failed; }
+    probe_stage = 6;
+    errno = 0;
+    if (syscall(SYS_faccessat, AT_FDCWD, "/system/etc/missing", F_OK, 0) >= 0 || errno != ENOENT) { error = errno ? errno : EIO; goto failed; }
+    char link_target[PATH_MAX + 1] = {0};
+    const char expected_target[] = "/system/etc/marker";
+    probe_stage = 7;
+    ssize_t n = syscall(SYS_readlinkat, AT_FDCWD, "/absolute-link", link_target, sizeof(link_target));
+    if (n != (ssize_t)(sizeof(expected_target) - 1) || memcmp(link_target, expected_target, sizeof(expected_target) - 1) != 0) { error = n < 0 ? errno : EIO; goto failed; }
+    probe_stage = 8;
+    int escaped = (int)syscall(SYS_openat, AT_FDCWD, "/../../etc/passwd", O_RDONLY | O_CLOEXEC, 0);
+    if (escaped >= 0 || errno != EACCES) { error = errno ? errno : EACCES; goto failed; }
+    probe_stage = 9;
+    if (trapped_calls != 8) { error = EPROTO; goto failed; }
+    else
+        snprintf(probe_result, sizeof(probe_result), "PASS openat/newfstatat/faccessat/readlinkat; trapped=%d", (int)trapped_calls);
+    return 0;
+failed:
+    {
+        static const char *const stages[] = {
+            "fixture", "openat-absolute", "openat-relative", "openat-symlink",
+            "newfstatat", "faccessat-existing", "faccessat-missing",
+            "readlinkat", "openat-escape", "trap-count"
+        };
+        const char *stage = probe_stage >= 0 && probe_stage <= 10 ? stages[probe_stage] : "unknown";
+        snprintf(probe_result, sizeof(probe_result),
+                 "FAIL stage=%s errno=%d trapped=%d outer_nr=%d",
+                 stage, error, (int)trapped_calls, (int)last_outer_syscall);
+    }
+    return 0;
+}
+
+static void *worker(void *unused) { (void)unused; run_worker(); return NULL; }
+
+JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runProbe(
+        JNIEnv *env, jclass clazz, jstring root_path) {
+    (void)clazz;
+    const char *chars = (*env)->GetStringUTFChars(env, root_path, NULL);
+    if (!chars) return NULL;
+    guest_root_path = strdup(chars);
+    (*env)->ReleaseStringUTFChars(env, root_path, chars);
+    if (!guest_root_path) return (*env)->NewStringUTF(env, "FAIL allocate root path");
+    pthread_t thread;
+    trapped_calls = 0;
+    int error = pthread_create(&thread, NULL, worker, NULL);
+    if (!error) error = pthread_join(thread, NULL);
+    if (error) snprintf(probe_result, sizeof(probe_result), "FAIL pthread error=%d", error);
+    jstring result = (*env)->NewStringUTF(env, probe_result);
+    free(guest_root_path);
+    guest_root_path = NULL;
+    return result;
+}
+
+JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runUserNotifProbe(
+        JNIEnv *env, jclass clazz, jstring report_path) {
+    (void)clazz;
+    const char *path = report_path ? (*env)->GetStringUTFChars(env, report_path, NULL) : NULL;
+    jstring result = run_user_notification_probe(env, path);
+    if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
+    return result;
+}

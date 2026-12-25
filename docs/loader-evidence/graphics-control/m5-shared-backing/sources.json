@@ -1,0 +1,17 @@
+{
+  "gfxstream.log": {
+    "source": "debian:/home/a1/twoyi-work/selfhost-research/shared13.VNkaVjDC/shared-verified.trace.d/gfxstream",
+    "sha256": "61f37759469b13c4a004e2ef0ba0981729132f11018895973110590832976a12"
+  },
+  "coherence.log": {
+    "source": "debian:/home/a1/twoyi-work/selfhost-research/shared13.VNkaVjDC/coherence.log",
+    "sha256": "e95334806a47ba81732d8a7f6bdb6b7e281cd9cae9cbe3f1cecba7f58178276b"
+  },
+  "surfaceflinger.excerpt.log": {
+    "source": "debian:/home/a1/twoyi-work/selfhost-research/shared13.VNkaVjDC/shared-verified.trace.d/surfaceflinger.42.trace",
+    "source_sha256": "1de83c21b256a4172b4f79eebcf4bb25a27d91ff54a207e453490e40f20d3827",
+    "format": "original line number: unmodified source line"
+  },
+  "endpoint_sha256": "2c8f296b47b4ba7190110bd7957ef1903e3f4f3b1a9997b2b648e95cc2c36ef8",
+  "manifest_sha256": "2f29da9d260bf00f89338b9624733492535f87b711bd83a5b0f89e7cb130ec51"
+}

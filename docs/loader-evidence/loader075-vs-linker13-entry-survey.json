@@ -1,0 +1,80 @@
+[
+  {
+    "sample": "8.1 libc",
+    "name": "calloc",
+    "elf_va": "0x1c78c",
+    "size": 24
+  },
+  {
+    "sample": "8.1 libc",
+    "name": "fork",
+    "elf_va": "0x1d260",
+    "size": 220
+  },
+  {
+    "sample": "8.1 libc",
+    "name": "malloc",
+    "elf_va": "0x1c7ec",
+    "size": 24
+  },
+  {
+    "sample": "8.1 libc",
+    "name": "pthread_create",
+    "elf_va": "0x6a4e4",
+    "size": 1312
+  },
+  {
+    "sample": "8.1 libc",
+    "name": "___libc_init",
+    "elf_va": "0x82aa0",
+    "size": 504
+  },
+  {
+    "sample": "13 libc",
+    "name": "pthread_create",
+    "elf_va": "0xb365c",
+    "size": 1172
+  },
+  {
+    "sample": "13 libc",
+    "name": "calloc",
+    "elf_va": "0x3df14",
+    "size": 172
+  },
+  {
+    "sample": "13 libc",
+    "name": "malloc",
+    "elf_va": "0x3e10c",
+    "size": 120
+  },
+  {
+    "sample": "13 libc",
+    "name": "fork",
+    "elf_va": "0xb7720",
+    "size": 136
+  },
+  {
+    "sample": "8.1 linker",
+    "name": "__dl___linker_init",
+    "elf_va": "0x1c35c",
+    "size": 3780
+  },
+  {
+    "sample": "8.1 linker",
+    "name": "__dl_calloc",
+    "elf_va": "0x9bee8",
+    "size": 92
+  },
+  {
+    "sample": "13 linker",
+    "name": "__dl___linker_init",
+    "elf_va": "0xb3010",
+    "size": 892
+  },
+  {
+    "sample": "13 linker",
+    "name": "__dl_calloc",
+    "elf_va": "0xb4984",
+    "size": 100
+  }
+]

@@ -1,0 +1,18 @@
+GUESTFRAME_START pid=20795
+ITEM guest_loader_frames OK Android 13 Bionic guest wrote 3 RGBA frames (49152 bytes) and exited 0
+surface_geometry rc=0
+ITEM guest_frame_ahb_copy OK frame=0 64x64 RGBA copied into app AHardwareBuffer
+ITEM ahb_surface_sample OK frame=0 64x64 guest-written AHB pixel=17,83,201,255 matches expected
+ITEM surface_swap OK frame=0 window=128x128
+ITEM surface_native_fence OK frame=0 fd=103 wait=signaled
+surface_geometry rc=0
+ITEM guest_frame_ahb_copy OK frame=1 64x64 RGBA copied into app AHardwareBuffer
+ITEM ahb_surface_sample OK frame=1 64x64 guest-written AHB pixel=41,177,93,255 matches expected
+ITEM surface_swap OK frame=1 window=128x128
+ITEM surface_native_fence OK frame=1 fd=106 wait=signaled
+surface_geometry rc=0
+ITEM guest_frame_ahb_copy OK frame=2 64x64 RGBA copied into app AHardwareBuffer
+ITEM ahb_surface_sample OK frame=2 64x64 guest-written AHB pixel=211,67,29,255 matches expected
+ITEM surface_swap OK frame=2 window=128x128
+ITEM surface_native_fence OK frame=2 fd=112 wait=signaled
+GUESTFRAME_DONE

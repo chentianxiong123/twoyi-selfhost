@@ -1,0 +1,289 @@
+[
+  {
+    "ghidra_address": "0x12e0f0",
+    "elf_va": "0x2e0f0",
+    "size": 30,
+    "decoded": "invalid guest executable path\u0000",
+    "hex": "696e76616c69642067756573742065786563757461626c65207061746800"
+  },
+  {
+    "ghidra_address": "0x12e1c0",
+    "elf_va": "0x2e1c0",
+    "size": 30,
+    "decoded": "invalid initial process stack\u0000",
+    "hex": "696e76616c696420696e697469616c2070726f6365737320737461636b00"
+  },
+  {
+    "ghidra_address": "0x12e200",
+    "elf_va": "0x2e200",
+    "size": 29,
+    "decoded": "invalid or missing AT_PAGESZ\u0000",
+    "hex": "696e76616c6964206f72206d697373696e672041545f50414745535a00"
+  },
+  {
+    "ghidra_address": "0x12e240",
+    "elf_va": "0x2e240",
+    "size": 30,
+    "decoded": "invalid guest executable path\u0000",
+    "hex": "696e76616c69642067756573742065786563757461626c65207061746800"
+  },
+  {
+    "ghidra_address": "0x12e290",
+    "elf_va": "0x2e290",
+    "size": 33,
+    "decoded": "invalid transport argument block\u0000",
+    "hex": "696e76616c6964207472616e73706f727420617267756d656e7420626c6f636b00"
+  },
+  {
+    "ghidra_address": "0x12e300",
+    "elf_va": "0x2e300",
+    "size": 50,
+    "decoded": "required host libc bridge symbols are unavailable\u0000",
+    "hex": "726571756972656420686f7374206c696263206272696467652073796d626f6c732061726520756e617661696c61626c6500"
+  },
+  {
+    "ghidra_address": "0x12e360",
+    "elf_va": "0x2e360",
+    "size": 23,
+    "decoded": "TWOYI_SECCOMP_ENDPOINT\u0000",
+    "hex": "54574f59495f534543434f4d505f454e44504f494e5400"
+  },
+  {
+    "ghidra_address": "0x12e3d0",
+    "elf_va": "0x2e3d0",
+    "size": 25,
+    "decoded": "invalid seccomp endpoint\u0000",
+    "hex": "696e76616c696420736563636f6d7020656e64706f696e7400"
+  },
+  {
+    "ghidra_address": "0x12e420",
+    "elf_va": "0x2e420",
+    "size": 44,
+    "decoded": "cannot attach guest rootfs broker: errno %d\u0000",
+    "hex": "63616e6e6f742061747461636820677565737420726f6f7466732062726f6b65723a206572726e6f20256400"
+  },
+  {
+    "ghidra_address": "0x12e470",
+    "elf_va": "0x2e470",
+    "size": 27,
+    "decoded": "/data/data/io.twoyi/rootfs\u0000",
+    "hex": "2f646174612f646174612f696f2e74776f79692f726f6f74667300"
+  },
+  {
+    "ghidra_address": "0x12e4b0",
+    "elf_va": "0x2e4b0",
+    "size": 25,
+    "decoded": "cannot open guest rootfs\u0000",
+    "hex": "63616e6e6f74206f70656e20677565737420726f6f74667300"
+  },
+  {
+    "ghidra_address": "0x12e500",
+    "elf_va": "0x2e500",
+    "size": 43,
+    "decoded": "android_set_application_target_sdk_version\u0000",
+    "hex": "616e64726f69645f7365745f6170706c69636174696f6e5f7461726765745f73646b5f76657273696f6e00"
+  },
+  {
+    "ghidra_address": "0x12e560",
+    "elf_va": "0x2e560",
+    "size": 33,
+    "decoded": "guest initial stack is too large\u0000",
+    "hex": "677565737420696e697469616c20737461636b20697320746f6f206c6172676500"
+  },
+  {
+    "ghidra_address": "0x12e5c0",
+    "elf_va": "0x2e5c0",
+    "size": 35,
+    "decoded": "cannot rebuild guest initial stack\u0000",
+    "hex": "63616e6e6f742072656275696c6420677565737420696e697469616c20737461636b00"
+  },
+  {
+    "ghidra_address": "0x12e610",
+    "elf_va": "0x2e610",
+    "size": 17,
+    "decoded": "/system/bin/init\u0000",
+    "hex": "2f73797374656d2f62696e2f696e697400"
+  },
+  {
+    "ghidra_address": "0x12e660",
+    "elf_va": "0x2e660",
+    "size": 42,
+    "decoded": "cannot reset process state for guest exec\u0000",
+    "hex": "63616e6e6f742072657365742070726f6365737320737461746520666f72206775657374206578656300"
+  },
+  {
+    "ghidra_address": "0x12e6b0",
+    "elf_va": "0x2e6b0",
+    "size": 17,
+    "decoded": "libdl_android.so\u0000",
+    "hex": "6c6962646c5f616e64726f69642e736f00"
+  },
+  {
+    "ghidra_address": "0x12e710",
+    "elf_va": "0x2e710",
+    "size": 53,
+    "decoded": "cannot resolve guest ELF %s through broker: errno %d\u0000",
+    "hex": "63616e6e6f74207265736f6c766520677565737420454c46202573207468726f7567682062726f6b65723a206572726e6f20256400"
+  },
+  {
+    "ghidra_address": "0x12e780",
+    "elf_va": "0x2e780",
+    "size": 39,
+    "decoded": "cannot inspect broker ELF %s: error %d\u0000",
+    "hex": "63616e6e6f7420696e73706563742062726f6b657220454c462025733a206572726f7220256400"
+  },
+  {
+    "ghidra_address": "0x12e7e0",
+    "elf_va": "0x2e7e0",
+    "size": 35,
+    "decoded": "cannot map broker ELF %s: error %d\u0000",
+    "hex": "63616e6e6f74206d61702062726f6b657220454c462025733a206572726f7220256400"
+  },
+  {
+    "ghidra_address": "0x12e840",
+    "elf_va": "0x2e840",
+    "size": 38,
+    "decoded": "cannot inspect guest ELF %s: error %d\u0000",
+    "hex": "63616e6e6f7420696e737065637420677565737420454c462025733a206572726f7220256400"
+  },
+  {
+    "ghidra_address": "0x12e8a0",
+    "elf_va": "0x2e8a0",
+    "size": 34,
+    "decoded": "cannot map guest ELF %s: error %d\u0000",
+    "hex": "63616e6e6f74206d617020677565737420454c462025733a206572726f7220256400"
+  },
+  {
+    "ghidra_address": "0x12ed90",
+    "elf_va": "0x2ed90",
+    "size": 15,
+    "decoded": "twoyi.seccomp.\u0000",
+    "hex": "74776f79692e736563636f6d702e00"
+  },
+  {
+    "ghidra_address": "0x12eda0",
+    "elf_va": "0x2eda0",
+    "size": 24,
+    "decoded": "TWOYI_SECCOMP_ENDPOINT=\u0000",
+    "hex": "54574f59495f534543434f4d505f454e44504f494e543d00"
+  },
+  {
+    "ghidra_address": "0x12edc0",
+    "elf_va": "0x2edc0",
+    "size": 40,
+    "decoded": "TWOYI_ROOTFS=/data/data/io.twoyi/rootfs\u0000",
+    "hex": "54574f59495f524f4f5446533d2f646174612f646174612f696f2e74776f79692f726f6f74667300"
+  },
+  {
+    "ghidra_address": "0x12edf4",
+    "elf_va": "0x2edf4",
+    "size": 11,
+    "decoded": " (deleted)\u0000",
+    "hex": "202864656c657465642900"
+  },
+  {
+    "ghidra_address": "0x12ee20",
+    "elf_va": "0x2ee20",
+    "size": 17,
+    "decoded": "/proc/self/fd/%d\u0000",
+    "hex": "2f70726f632f73656c662f66642f256400"
+  },
+  {
+    "ghidra_address": "0x12ee40",
+    "elf_va": "0x2ee40",
+    "size": 10,
+    "decoded": "TYLOADER=\u0000",
+    "hex": "54594c4f414445523d00"
+  },
+  {
+    "ghidra_address": "0x12ee5c",
+    "elf_va": "0x2ee5c",
+    "size": 14,
+    "decoded": "TWOYI_ROOTFS=\u0000",
+    "hex": "54574f59495f524f4f5446533d00"
+  },
+  {
+    "ghidra_address": "0x12ee90",
+    "elf_va": "0x2ee90",
+    "size": 24,
+    "decoded": "TWOYI_SECCOMP_ENDPOINT=\u0000",
+    "hex": "54574f59495f534543434f4d505f454e44504f494e543d00"
+  },
+  {
+    "ghidra_address": "0x12eed0",
+    "elf_va": "0x2eed0",
+    "size": 24,
+    "decoded": "TWOYI_SECCOMP_ENDPOINT=\u0000",
+    "hex": "54574f59495f534543434f4d505f454e44504f494e543d00"
+  },
+  {
+    "ghidra_address": "0x12eef8",
+    "elf_va": "0x2eef8",
+    "size": 14,
+    "decoded": "TWOYI_ROOTFS=\u0000",
+    "hex": "54574f59495f524f4f5446533d00"
+  },
+  {
+    "ghidra_address": "0x12ef18",
+    "elf_va": "0x2ef18",
+    "size": 14,
+    "decoded": "/proc/self/fd\u0000",
+    "hex": "2f70726f632f73656c662f666400"
+  },
+  {
+    "ghidra_address": "0x12ef50",
+    "elf_va": "0x2ef50",
+    "size": 26,
+    "decoded": "TWOYI_LINKER_BOOT_DATA_FD\u0000",
+    "hex": "54574f59495f4c494e4b45525f424f4f545f444154415f464400"
+  },
+  {
+    "ghidra_address": "0x12ef90",
+    "elf_va": "0x2ef90",
+    "size": 26,
+    "decoded": "TWOYI_LINKER_BOOT_DATA_FD\u0000",
+    "hex": "54574f59495f4c494e4b45525f424f4f545f444154415f464400"
+  },
+  {
+    "ghidra_address": "0x12efd0",
+    "elf_va": "0x2efd0",
+    "size": 25,
+    "decoded": "TWOYI_GRB_ATTACH_VERSION\u0000",
+    "hex": "54574f59495f4752425f4154544143485f56455253494f4e00"
+  },
+  {
+    "ghidra_address": "0x12effc",
+    "elf_va": "0x2effc",
+    "size": 16,
+    "decoded": "TWOYI_GUEST_UID\u0000",
+    "hex": "54574f59495f47554553545f55494400"
+  },
+  {
+    "ghidra_address": "0x12f01c",
+    "elf_va": "0x2f01c",
+    "size": 16,
+    "decoded": "TWOYI_GUEST_GID\u0000",
+    "hex": "54574f59495f47554553545f47494400"
+  },
+  {
+    "ghidra_address": "0x12f034",
+    "elf_va": "0x2f034",
+    "size": 8,
+    "decoded": "error: \u0000",
+    "hex": "6572726f723a2000"
+  },
+  {
+    "ghidra_address": "0x12f040",
+    "elf_va": "0x2f040",
+    "size": 2,
+    "decoded": "\n\u0000",
+    "hex": "0a00"
+  },
+  {
+    "ghidra_address": "0x12f070",
+    "elf_va": "0x2f070",
+    "size": 21,
+    "decoded": "TWOYI_CODE_REPORT_FD\u0000",
+    "hex": "54574f59495f434f44455f5245504f52545f464400"
+  }
+]

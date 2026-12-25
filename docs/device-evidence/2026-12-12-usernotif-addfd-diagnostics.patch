@@ -1,0 +1,403 @@
+--- "/home/a1/\346\241\214\351\235\242/\344\270\244\344\273\252Twoyi\351\241\271\347\233\256\345\217\202\350\200\203\344\270\216\345\210\206\346\236\220/device-evidence/path_trap_jni-usernotif-dirfd-ebadf.c"	2026-12-12 18:10:45.106965240 +0800
++++ jni/path_trap_jni.c	2026-12-12 20:33:45.490588235 +0800
+@@ -11,6 +11,7 @@
+ #include <poll.h>
+ #include <pthread.h>
+ #include <signal.h>
++#include <stdarg.h>
+ #include <stddef.h>
+ #include <stdint.h>
+ #include <stdio.h>
+@@ -33,37 +34,42 @@
+ static volatile sig_atomic_t probe_stage;
+ static volatile sig_atomic_t last_outer_syscall;
+ 
+-struct notif_worker_msg { int listener_fd; int error; long syscall_result; int syscall_errno; };
++struct notif_worker_msg { int listener_fd; int error; };
++
++struct notif_case {
++    const char *name;
++    const char *path;
++    int flags;
++    const char *rel;   /* optional second request, opened relative to the injected dir fd */
++    int rel_flags;
++};
++
++static const struct notif_case *notif_active_case;
+ static int notif_pipe[2] = {-1, -1};
+-static volatile sig_atomic_t notif_signal_seen;
+-static char notif_debug[128];
+-static volatile sig_atomic_t notif_stage;
++static char notif_debug[192];
+ 
+-static void notif_signal_handler(int signo) { (void)signo; notif_signal_seen = 1; }
++static void notif_signal_handler(int signo) { (void)signo; }
+ 
+ static void *notif_guest_child_main(void *unused) {
+     (void)unused;
+-    struct notif_worker_msg msg = {.listener_fd = -1, .error = 0, .syscall_result = -1, .syscall_errno = 0};
+-    errno = 0;
+-    int dirfd = (int)syscall(SYS_openat, AT_FDCWD, "/system/etc", O_PATH | O_DIRECTORY | O_CLOEXEC, 0);
+-    if (dirfd < 0) { msg.syscall_errno = errno; (void)write(notif_pipe[1], &msg, sizeof(msg)); return NULL; }
+-    int fd = (int)syscall(SYS_openat, dirfd, "marker", O_RDONLY | O_CLOEXEC, 0);
+-    msg.syscall_errno = errno;
+-    if (fd >= 0) {
+-        char content[16] = {0};
+-        ssize_t got = read(fd, content, sizeof(content));
+-        msg.syscall_errno = errno;
+-        if (got == 11 && memcmp(content, "guest-root\n", 11) == 0) msg.syscall_result = 0;
+-        else if (got >= 0) msg.syscall_errno = EIO;
+-        close(fd);
++    struct notif_worker_msg msg = {.listener_fd = -1, .error = 0};
++    int fd = (int)syscall(SYS_openat, AT_FDCWD, notif_active_case->path, notif_active_case->flags, 0);
++    if (fd < 0) { msg.error = errno; (void)write(notif_pipe[1], &msg, sizeof(msg)); return NULL; }
++    if (notif_active_case->rel) {
++        int sub = (int)syscall(SYS_openat, fd, notif_active_case->rel, notif_active_case->rel_flags, 0);
++        if (sub < 0) msg.error = errno;
++        else {
++            char content[16] = {0};
++            ssize_t got = read(sub, content, sizeof(content));
++            if (got != 11 || memcmp(content, "guest-root\n", 11) != 0) msg.error = got < 0 ? errno : EIO;
++            close(sub);
++        }
+     }
+-    close(dirfd);
++    close(fd);
+     (void)write(notif_pipe[1], &msg, sizeof(msg));
+     return NULL;
+ }
+ 
+-struct guest_fd_path { int fd; char path[PATH_MAX + 1]; };
+-
+ static void *notif_worker_main(void *unused) {
+     (void)unused;
+     struct sigaction sa;
+@@ -95,7 +101,7 @@
+         pthread_t guest_thread;
+         int create_error = pthread_create(&guest_thread, NULL, notif_guest_child_main, NULL);
+         if (create_error) {
+-            struct notif_worker_msg failed = {.listener_fd = -1, .error = create_error, .syscall_result = -1, .syscall_errno = create_error};
++            struct notif_worker_msg failed = {.listener_fd = -1, .error = create_error};
+             (void)write(notif_pipe[1], &failed, sizeof(failed));
+         } else {
+             (void)pthread_join(guest_thread, NULL);
+@@ -105,123 +111,206 @@
+     return NULL;
+ }
+ 
+-static jstring run_user_notification_probe(JNIEnv *env) {
+-    notif_stage = 0;
+-    if (pipe(notif_pipe) < 0) {
+-        char result[96];
+-        snprintf(result, sizeof(result), "USER_NOTIF setup pipe errno=%d", errno);
+-        return (*env)->NewStringUTF(env, result);
++#ifndef REPORT_CAP
++#define REPORT_CAP 8192
++#endif
++
++static void rappend(char *buf, size_t cap, size_t *off, const char *fmt, ...) {
++    if (*off >= cap) return;
++    va_list ap;
++    va_start(ap, fmt);
++    int n = vsnprintf(buf + *off, cap - *off, fmt, ap);
++    va_end(ap);
++    if (n <= 0) return;
++    size_t add = (size_t)n;
++    if (add >= cap - *off) add = cap - *off - 1;
++    *off += add;
++}
++
++static int notif_read_guest_path(pid_t pid, uint64_t address, char *dst, size_t cap) {
++    size_t length = 0;
++    while (length < cap) {
++        struct iovec local = {.iov_base = dst + length, .iov_len = 1};
++        struct iovec remote = {.iov_base = (void *)(uintptr_t)(address + length), .iov_len = 1};
++        ssize_t copied = process_vm_readv(pid, &local, 1, &remote, 1, 0);
++        if (copied != 1) return copied < 0 ? errno : EFAULT;
++        if (dst[length++] == '\0') return 0;
+     }
++    return ENAMETOOLONG;
++}
++
++struct guest_fd_path { int fd; char path[PATH_MAX + 1]; };
++
++static int notif_run_case(const struct notif_case *test_case, char *report, size_t cap, size_t *off) {
++    int error = 0;
++    rappend(report, cap, off, "[%s] trapped openat(AT_FDCWD, \"%s\", 0x%x)%s\n",
++            test_case->name, test_case->path, test_case->flags,
++            test_case->rel ? " then openat(dirfd, rel)" : "");
++    if (pipe(notif_pipe) < 0) return errno;
++    notif_active_case = test_case;
+     pthread_t worker;
+-    int error = pthread_create(&worker, NULL, notif_worker_main, NULL);
+-    if (error) { close(notif_pipe[0]); close(notif_pipe[1]); return (*env)->NewStringUTF(env, "USER_NOTIF pthread_create failed"); }
++    int create_error = pthread_create(&worker, NULL, notif_worker_main, NULL);
++    if (create_error) { close(notif_pipe[0]); close(notif_pipe[1]); return create_error; }
+     struct notif_worker_msg msg = {.listener_fd = -1, .error = 0};
+     ssize_t n = read(notif_pipe[0], &msg, sizeof(msg));
+     if (n != (ssize_t)sizeof(msg)) error = EIO;
+     if (!error && msg.error) error = msg.error;
+-    if (!error) {
+-        notif_stage = 1;
+-        struct guest_fd_path guest_dirs[32];
+-        size_t guest_dir_count = 0;
+-        unsigned handled = 0;
+-        notif_debug[0] = '\0';
+-        while (!error && handled < 2) {
+-            struct pollfd pfd = {.fd = msg.listener_fd, .events = POLLIN};
+-            int ready = poll(&pfd, 1, 3000);
+-            if (ready <= 0) { error = ready == 0 ? ETIMEDOUT : errno; break; }
+-            notif_stage = 2;
+-            struct seccomp_notif request;
+-            memset(&request, 0, sizeof(request));
+-            if (ioctl(msg.listener_fd, SECCOMP_IOCTL_NOTIF_RECV, &request) < 0) { error = errno; break; }
+-            notif_stage = 3;
+-            if (request.data.nr != SYS_openat) { error = EPROTO; break; }
+-            {
+-                struct seccomp_notif_resp response;
+-                memset(&response, 0, sizeof(response));
+-                response.id = request.id;
+-                char guest_path[PATH_MAX + 1] = {0};
+-                struct iovec local = {.iov_base = guest_path, .iov_len = 1};
+-                struct iovec remote = {.iov_base = (void *)(uintptr_t)request.data.args[1], .iov_len = 1};
+-                size_t path_len = 0;
+-                while (path_len < PATH_MAX) {
+-                    local.iov_base = guest_path + path_len;
+-                    remote.iov_base = (void *)(uintptr_t)(request.data.args[1] + path_len);
+-                    ssize_t copied = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
+-                    if (copied != 1) { response.error = -(copied < 0 ? errno : EFAULT); break; }
+-                    if (!guest_path[path_len++]) break;
+-                }
+-                if (!response.error && (path_len == 0 || path_len > PATH_MAX || guest_path[path_len - 1] != '\0')) response.error = -ENAMETOOLONG;
+-                int source_fd = -1;
+-                int dirfd = (int)(uint32_t)request.data.args[0];
+-                char resolved_path[PATH_MAX + 1] = {0};
+-                if (!response.error) {
+-                    if (guest_path[0] == '/') {
+-                        memcpy(resolved_path, guest_path, path_len);
+-                    } else if (dirfd == AT_FDCWD) {
+-                        response.error = -ENOTSUP;
+-                    } else {
+-                        const char *base = NULL;
+-                        for (size_t i = 0; i < guest_dir_count; ++i)
+-                            if (guest_dirs[i].fd == dirfd) { base = guest_dirs[i].path; break; }
+-                        if (!base) { response.error = -EBADF; snprintf(notif_debug, sizeof(notif_debug), "fd-map miss req=%u fd=%d path=%s", handled + 1, dirfd, guest_path); }
+-                        else {
+-                            int written = snprintf(resolved_path, sizeof(resolved_path), "%s%s%s", base,
+-                                                  base[strlen(base) - 1] == '/' ? "" : "/", guest_path);
+-                            if (written < 0 || written >= (int)sizeof(resolved_path)) response.error = -ENAMETOOLONG;
+-                        }
+-                    }
+-                }
+-                if (!response.error) {
+-                    source_fd = guest_root_open(guest_root_fd, resolved_path, (int)request.data.args[2], (mode_t)request.data.args[3]);
+-                    if (source_fd < 0) { response.error = -errno; snprintf(notif_debug, sizeof(notif_debug), "resolve %s errno=%d", resolved_path, errno); }
+-                }
+-                if (source_fd >= 0) {
+-                    struct stat source_stat;
+-                    int is_dir = fstat(source_fd, &source_stat) == 0 && S_ISDIR(source_stat.st_mode);
+-                    struct seccomp_notif_addfd addfd;
+-                    memset(&addfd, 0, sizeof(addfd));
+-                    addfd.id = request.id;
+-                    addfd.srcfd = (uint32_t)source_fd;
+-                    addfd.newfd_flags = O_CLOEXEC;
+-                    int target_fd = ioctl(msg.listener_fd, SECCOMP_IOCTL_NOTIF_ADDFD, &addfd);
+-                    int addfd_errno = errno;
+-                    close(source_fd);
+-                    if (target_fd < 0) { response.error = -addfd_errno; snprintf(notif_debug, sizeof(notif_debug), "addfd src=%d req=%u errno=%d", source_fd, handled + 1, addfd_errno); }
+-                    else {
+-                        notif_stage = 4;
+-                        response.val = target_fd;
+-                        snprintf(notif_debug, sizeof(notif_debug), "req=%u path=%s => fd=%d dir=%d", handled + 1, resolved_path, target_fd, is_dir);
+-                        if (is_dir && guest_dir_count < sizeof(guest_dirs) / sizeof(guest_dirs[0])) {
+-                            guest_dirs[guest_dir_count].fd = target_fd;
+-                            snprintf(guest_dirs[guest_dir_count].path, sizeof(guest_dirs[guest_dir_count].path), "%s", resolved_path);
+-                            ++guest_dir_count;
+-                        } else if (is_dir) {
+-                            response.error = -EMFILE;
+-                        }
+-                    }
++    rappend(report, cap, off, "  listener_fd=%d setup_errno=%d\n", msg.listener_fd, msg.error);
++    struct guest_fd_path dirs[4];
++    size_t dir_count = 0;
++    unsigned handled = 0, want = test_case->rel ? 2 : 1;
++    while (!error && handled < want) {
++        struct pollfd pfd = {.fd = msg.listener_fd, .events = POLLIN};
++        int ready = poll(&pfd, 1, 3000);
++        if (ready <= 0) { error = ready == 0 ? ETIMEDOUT : errno; break; }
++        struct seccomp_notif request;
++        memset(&request, 0, sizeof(request));
++        if (ioctl(msg.listener_fd, SECCOMP_IOCTL_NOTIF_RECV, &request) < 0) { error = errno; break; }
++        if (request.data.nr != SYS_openat) { error = EPROTO; break; }
++        struct seccomp_notif_resp response;
++        memset(&response, 0, sizeof(response));
++        response.id = request.id;
++        char guest_path[PATH_MAX + 1] = {0};
++        int copy_error = notif_read_guest_path(getpid(), request.data.args[1], guest_path, sizeof(guest_path));
++        int dirfd_arg = (int)(uint32_t)request.data.args[0];
++        int guest_flags = (int)request.data.args[2];
++        uint64_t id = request.id;
++        errno = 0;
++        int id_valid = ioctl(msg.listener_fd, SECCOMP_IOCTL_NOTIF_ID_VALID, &id);
++        int id_valid_errno = errno;
++        rappend(report, cap, off,
++                "  req%u: id=%llu id_valid=%d(errno=%d) dirfd=%d(%s) path=\"%s\" flags=0x%x copy_err=%d\n",
++                handled + 1, (unsigned long long)request.id, id_valid, id_valid_errno,
++                dirfd_arg, dirfd_arg == AT_FDCWD ? "AT_FDCWD" : "fd", guest_path, guest_flags, copy_error);
++        if (copy_error) response.error = -copy_error;
++        char resolved_path[PATH_MAX + 1] = {0};
++        if (!response.error) {
++            if (guest_path[0] == '/') {
++                snprintf(resolved_path, sizeof(resolved_path), "%s", guest_path);
++            } else {
++                const char *base = NULL;
++                for (size_t i = 0; i < dir_count; ++i)
++                    if (dirs[i].fd == dirfd_arg) { base = dirs[i].path; break; }
++                if (!base) { response.error = -EBADF; rappend(report, cap, off, "    fd-map miss dirfd=%d\n", dirfd_arg); }
++                else snprintf(resolved_path, sizeof(resolved_path), "%s%s%s", base,
++                              base[strlen(base) - 1] == '/' ? "" : "/", guest_path);
++            }
++        }
++        int inject_flags = guest_flags;
++        const char *normalized = "no";
++#ifndef PROBE_NO_OPATH_FIX
++        if (inject_flags & O_PATH) {
++            /* Linux seccomp_notify_addfd() resolves srcfd with fget(), which masks
++             * FMODE_PATH and therefore rejects O_PATH descriptors with EBADF on all
++             * upstream kernels (5.10..6.12). Inject an equivalent readable fd. */
++            inject_flags &= ~O_PATH;
++            normalized = "O_PATH->O_RDONLY";
++        }
++#endif
++        rappend(report, cap, off, "    resolved=\"%s\" inject_flags=0x%x o_path_norm=%s\n",
++                resolved_path, inject_flags, normalized);
++        int source_fd = -1;
++        if (!response.error) {
++            source_fd = guest_root_open(guest_root_fd, resolved_path, inject_flags, (mode_t)request.data.args[3]);
++            if (source_fd < 0) {
++                response.error = -errno;
++                rappend(report, cap, off, "    source: open failed errno=%d\n", errno);
++            }
++        }
++        if (source_fd >= 0) {
++            errno = 0;
++            int fd_flags = fcntl(source_fd, F_GETFD);
++            int fd_flags_errno = errno;
++            struct stat source_stat;
++            memset(&source_stat, 0, sizeof(source_stat));
++            errno = 0;
++            int stat_rc = fstat(source_fd, &source_stat);
++            int stat_errno = errno;
++            rappend(report, cap, off,
++                    "    source: fd=%d F_GETFD=0x%x(errno=%d) fstat=%d(errno=%d) mode=0%o isdir=%d size=%lld\n",
++                    source_fd, fd_flags, fd_flags_errno, stat_rc, stat_errno,
++                    source_stat.st_mode, S_ISDIR(source_stat.st_mode), (long long)source_stat.st_size);
++            struct seccomp_notif_addfd addfd;
++            memset(&addfd, 0, sizeof(addfd));
++            addfd.id = request.id;
++            addfd.srcfd = (uint32_t)source_fd;
++            addfd.newfd_flags = O_CLOEXEC;
++            errno = 0;
++            int target_fd = ioctl(msg.listener_fd, SECCOMP_IOCTL_NOTIF_ADDFD, &addfd);
++            int addfd_errno = errno;
++            rappend(report, cap, off, "    addfd: rc=%d errno=%d\n", target_fd, addfd_errno);
++            if (target_fd < 0) {
++                response.error = -addfd_errno;
++                snprintf(notif_debug, sizeof(notif_debug), "%s addfd src=%d req=%u errno=%d",
++                         test_case->name, source_fd, handled + 1, addfd_errno);
++            } else {
++                response.val = target_fd;
++                if (stat_rc == 0 && S_ISDIR(source_stat.st_mode) && dir_count < 4) {
++                    dirs[dir_count].fd = target_fd;
++                    snprintf(dirs[dir_count].path, sizeof(dirs[dir_count].path), "%s", resolved_path);
++                    ++dir_count;
+                 }
+-                if (ioctl(msg.listener_fd, SECCOMP_IOCTL_NOTIF_SEND, &response) < 0) { error = errno; break; }
+-                notif_stage = 5;
+-                if (response.error) { notif_stage = 50 + (int)handled; error = -response.error; break; }
+-                ++handled;
+             }
++            close(source_fd);
+         }
++        if (ioctl(msg.listener_fd, SECCOMP_IOCTL_NOTIF_SEND, &response) < 0) { error = errno; break; }
++        rappend(report, cap, off, "    reply: val=%lld error=%d\n",
++                (long long)response.val, response.error);
++        if (response.error) { error = -response.error; break; }
++        ++handled;
+     }
+     if (error) pthread_kill(worker, SIGUSR1);
+-    struct notif_worker_msg completed = {.listener_fd = -1, .error = 0};
+     if (!error) {
+-        notif_stage = 6;
++        struct notif_worker_msg completed = {.listener_fd = -1, .error = 0};
+         n = read(notif_pipe[0], &completed, sizeof(completed));
+         if (n != (ssize_t)sizeof(completed)) error = EIO;
+-        else if (completed.syscall_result != 0) { error = completed.syscall_errno ? completed.syscall_errno : EPROTO; notif_stage = 7; }
++        else if (completed.error) { error = completed.error; rappend(report, cap, off, "    guest errno=%d\n", completed.error); }
+     }
+     pthread_join(worker, NULL);
+-    close(notif_pipe[0]); close(notif_pipe[1]);
++    close(notif_pipe[0]);
++    close(notif_pipe[1]);
+     notif_pipe[0] = notif_pipe[1] = -1;
+-    char result[256];
+-    if (error) snprintf(result, sizeof(result), "USER_NOTIF FAIL e=%d s=%d %s", error, (int)notif_stage, notif_debug);
+-    else snprintf(result, sizeof(result), "USER_NOTIF PASS dirfd-relative open; broker mapped guest path and injected FDs");
+-    return (*env)->NewStringUTF(env, result);
++    if (error) rappend(report, cap, off, "  RESULT FAIL errno=%d %s\n", error, notif_debug);
++    else rappend(report, cap, off, "  RESULT PASS\n");
++    return error;
++}
++
++static const struct notif_case notif_cases[] = {
++    {"file-abs-O_RDONLY", "/system/etc/marker", O_RDONLY | O_CLOEXEC, NULL, 0},
++    {"dir-abs-O_RDONLY|O_DIRECTORY", "/system", O_RDONLY | O_DIRECTORY | O_CLOEXEC,
++     "etc/marker", O_RDONLY | O_CLOEXEC},
++    {"dir-abs-O_PATH|O_DIRECTORY", "/system", O_PATH | O_DIRECTORY | O_CLOEXEC,
++     "etc/marker", O_RDONLY | O_CLOEXEC},
++};
++
++static jstring run_user_notification_probe(JNIEnv *env, const char *report_path) {
++    static char report[REPORT_CAP];
++    size_t off = 0;
++    report[0] = '\0';
++    if (guest_root_fd < 0) {
++        snprintf(report, sizeof(report), "USER_NOTIF SKIP guest root fd invalid; run path probe first\n");
++    } else {
++        int passed = 0, failed = 0;
++        for (size_t i = 0; i < sizeof(notif_cases) / sizeof(notif_cases[0]); ++i) {
++            if (notif_run_case(&notif_cases[i], report, sizeof(report), &off)) ++failed;
++            else ++passed;
++        }
++        rappend(report, sizeof(report), &off,
++                "SUMMARY cases=%zu pass=%d fail=%d uid=%d min_api=%d kernel=%s seccomp=%s\n",
++                sizeof(notif_cases) / sizeof(notif_cases[0]), passed, failed, (int)getuid(),
++                __ANDROID_API__, "5.10.149-android12-9",
++#ifdef PROBE_NO_OPATH_FIX
++                "no-o_path-fix"
++#else
++                "o_path-normalized"
++#endif
++        );
++    }
++    if (report_path && report_path[0]) {
++        int fd = open(report_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
++        if (fd >= 0) { (void)write(fd, report, strlen(report)); close(fd); }
++    }
++    return (*env)->NewStringUTF(env, report);
+ }
+ 
+ static unsigned long arg_word(const ucontext_t *uc, unsigned index) {
+@@ -466,7 +555,10 @@
+ }
+ 
+ JNIEXPORT jstring JNICALL Java_com_twoyi_sandboxprobe_MainActivity_runUserNotifProbe(
+-        JNIEnv *env, jclass clazz) {
++        JNIEnv *env, jclass clazz, jstring report_path) {
+     (void)clazz;
+-    return run_user_notification_probe(env);
++    const char *path = report_path ? (*env)->GetStringUTFChars(env, report_path, NULL) : NULL;
++    jstring result = run_user_notification_probe(env, path);
++    if (path) (*env)->ReleaseStringUTFChars(env, report_path, path);
++    return result;
+ }

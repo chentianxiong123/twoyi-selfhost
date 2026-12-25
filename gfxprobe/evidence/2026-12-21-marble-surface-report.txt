@@ -1,0 +1,262 @@
+GFXPROBE_START pid=11044
+PROP sdk=33
+PROP release=13
+PROP fingerprint=Redmi/marble/marble:13/TKQ1.221114.001/V14.0.27.0.TMRCNXM:user/release-keys
+PROP build_id=TKQ1.221114.001
+PROP board_platform=taro
+PROP abilist=arm64-v8a,armeabi-v7a,armeabi
+PROP egl=adreno
+PROP vulkan=adreno
+PROP gralloc_prop=(unset)
+PROP build_type=user
+DMAHEAP /dev/dma_heap/system exists mode=0444 size=0
+DMAHEAP /dev/dma_heap/dma_heap-system stat_errno=2
+DMAHEAP /dev/dma_heap/gralloc stat_errno=2
+DMAHEAP /dev/dma_heap/android stat_errno=2
+DMAHEAP /dev/dma_heap/protected stat_errno=2
+DMAHEAP dir exists
+ITEM vulkan_instance_extensions_count OK count=13
+VULKAN_EXT_LIST_BEGIN
+VULKAN_EXT VK_KHR_surface spec=25
+VULKAN_EXT VK_KHR_surface_protected_capabilities spec=1
+VULKAN_EXT VK_KHR_android_surface spec=6
+VULKAN_EXT VK_EXT_swapchain_colorspace spec=4
+VULKAN_EXT VK_KHR_get_surface_capabilities2 spec=1
+VULKAN_EXT VK_GOOGLE_surfaceless_query spec=1
+VULKAN_EXT VK_EXT_debug_report spec=10
+VULKAN_EXT VK_KHR_get_physical_device_properties2 spec=1
+VULKAN_EXT VK_KHR_external_semaphore_capabilities spec=1
+VULKAN_EXT VK_KHR_external_memory_capabilities spec=1
+VULKAN_EXT VK_KHR_device_group_creation spec=1
+VULKAN_EXT VK_EXT_debug_utils spec=2
+VULKAN_EXT VK_KHR_external_fence_capabilities spec=1
+VULKAN_EXT_LIST_END
+ITEM instance_surface OK present=VK_KHR_surface
+ITEM instance_android_surface OK present=VK_KHR_android_surface
+ITEM instance_display SKIPPED absent=VK_KHR_display
+ITEM instance_debug_utils OK present=VK_EXT_debug_utils
+ITEM instance_ext_fence_cap OK present=VK_KHR_external_fence_capabilities
+ITEM instance_ext_sema_cap OK present=VK_KHR_external_semaphore_capabilities
+ITEM instance_ext_mem_cap OK present=VK_KHR_external_memory_capabilities
+VULKAN_LAYERS_BEGIN (none)
+VULKAN_LAYERS_END
+ITEM vulkan_create_instance OK handle=0xb400007ab3d2e7d0
+VULKAN_PDS count=1
+VULKAN_PD idx=0 name=Adreno (TM) 725 type=integrated api=1.1.128 driver=2150002688 vendor=0x5143 device=0x7030002
+VULKAN_PD idx=0 mem_types=9 heaps=2
+VULKAN_MEMTYPE pd=0 idx=0 heap=0 flags=0x1 dev_local 
+VULKAN_MEMTYPE pd=0 idx=1 heap=0 flags=0x1 dev_local 
+VULKAN_MEMTYPE pd=0 idx=2 heap=0 flags=0x1 dev_local 
+VULKAN_MEMTYPE pd=0 idx=3 heap=0 flags=0xb dev_local host_visible host_cached 
+VULKAN_MEMTYPE pd=0 idx=4 heap=0 flags=0x7 dev_local host_visible host_coherent 
+VULKAN_MEMTYPE pd=0 idx=5 heap=0 flags=0x7 dev_local host_visible host_coherent 
+VULKAN_MEMTYPE pd=0 idx=6 heap=0 flags=0xf dev_local host_visible host_coherent host_cached 
+VULKAN_MEMTYPE pd=0 idx=7 heap=1 flags=0x21 dev_local protected 
+VULKAN_MEMTYPE pd=0 idx=8 heap=0 flags=0x11 dev_local lazy 
+VULKAN_DEV_EXTS pd=0 count=89
+ITEM device_swapchain OK present=VK_KHR_swapchain
+ITEM device_ext_memory OK present=VK_KHR_external_memory
+ITEM device_ext_memory_fd OK present=VK_KHR_external_memory_fd
+ITEM device_ahb OK present=VK_ANDROID_external_memory_android_hardware_buffer
+ITEM device_ext_fence OK present=VK_KHR_external_fence
+ITEM device_ext_fence_fd OK present=VK_KHR_external_fence_fd
+ITEM device_ext_semaphore OK present=VK_KHR_external_semaphore
+ITEM device_ext_semaphore_fd OK present=VK_KHR_external_semaphore_fd
+ITEM device_dma_buf SKIPPED absent=VK_EXT_external_memory_dma_buf
+ITEM device_dedicated_alloc OK present=VK_KHR_dedicated_allocation
+ITEM device_bind_memory2 OK present=VK_KHR_bind_memory2
+ITEM device_queue_family_foreign OK present=VK_EXT_queue_family_foreign
+ITEM device_driver_properties OK present=VK_KHR_driver_properties
+VULKAN_DEV_EXT_LIST_BEGIN
+VULKAN_DEV_EXT pd=0 VK_KHR_incremental_present spec=2
+VULKAN_DEV_EXT pd=0 VK_EXT_hdr_metadata spec=2
+VULKAN_DEV_EXT pd=0 VK_KHR_shared_presentable_image spec=1
+VULKAN_DEV_EXT pd=0 VK_GOOGLE_display_timing spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_subgroup_size_control spec=2
+VULKAN_DEV_EXT pd=0 VK_KHR_external_memory spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_pipeline_creation_feedback spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_shader_float16_int8 spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_get_memory_requirements2 spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_copy_commands2 spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_spirv_1_4 spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_fragment_density_map spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_external_semaphore_fd spec=1
+VULKAN_DEV_EXT pd=0 VK_QCOM_render_pass_store_ops spec=2
+VULKAN_DEV_EXT pd=0 VK_EXT_astc_decode_mode spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_shader_stencil_export spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_external_memory_fd spec=1
+VULKAN_DEV_EXT pd=0 VK_QCOM_render_pass_shader_resolve spec=4
+VULKAN_DEV_EXT pd=0 VK_KHR_maintenance1 spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_maintenance2 spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_maintenance3 spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_separate_depth_stencil_layouts spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_image_robustness spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_buffer_device_address spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_extended_dynamic_state spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_queue_family_foreign spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_bind_memory2 spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_external_semaphore spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_shader_terminate_invocation spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_scalar_block_layout spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_sampler_ycbcr_conversion spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_vertex_attribute_divisor spec=3
+VULKAN_DEV_EXT pd=0 VK_KHR_variable_pointers spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_push_descriptor spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_timeline_semaphore spec=2
+VULKAN_DEV_EXT pd=0 VK_EXT_device_memory_report spec=2
+VULKAN_DEV_EXT pd=0 VK_KHR_imageless_framebuffer spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_device_group spec=2
+VULKAN_DEV_EXT pd=0 VK_KHR_relaxed_block_layout spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_external_fence spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_shader_non_semantic_info spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_shader_atomic_float spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_custom_border_color spec=12
+VULKAN_DEV_EXT pd=0 VK_EXT_host_query_reset spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_index_type_uint8 spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_multiview spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_storage_buffer_storage_class spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_fragment_density_map2 spec=1
+VULKAN_DEV_EXT pd=0 VK_QCOM_rotated_copy_commands spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_shader_subgroup_extended_types spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_private_data spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_pipeline_creation_cache_control spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_robustness2 spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_separate_stencil_usage spec=1
+VULKAN_DEV_EXT pd=0 VK_IMG_filter_cubic spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_filter_cubic spec=3
+VULKAN_DEV_EXT pd=0 VK_KHR_image_format_list spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_sampler_filter_minmax spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_16bit_storage spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_pipeline_executable_properties spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_shader_demote_to_helper_invocation spec=1
+VULKAN_DEV_EXT pd=0 VK_QCOM_render_pass_transform spec=2
+VULKAN_DEV_EXT pd=0 VK_KHR_create_renderpass2 spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_transform_feedback spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_blend_operation_advanced spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_provoking_vertex spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_8bit_storage spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_depth_stencil_resolve spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_shader_float_controls spec=4
+VULKAN_DEV_EXT pd=0 VK_EXT_texture_compression_astc_hdr spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_global_priority spec=2
+VULKAN_DEV_EXT pd=0 VK_KHR_shader_draw_parameters spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_vulkan_memory_model spec=3
+VULKAN_DEV_EXT pd=0 VK_EXT_descriptor_indexing spec=2
+VULKAN_DEV_EXT pd=0 VK_KHR_synchronization2 spec=2
+VULKAN_DEV_EXT pd=0 VK_EXT_line_rasterization spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_fragment_shading_rate spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_descriptor_update_template spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_draw_indirect_count spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_driver_properties spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_uniform_buffer_standard_layout spec=1
+VULKAN_DEV_EXT pd=0 VK_ANDROID_external_memory_android_hardware_buffer spec=3
+VULKAN_DEV_EXT pd=0 VK_KHR_dedicated_allocation spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_texel_buffer_alignment spec=1
+VULKAN_DEV_EXT pd=0 VK_EXT_primitive_topology_list_restart spec=2
+VULKAN_DEV_EXT pd=0 VK_EXT_sample_locations spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_swapchain spec=70
+VULKAN_DEV_EXT pd=0 VK_KHR_sampler_mirror_clamp_to_edge spec=1
+VULKAN_DEV_EXT pd=0 VK_KHR_external_fence_fd spec=1
+VULKAN_DEV_EXT_LIST_END
+VULKAN_QFAM_PROBE reported=2
+VULKAN_QFAM_POSTCALL raw_cap=2 reported=2
+VULKAN_QFAM idx=0 flags=0x1b count=3 tsbits=48
+VULKAN_QFAM idx=1 flags=0x8 count=1 tsbits=48
+VULKAN_QFAM_DONE families=2
+ITEM vulkan_create_device OK exts=7 qfamily=0
+ITEM vulkan_queue OK queue=0xb400007ac0805420 family=0
+VULKAN_READY device=0xb400007ab3d2e7e0 pd_name_pending
+ITEM vulkan_buffer_create OK size=4096
+VULKAN_BUFREQ size=4096 align=64 typebits=0x41
+ITEM vulkan_buffer_allocate OK type=0 size=4096 mem=0xb400007aa6d5af80
+ITEM vulkan_buffer_bind OK bound offset=0
+ITEM vulkan_buffer_maprw OK wrote_and_readback=b13dcafe/41
+ITEM vulkan_image_create OK 64x64 RGBA8 optimal
+VULKAN_IMGREQ size=20480 align=4096 typebits=0x1
+ITEM vulkan_image_allocate OK type=0 size=20480
+ITEM vulkan_image_bind OK result=VK_SUCCESS
+AHB_IS_SUPPORTED available=1
+ITEM ahb_support_RGBA8888_GPU_SAMPL|GPU_FB OK isSupported=1
+ITEM ahb_support_RGBA8888_GPU_SAMPL OK isSupported=1
+ITEM ahb_support_RGBA8888_GPU_FB OK isSupported=1
+ITEM ahb_support_RGBA8888_CPU_RW_OFTEN OK isSupported=1
+ITEM ahb_support_RGBA8888_GPU_SAMPL+CPU_RW OK isSupported=1
+ITEM ahb_support_RGBA8888_GPU_DATA_BUF|CPU_W SKIPPED isSupported=0
+ITEM ahb_support_RGBA8888_CPU_W|GPU_FB OK isSupported=1
+ITEM ahb_support_RGBX8888_GPU_SAMPL|GPU_FB OK isSupported=1
+ITEM ahb_support_RGBX8888_GPU_SAMPL OK isSupported=1
+ITEM ahb_support_RGBX8888_GPU_FB OK isSupported=1
+ITEM ahb_support_RGBX8888_CPU_RW_OFTEN OK isSupported=1
+ITEM ahb_support_RGBX8888_GPU_SAMPL+CPU_RW OK isSupported=1
+ITEM ahb_support_RGBX8888_GPU_DATA_BUF|CPU_W SKIPPED isSupported=0
+ITEM ahb_support_RGBX8888_CPU_W|GPU_FB OK isSupported=1
+ITEM ahb_support_BGRA8888_GPU_SAMPL|GPU_FB OK isSupported=1
+ITEM ahb_support_BGRA8888_GPU_SAMPL OK isSupported=1
+ITEM ahb_support_BGRA8888_GPU_FB OK isSupported=1
+ITEM ahb_support_BGRA8888_CPU_RW_OFTEN OK isSupported=1
+ITEM ahb_support_BGRA8888_GPU_SAMPL+CPU_RW OK isSupported=1
+ITEM ahb_support_BGRA8888_GPU_DATA_BUF|CPU_W SKIPPED isSupported=0
+ITEM ahb_support_BGRA8888_CPU_W|GPU_FB OK isSupported=1
+ITEM ahb_support_RGBA_F16_GPU_SAMPL|GPU_FB OK isSupported=1
+ITEM ahb_support_RGBA_F16_GPU_SAMPL OK isSupported=1
+ITEM ahb_support_RGBA_F16_GPU_FB OK isSupported=1
+ITEM ahb_support_RGBA_F16_CPU_RW_OFTEN OK isSupported=1
+ITEM ahb_support_RGBA_F16_GPU_SAMPL+CPU_RW OK isSupported=1
+ITEM ahb_support_RGBA_F16_GPU_DATA_BUF|CPU_W SKIPPED isSupported=0
+ITEM ahb_support_RGBA_F16_CPU_W|GPU_FB OK isSupported=1
+ITEM ahb_support_R8_GPU_SAMPL|GPU_FB SKIPPED isSupported=0
+ITEM ahb_support_R8_GPU_SAMPL SKIPPED isSupported=0
+ITEM ahb_support_R8_GPU_FB SKIPPED isSupported=0
+ITEM ahb_support_R8_CPU_RW_OFTEN SKIPPED isSupported=0
+ITEM ahb_support_R8_GPU_SAMPL+CPU_RW SKIPPED isSupported=0
+ITEM ahb_support_R8_GPU_DATA_BUF|CPU_W SKIPPED isSupported=0
+ITEM ahb_support_R8_CPU_W|GPU_FB SKIPPED isSupported=0
+ITEM ahb_rgba_gpu_alloc OK buf=0xb400007aa6c65a00
+AHB_DESC ahb_rgba_gpu w=64 h=64 layers=1 format=1 usage=0x300 stride=64
+AHB_LOCK_SKIPPED ahb_rgba_gpu (no CPU usage)
+ITEM ahb_rgba_cpu_alloc OK buf=0xb400007aa6c65a00
+AHB_DESC ahb_rgba_cpu w=64 h=64 layers=1 format=1 usage=0x33 stride=64
+ITEM ahb_rgba_cpu_lockw OK ptr=0x7b70724000 stride=0 wrote=47bef13d
+ITEM ahb_rgba_cpu_lockr OK readback=47bef13d
+ITEM ahb_rgba_gpu_cpu_alloc OK buf=0xb400007aa6c65a00
+AHB_DESC ahb_rgba_gpu_cpu w=64 h=64 layers=1 format=1 usage=0x133 stride=64
+ITEM ahb_rgba_gpu_cpu_lockw OK ptr=0x7b70724000 stride=0 wrote=47bef13d
+ITEM ahb_rgba_gpu_cpu_lockr OK readback=47bef13d
+ITEM ahb_bgra_cpu_alloc OK buf=0xb400007aa6c65a00
+AHB_DESC ahb_bgra_cpu w=64 h=64 layers=1 format=5 usage=0x33 stride=64
+ITEM ahb_bgra_cpu_lockw OK ptr=0x7b70724000 stride=0 wrote=47bef13d
+ITEM ahb_bgra_cpu_lockr OK readback=47bef13d
+ITEM ahb_rgba16f_gpu_cpu_alloc OK buf=0xb400007aa6c65a00
+AHB_DESC ahb_rgba16f_gpu_cpu w=64 h=64 layers=1 format=22 usage=0x133 stride=64
+ITEM ahb_rgba16f_gpu_cpu_lockw OK ptr=0x7b624f8000 stride=0 wrote=47bef13d
+ITEM ahb_rgba16f_gpu_cpu_lockr OK readback=47bef13d
+ITEM ahb_data_buffer_alloc FAIL allocate rc=1 errno=2
+ITEM ahb_vulkan_import_alloc OK buf=0xb400007aa6c65a00
+ITEM ahb_vulkan_import_props OK allocSize=16384 memTypeIndex=2
+ITEM ahb_vulkan_import_allocate OK mem=0xb400007aa6d5af80
+ITEM ahb_vulkan_import_bind OK bind=VK_SUCCESS
+ITEM mapper_dlopen_0 FAIL lib=libui.so err=dlopen failed: library "libui.so" not found
+ITEM mapper_dlopen_1 FAIL lib=android.hardware.graphics.mapper@4.0.so err=dlopen failed: library "android.hardware.graphics.mapper@4.0.so" not found
+ITEM mapper_dlopen_2 FAIL lib=android.hardware.graphics.mapper@3.0.so err=dlopen failed: library "android.hardware.graphics.mapper@3.0.so" not found
+ITEM mapper_dlopen_3 FAIL lib=libgralloctypes.so err=dlopen failed: library "libgralloctypes.so" not found
+ITEM mapper_dlopen_4 FAIL lib=libdmabufheap.so err=dlopen failed: library "libdmabufheap.so" not found
+ITEM mapper_dlopen_5 FAIL lib=android.hardware.graphics.common-V3-ndk.so err=dlopen failed: library "android.hardware.graphics.common-V3-ndk.so" not found
+MAPPER_INDIRECT note=AHardwareBuffer_allocate success implies a functioning runtime gralloc mapper via libandroid; direct HAL dlopen is app-blocked (see above)
+DMAHEAP_OPEN_ONLY /dev/dma_heap/system fd=5
+ITEM egl_initialize OK version=1.5
+EGL_EXTS EGL_ANDROID_front_buffer_auto_refresh EGL_ANDROID_get_frame_timestamps EGL_ANDROID_get_native_client_buffer EGL_ANDROID_presentation_time EGL_EXT_surface_CTA861_3_metadata EGL_EXT_surface_SMPTE2086_metadata EGL_KHR_get_all_proc_addresses EGL_KHR_swap_buffers_with_damage EGL_EXT_gl_colorspace_scrgb EGL_EXT_gl_colorspace_scrgb_linear EGL_EXT_gl_colorspace_display_p3_linear EGL_EXT_gl_colorspace_display_p3 EGL_EXT_gl_colorspace_display_p3_passthrough EGL_EXT_gl_colorspace_bt2020_linear EGL_EXT_gl_colorspace_bt2020_pq EGL_ANDROID_image_native_buffer EGL_ANDROID_native_fence_sync EGL_ANDROID_recordable EGL_EXT_create_context_robustness EGL_EXT_image_gl_colorspace EGL_EXT_pixel_format_float EGL_EXT_protected_content EGL_EXT_yuv_surface EGL_IMG_context_priority EGL_KHR_create_context EGL_KHR_create_context_no_error EGL_KHR_fence_sync EGL_KHR_gl_colorspace EGL_KHR_gl_renderbuffer_image EGL_KHR_gl_texture_2D_image EGL_KHR_gl_texture_3D_image EGL_KHR_gl_texture_cubemap_image EGL_KHR_image EGL_KHR_image_base E
+ITEM egl_native_fence OK present=EGL_ANDROID_native_fence_sync
+ITEM egl_khr_fence OK present=EGL_KHR_fence_sync
+ITEM egl_native_buffer OK present=EGL_ANDROID_image_native_buffer
+ITEM egl_khr_image OK present=EGL_KHR_image
+ITEM egl_get_native_client_buffer OK present=EGL_ANDROID_get_native_client_buffer
+ITEM egl_dma_buf_import SKIPPED absent=EGL_EXT_image_dma_buf_import
+ITEM fence_create FAIL err=0x3009
+GLES_RENDERER Adreno (TM) 725
+GLES_VENDOR Qualcomm
+GLES_VERSION OpenGL ES 3.2 V@0615.50 (GIT@5e81ec0141, Icc5bd9b9d5, 1667818169) (Date:11/07/22)
+ITEM gles_context OK renderer=Adreno (TM) 725
+GLES_EXTS GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_EGL_sync GL_OES_vertex_half_float GL_OES_framebuffer_object GL_OES_rgb8_rgba8 GL_OES_compressed_ETC1_RGB8_texture GL_AMD_compressed_ATC_texture GL_KHR_texture_compression_astc_ldr GL_KHR_texture_compression_astc_hdr GL_OES_texture_compression_astc GL_OES_texture_npot GL_EXT_texture_filter_anisotropic GL_EXT_texture_format_BGRA8888 GL_EXT_read_format_bgra GL_OES_texture_3D GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_QCOM_alpha_test GL_OES_depth24 GL_OES_packed_depth_stencil GL_OES_depth_texture GL_OES_depth_texture_cube_map GL_EXT_sRGB GL_OES_texture_float GL_OES_texture_float_linear GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_EXT_texture_type_2_10_10_10_REV GL_EXT_texture_sRGB_decode GL_EXT_texture_format_sRGB_override GL_OES_element_index_uint GL_EXT_copy_image GL_EXT_geometry_shader GL_EXT_tessellation_shader GL_OES_texture_stencil8 GL_EXT_shader_io_blocks GL_OES_shader_image_atomic GL_OES_sample_variables GL_EXT_
+ITEM surface_swap OK window=1080x2108
+ITEM surface_native_fence OK fd=98 wait=signaled
+GFXPROBE_DONE

@@ -1,0 +1,11 @@
+PASS buffer allocation/SCM_RIGHTS/CLOEXEC; unrelated backing rejected
+shared backing import=VK_EXT_external_memory_host alignment=4096
+vkCreateImage 17x3 format=37 usage=0x3 guest_ahb=True backing=unbound result=0
+vkAllocateMemory import_color=1 image=0x2000 guest_type=1 host_type=0 bytes=16384 row=128 backing=same-memfd result=0
+vkBindImageMemory image=0x2000 memory=0x2001 result=0
+vkRegisterImageColorBufferGOOGLE image=0x2000 color=1 verified
+PASS registered child mmap write -> imported image memory read: b13dcafe
+vkCreateCommandPool result=0
+PASS vkCmdClearColorImage -> registered child: 51 RGBA pixels ff00ffff, row=128
+PASS release, duplicate release rejection, unsupported lock rejection
+PASS Vulkan destroyed before gralloc backing cleanup
