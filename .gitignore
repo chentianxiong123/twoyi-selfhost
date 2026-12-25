@@ -18,3 +18,14 @@ path-trap/android-probe/build/base.apk
 
 # assets/</file_modules: APK guest13-flat is DERIVED (make_guest13_min.py --flatten), keep out of git
 path-trap/android-probe/assets/
+
+# 二进制不入库（2026-12-25 历史重写排除，证据图另存 ~/twoyi-evidence-png-20261225）
+*.apk
+*.apk.idsig
+*.idsig
+*.dex
+*.class
+*.so
+*.keystore
+gfxprobe/out/
+docs/device-evidence/**/*.png
