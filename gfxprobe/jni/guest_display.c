@@ -1,5 +1,7 @@
 #define _GNU_SOURCE
-#include "../guest/frame_protocol.h"
+#include "overlay_gpu.h"
+#include <linux/sync_file.h>
+#include <sys/ioctl.h>
 #include <android/hardware_buffer.h>
 #include <android/log.h>
 #include <android/native_window_jni.h>
@@ -70,6 +72,15 @@ static bool register_slot(int socket, RegisteredBuffer *slot, AHardwareBuffer *b
     return ok;
 }
 
+// Check sync_file status without waiting. The exported FD travels to the
+// guest; only its submitted acquire descriptor is passed to SurfaceControl.
+static bool check_sync(int fd, unsigned *pending) {
+    struct sync_file_info info = {0};
+    if (ioctl(fd, SYNC_IOC_FILE_INFO, &info) || !info.num_fences || info.status < 0) return false;
+    if (info.status == 0) ++*pending;
+    return true;
+}
+
 static bool return_fences(int socket, Display *d, const Packet *frame) {
     Packet reply = {.type = COMPLETE, .sequence = frame->sequence, .info.slot = frame->info.slot,
                     .action = frame->action, .overlay.slot = frame->overlay.slot};
@@ -121,6 +132,8 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
     ANativeWindow *window = ANativeWindow_fromSurface(env, surface);
     RegisteredBuffer slots[POOL_SIZE] = {0};
     AHardwareBuffer *buffers[POOL_SIZE] = {0};
+    OverlayGpu *gpu = NULL;
+    unsigned draws = 0, pending_export = 0, pending_submit = 0;
     int active = -1;
     unsigned updates = 0, holds = 0, removals = 0, overlay_releases = 0;
     Display *d = NULL;
@@ -142,7 +155,11 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
         .usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
                  AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY};
     for (unsigned i = 0; i < POOL_SIZE; ++i) {
-        if (i == SLOT_COUNT) { desc.width = OVERLAY_W; desc.height = OVERLAY_H; }
+        if (i == SLOT_COUNT) {
+            desc.width = OVERLAY_W;
+            desc.height = OVERLAY_H;
+            desc.usage |= AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT;
+        }
         int rc = AHardwareBuffer_allocate(&desc, &buffers[i]);
         CHECK(!rc, "allocate slot=%u rc=%d", i, rc);
         CHECK(register_slot(sockets[0], &slots[i], buffers[i], i), "linear export slot=%u errno=%d", i, errno);
@@ -152,6 +169,8 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
         LOG("EXPORT slot=%u stride=%u inode=%llu bytes=%lld", i, slots[i].info.stride, (unsigned long long)slots[i].identity.st_ino,
             (long long)slots[i].identity.st_size);
     }
+    gpu = open_gpu(buffers + SLOT_COUNT);
+    CHECK(gpu, "GPU target import");
     int width = ANativeWindow_getWidth(window), height = ANativeWindow_getHeight(window);
     LOG("QUEUE guest=%d slots=%d stride=%u,%u size=%dx%d window=%dx%d", pid, POOL_SIZE,
         slots[0].info.stride, slots[1].info.stride, WIDTH, HEIGHT, width, height);
@@ -170,7 +189,29 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
         int fds[MAX_FDS];
         int nfds = receive_packet(sockets[0], &frame, fds);
         CHECK(nfds >= 0, "receive frame=%u errno=%d", n, errno);
+        int rendered = -1;
+        if (frame.type == DRAW) {
+            for (int i = 0; i < nfds; ++i) close(fds[i]);
+            unsigned id = frame.overlay.slot;
+            CHECK(!nfds && frame.sequence == n && id >= SLOT_COUNT && id < POOL_SIZE &&
+                  (int)id != active && !memcmp(&frame.overlay, &slots[id].info, sizeof(BufferInfo)),
+                  "invalid draw seq=%u slot=%u", n, id);
+            int fd = draw_gpu(gpu, id - SLOT_COUNT, &frame.batch);
+            CHECK(fd >= 0, "GPU draw/export seq=%u", n);
+            Packet reply = {.type = DRAW_FENCE, .sequence = n, .overlay.slot = id};
+            bool sent = check_sync(fd, &pending_export) && send_packet(sockets[0], &reply, &fd, 1);
+            close(fd);
+            CHECK(sent, "native sync export seq=%u errno=%d", n, errno);
+            ++draws;
+            rendered = id;
+            nfds = receive_packet(sockets[0], &frame, fds);
+            CHECK(nfds >= 0, "GPU response seq=%u errno=%d", n, errno);
+        }
         bool valid = match_frame(&frame, fds, nfds, n, slots, active);
+        if (rendered >= 0) {
+            valid = valid && frame.action == UPDATE && frame.overlay.slot == (unsigned)rendered &&
+                    frame.fences == 2 && check_sync(fds[2], &pending_submit);
+        } else valid = valid && frame.action != UPDATE && !frame.fences;
         ARect dst = {0};
         if (valid && frame.action == UPDATE) {
             Rect r = frame.dest;
@@ -247,6 +288,8 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
     CHECK(received == 0 && done.type == FINISHED && done.sequence == count &&
           done.presents == presents && done.releases == releases &&
           done.overlay_releases == overlay_releases, "guest fence accounting");
+    LOG("GPU draws=%u sync_exports=%u sync_submits=%u pending_export=%u pending_submit=%u",
+        draws, draws, acquires, pending_export, pending_submit);
     LOG("OVERLAY size=%dx%d updates=%u holds=%u removals=%u release_waits=%u",
         OVERLAY_W, OVERLAY_H, updates, holds, removals, done.overlay_releases);
     LOG("GUEST_ACK targets=%u backing_verified=%u present_waits=%u release_waits=%u",
@@ -283,6 +326,7 @@ cleanup:
         }
         drop_display(d);
     }
+    close_gpu(gpu);
     for (unsigned i = 0; i < POOL_SIZE; ++i) {
         if (buffers[i]) AHardwareBuffer_release(buffers[i]);
     }

@@ -1,8 +1,9 @@
 # 安卓容器 · 显示（gfxprobe）
 
 当前入口：自研 loader 启动 NDK 静态 Bionic 测试程序。guest 独立提交 480×800 底图和
-256×128 上层，宿主一次 SurfaceControl 事务更新两个图层，按层回传释放 fence。
-[双层实测与限制](../docs/android-container/2026-12-26-m5-dual-layer.md) · [真机报告](evidence/2026-12-26-marble-dual-layer.txt) · [上一版单层](../docs/android-container/2026-12-25-m5-client-target.md)。
+256×128 上层。底图由 guest CPU 写入，上层由 guest 发送矩形指令，宿主 GLES 写 AHB，
+导出真实 GPU fence 交 guest 随图层提交。宿主一次 SurfaceControl 事务更新两个图层，按层回传释放 fence。
+[GPU 实测与限制](../docs/android-container/2026-12-26-m5-gpu-acquire.md) · [真机报告](evidence/2026-12-26-marble-gpu-acquire.txt) · [双层 CPU 基线](../docs/android-container/2026-12-26-m5-dual-layer.md)。
 
 ## 构建与屏幕验收
 
@@ -29,7 +30,7 @@ adb -s SERIAL logcat -d -s GUESTFRAME:I
 
 报告写入应用私有 `files/guest_frame_report.txt`。仅使用 APK 与 `/data`，无需 root。
 `guest/frame_guest.c` 是测试生产者，`guest/client_target.c` 处理提交和回执，
-`guest/frame_protocol.c` 收发 FD，`jni/linear_buffer.c` 验证布局，`jni/guest_display.c` 提交宿主图层。`jni/gfx_probe.c` 保留早期宿主 Vulkan/EGL
+`guest/frame_protocol.c` 收发 FD，`jni/linear_buffer.c` 验证布局，`jni/overlay_gpu.c` 渲染上层，`jni/guest_display.c` 提交宿主图层。`jni/gfx_probe.c` 保留早期宿主 Vulkan/EGL
 能力探测，当前 Activity 不运行这套探测。以下为历次实验记录，所列旧包名和 APK 哈希仅对应当时版本。
 
 ## marble（Redmi, Android 13 / API 33）实测结论（2026-12-15）

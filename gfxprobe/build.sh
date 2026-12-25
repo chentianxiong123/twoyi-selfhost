@@ -39,7 +39,7 @@ fi
   -I"$SYSROOT/usr/include" \
   -o "$OUT/stage/lib/arm64-v8a/libgfxprobe.so" \
   "$APP/jni/linear_buffer.c" "$APP/guest/frame_protocol.c" \
-  "$APP/jni/guest_display.c" \
+  "$APP/jni/guest_display.c" "$APP/jni/overlay_gpu.c" \
   "$APP/jni/gfx_probe.c" \
   "$APP/../path-trap/loader-shim/loader_shim.c" \
   -DSHIM_LIB \

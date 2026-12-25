@@ -11,7 +11,7 @@
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。沿安卓容器（原 Twoyi）的启动机制自研 loader 和运行层。唯一在用的 Android 13 样本来自 Debian 上两仪 iOS 1.5.1 的解包树 `~/twoyi-work/extract/ios/erofs_out/`。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
-- **当前阶段：M5 图形桥接（Android 13 真机）。** 不带两仪镜像库的测试 APK 已在普通应用域完成双图层提交、上层移除和分层释放等待。当前由测试程序 CPU 产帧、宿主 SurfaceFlinger 合成，尚未运行 guest SurfaceFlinger 或完整桌面。详见[真机证据与边界](docs/android-container/2026-12-26-m5-dual-layer.md)。
+- **当前阶段：M5 图形桥接（Android 13 真机）。** 不带两仪镜像库的测试 APK 已在普通应用域完成双图层提交、上层移除和分层释放等待。底图由 guest CPU 写入，上层由 guest 发指令、宿主 Adreno 725 绘制并返回真实 acquire fence，宿主 SurfaceFlinger 合成，尚未运行 guest SurfaceFlinger 或完整桌面。详见[真机证据与边界](docs/android-container/2026-12-26-m5-gpu-acquire.md)。
 - 项目目标与硬约束：[交接书](docs/01-交接书-Agent原生OS.md)。资产位置：[资产索引](docs/00-资产位置索引.md)。
 
 > 目录说明：本仓库是唯一聚合目录。原桌面路径

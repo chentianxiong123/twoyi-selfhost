@@ -88,7 +88,7 @@ def main():
             return seq
 
         first = capture()
-        time.sleep(0.35)
+        # The first PNG transfer can take seconds over wireless adb.
         second = capture()
         if not first < second < 160:
             raise RuntimeError('expected two different live frames before the final frame')
@@ -98,12 +98,22 @@ def main():
                 break
             time.sleep(0.5)
         print(log.strip())
+        if ('GPU draws=80 sync_exports=80 sync_submits=80 ' not in log or
+                'acquire_fds=80 ' not in log or 'GPU renderer=' not in log):
+            raise RuntimeError('missing GPU draw or acquire fence evidence')
         layer_ack = re.search(r'OVERLAY size=256x128 updates=80 holds=80 removals=1 release_waits=(\d+)', log)
         if not layer_ack or not 0 < int(layer_ack[1]) <= 80 or 'REMOVE seq=160 ' not in log:
             raise RuntimeError('overlay accounting mismatch')
         ack = re.search(r'GUEST_ACK targets=180 backing_verified=180 present_waits=(\d+) release_waits=(\d+)', log)
         if not ack or int(ack[1]) != 180 or not 0 < int(ack[2]) <= 179:
             raise RuntimeError('no guest-side confirmation of both fence types')
+        for _ in range(8):
+            if any(PACKAGE in line and 'mCurrentFocus=' in line
+                   for line in shell('dumpsys', 'window', 'displays').splitlines()):
+                break
+            time.sleep(0.25)
+        else:
+            raise RuntimeError('display probe lost focus before final capture')
         if 'size=480x800' not in log or 'DONE frames=180 reuses=178' not in log or 'guest_exit=0' not in log or capture() != 179:
             raise RuntimeError('missing completion or last frame')
         if 'AndroidContainer.Overlay#' + overlay[1] in shell('dumpsys', 'SurfaceFlinger', '--list').splitlines():

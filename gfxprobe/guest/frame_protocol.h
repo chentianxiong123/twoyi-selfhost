@@ -7,13 +7,16 @@
 enum { SLOT_COUNT = 2, WIDTH = 480, HEIGHT = 800, FRAME_COUNT = 180, FORMAT_RGBA8888 = 1 };
 enum { OVERLAY_W = 256, OVERLAY_H = 128, POOL_SIZE = 2 * SLOT_COUNT, MAX_FDS = 4 };
 enum { KEEP, UPDATE, REMOVE };
-enum { BUFFER = 1, PRESENT, COMPLETE, FINISHED };
+enum { BUFFER = 1, PRESENT, COMPLETE, FINISHED, DRAW, DRAW_FENCE };
 enum { PRESENT_FD = 1, RELEASE_FD = 2, OVERLAY_RELEASE_FD = 4 };
 typedef struct {
     uint32_t slot, width, height, stride, format;
 } BufferInfo;
 typedef struct { int32_t left, top, right, bottom; } Rect;
 bool fits(Rect r, int width, int height);
+enum { MAX_FILLS = 16 };
+typedef struct { Rect rect; uint32_t rgba; } Fill;
+typedef struct { uint32_t count; Fill fills[MAX_FILLS]; } FillBatch;
 typedef struct {
     uint32_t type, sequence;
     BufferInfo info;
@@ -21,6 +24,7 @@ typedef struct {
     BufferInfo overlay;
     Rect crop, dest;
     uint32_t fences, presents, releases, overlay_releases;
+    FillBatch batch; // DRAW only
 } Packet;
 
 // PRESENT: target backing, optional overlay backing, then optional acquires

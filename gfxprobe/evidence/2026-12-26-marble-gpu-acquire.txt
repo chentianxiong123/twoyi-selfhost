@@ -1,0 +1,82 @@
+marble Android 13 / API 33 / io.androidcontainer.gfxprobe
+./build.sh (NDK 28.2.13676358, standalone)
+SHA256 89206ad72d2eb424c855c2a681855144453fd791c6bfcdbd9a600df6d8093905  out/gfxprobe.apk
+Sole APK asset: assets/guest13/system/bin/frame_guest
+SHA256 6e864aa78d2fd11ee738543b71e8ccc639dcced3db92a6d90601138295dfe3d2  frame_guest
+
+Run 1: INCOMPLETE (same APK, before adding final focus check)
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=23321 ppid=1202
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=29307 ppid=23321
+LAYER AndroidContainer.Overlay#49736
+LAYER AndroidContainer.Guest#49735 rect=(364, 1009, 716, 1595)
+SCREEN seq=47 disc_x=132.0 bar_px=68 overlay=tick=23 left=40 width=128
+SCREEN seq=144 disc_x=110.0 bar_px=206 overlay=tick=72 left=92 width=128
+--------- beginning of main
+RUNTIME ndk-static
+surfaceCreated
+START host=23321 uid=10227 generation=1
+EXPORT slot=0 stride=768 inode=196038 bytes=2457600
+EXPORT slot=1 stride=768 inode=196040 bytes=2457600
+EXPORT slot=2 stride=256 inode=196042 bytes=131072
+EXPORT slot=3 stride=256 inode=196044 bytes=131072
+GPU renderer=Adreno (TM) 725 targets=2
+QUEUE guest=29307 slots=4 stride=768,768 size=480x800 window=352x586
+LATCH seq=0 slot=0 time_ns=170465941418824 present_fds=1 release_fds=0
+LATCH seq=1 slot=1 time_ns=170465974823928 present_fds=2 release_fds=1
+LATCH seq=2 slot=0 time_ns=170466008152626 present_fds=3 release_fds=2
+LATCH seq=29 slot=1 time_ns=170466910357365 present_fds=30 release_fds=28
+LATCH seq=59 slot=1 time_ns=170467929173458 present_fds=60 release_fds=58
+LATCH seq=89 slot=1 time_ns=170468931616687 present_fds=90 release_fds=88
+LATCH seq=119 slot=1 time_ns=170469933946426 present_fds=120 release_fds=118
+LATCH seq=149 slot=1 time_ns=170470936414707 present_fds=150 release_fds=148
+REMOVE seq=160 slot=3 release_fd=0
+LATCH seq=179 slot=1 time_ns=170471938916530 present_fds=180 release_fds=178
+GPU draws=80 sync_exports=80 sync_submits=80 pending_export=80 pending_submit=70
+OVERLAY size=256x128 updates=80 holds=80 removals=1 release_waits=78
+GUEST_ACK targets=180 backing_verified=180 present_waits=180 release_waits=178
+DONE frames=180 reuses=178 elapsed_ms=5997 acquire_fds=80 present_signaled=180 release_signaled=178 guest_exit=0
+native path returned bytes=1358
+RuntimeError: pattern mismatch: seq=0 center=-1 bar=0
+Events for this package during final capture window:
+12-26 00:35:46.663 I/input_focus( 2473): [Focus leaving 7e73b8 io.androidcontainer.gfxprobe/com.twoyi.gfxprobe.MainActivity (server),reason=setFocusedWindow]
+12-26 00:35:47.915 I/input_focus( 2473): [Focus entering 7e73b8 io.androidcontainer.gfxprobe/com.twoyi.gfxprobe.MainActivity (server),reason=setFocusedWindow]
+
+Run 2: python3 -u verify_display.py -s SERIAL --crops /tmp/ac-1226-acquire
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=5319 ppid=23323
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=23323 ppid=1202
+LAYER AndroidContainer.Overlay#49849
+LAYER AndroidContainer.Guest#49848 rect=(364, 1009, 716, 1595)
+SCREEN seq=46 disc_x=130.0 bar_px=66 overlay=tick=23 left=40 width=128
+SCREEN seq=146 disc_x=106.0 bar_px=209 overlay=tick=73 left=94 width=128
+--------- beginning of main
+RUNTIME ndk-static
+surfaceCreated
+START host=23323 uid=10227 generation=1
+EXPORT slot=0 stride=768 inode=196388 bytes=2457600
+EXPORT slot=1 stride=768 inode=196390 bytes=2457600
+EXPORT slot=2 stride=256 inode=196392 bytes=131072
+EXPORT slot=3 stride=256 inode=196394 bytes=131072
+GPU renderer=Adreno (TM) 725 targets=2
+QUEUE guest=5319 slots=4 stride=768,768 size=480x800 window=352x586
+LATCH seq=0 slot=0 time_ns=170674392593484 present_fds=1 release_fds=0
+LATCH seq=1 slot=1 time_ns=170674425938432 present_fds=2 release_fds=1
+LATCH seq=2 slot=0 time_ns=170674459044526 present_fds=3 release_fds=2
+LATCH seq=29 slot=1 time_ns=170675361054786 present_fds=30 release_fds=28
+LATCH seq=59 slot=1 time_ns=170676380857025 present_fds=60 release_fds=58
+LATCH seq=89 slot=1 time_ns=170677382558639 present_fds=90 release_fds=88
+LATCH seq=119 slot=1 time_ns=170678385544316 present_fds=120 release_fds=118
+LATCH seq=149 slot=1 time_ns=170679387493534 present_fds=150 release_fds=148
+REMOVE seq=160 slot=3 release_fd=0
+LATCH seq=179 slot=1 time_ns=170680389856815 present_fds=180 release_fds=178
+GPU draws=80 sync_exports=80 sync_submits=80 pending_export=80 pending_submit=72
+OVERLAY size=256x128 updates=80 holds=80 removals=1 release_waits=78
+GUEST_ACK targets=180 backing_verified=180 present_waits=180 release_waits=178
+DONE frames=180 reuses=178 elapsed_ms=5997 acquire_fds=80 present_signaled=180 release_signaled=178 guest_exit=0
+native path returned bytes=1357
+SCREEN seq=179 disc_x=40.0 bar_px=256 overlay=removed
+PASS dual-layer display, independent cadence, crop, removal and fence waits
+
+Run 2 verified crops (local only), SHA256:
+44bf9b474f2e37563ff37df851d4ed417e22d2fdf41f9a403561293737969d2c  frame-046.png
+1ed01ecf84096281a5708dad8d093a5f1cddef7cc5d47fb6c4c3c0c14dd222b7  frame-146.png
+94df2baa90a2308f18611973314f393fc00d60b81d833798728bdfb840ed098c  frame-179.png
