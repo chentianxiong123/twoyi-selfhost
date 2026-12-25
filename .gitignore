@@ -29,3 +29,8 @@ path-trap/android-probe/assets/
 *.keystore
 gfxprobe/out/
 docs/device-evidence/**/*.png
+
+# 可重抓的取证素材不入库（2026-12-25，历史已清除）
+docs/loader-evidence/**/*.trace
+docs/web-evidence/**/*.json
+docs/device-evidence/**/*.txt
