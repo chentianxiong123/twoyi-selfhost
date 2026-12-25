@@ -10,6 +10,18 @@ guest 独立提交 480×800 底图和
 导出真实 GPU fence 交 guest 随图层提交。宿主一次 SurfaceControl 事务更新两个图层，按层回传释放 fence。
 [GPU 实测与限制](../docs/android-container/2026-12-26-m5-gpu-acquire.md) · [真机报告](evidence/2026-12-26-marble-gpu-acquire.txt) · [双层 CPU 基线](../docs/android-container/2026-12-26-m5-dual-layer.md)。
 
+## Android 13 图形服务联调（电脑）
+
+在 x86_64 Linux 上使用静态 qemu-aarch64、bubblewrap、dash、Python 3.12+、curl、cc、NDK r28c。首次构建校验并缓存 VNDK 33 头和 VNDK 30 的 Composer 2.1 头；离线可用 `VNDK_ARCHIVES` 指向含 `ac-v33.tar.gz`、`ac-v30.tar.gz` 的目录。
+
+```sh
+root=~/android-container-reference/guest13/erofs_out
+bash tests/build_hidl.sh "$root"
+python3 tests/run_hidl.py "$root"
+```
+
+只读挂载兼容镜像，使用其中的虚拟 Binder、服务管理器、Allocator 2.0、Mapper 2.0 和 Composer 2.1；隔离目录只加载自研 gralloc 和 HWC。客户端经 FMQ 协商 CLIENT 并提交四帧，宿主检查两个原始文件、整帧像素、行尾填充，回传 eventfd。仅支持一次借出两块 480×800 RGBA 缓冲，后续重复使用缓存槽。`gralloc.offline.so` 只用 memfd，`gralloc.container.so` 要求 dma-buf 同步。此项不运行 SurfaceFlinger，不使用手机或 GPU。
+
 ## 构建与屏幕验收
 
 在 `gfxprobe/` 下执行。默认需要 `build.sh` 中的 SDK/NDK、JDK 和 zip，不需要两仪镜像。首次构建用 curl 缓存三个固定版本、校验 SHA-256 的 Android 平台头；离线可设 `HWC_INCLUDE` 指向同版本 include 目录。

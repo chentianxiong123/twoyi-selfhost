@@ -1,0 +1,172 @@
+// Android gralloc0 adapter for a bounded pool loaned by the display host.
+// An allocation consumes a slot once: freeing an allocator-side handle after
+// HIDL export does not mean its remote copies have been released.
+#define _GNU_SOURCE
+#include <hardware/gralloc.h>
+#include <errno.h>
+#include <limits.h>
+#include <linux/dma-buf.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include "frame_protocol.h"
+
+static int decode(buffer_handle_t h, ClientHandle *out) {
+    _Static_assert(sizeof(native_handle_t) == 12 && sizeof(ClientHandle) == 36, "handle ABI");
+    if (!h || h->version != 12 || h->numFds != 1 || h->numInts != 5) return -EINVAL;
+    memcpy(out, h, sizeof(*out));
+    BufferInfo b = out->info;
+    struct stat st;
+    bool base = b.slot < SLOT_COUNT;
+    if (b.slot >= POOL_SIZE || b.width != (base ? WIDTH : OVERLAY_W) ||
+        b.height != (base ? HEIGHT : OVERLAY_H) || b.format != FORMAT_RGBA8888 ||
+        b.stride < b.width || b.stride > 16384 || fstat(out->fd, &st) ||
+        st.st_size < (off_t)b.stride * b.height * 4) return -EINVAL;
+    return 0;
+}
+
+static int check(const gralloc_module_t *m, buffer_handle_t h) {
+    (void)m;
+    ClientHandle b;
+    return decode(h, &b);
+}
+
+static int transport(const gralloc_module_t *m, buffer_handle_t h, uint32_t *fds, uint32_t *ints) {
+    if (!fds || !ints || check(m, h)) return -EINVAL;
+    *fds = 1; *ints = 5;
+    return 0;
+}
+
+static int validate(const gralloc_module_t *m, buffer_handle_t h, uint32_t w, uint32_t height,
+                    int32_t format, int usage, uint32_t stride) {
+    (void)m;
+    ClientHandle b;
+    if (decode(h, &b) || (usage & GRALLOC_USAGE_PROTECTED) || w != b.info.width ||
+        height != b.info.height || format != FORMAT_RGBA8888 || stride != b.info.stride) return -EINVAL;
+    return 0;
+}
+
+// Process-local mappings never travel in the native handle.
+typedef struct Mapping {
+    buffer_handle_t handle;
+    void *address;
+    size_t size;
+    uint64_t access;
+    struct Mapping *next;
+} Mapping;
+static Mapping *maps;
+static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static int sync_buffer(int fd, uint64_t flags) {
+#ifdef AC_OFFLINE_SHM
+    (void)fd; (void)flags;
+    return 0;
+#else
+    struct dma_buf_sync sync = {.flags = flags};
+    return TEMP_FAILURE_RETRY(ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync)) ? -errno : 0;
+#endif
+}
+
+static int lock_buffer(const gralloc_module_t *m, buffer_handle_t h, int usage,
+                       int x, int y, int w, int height, void **out) {
+    (void)m;
+    ClientHandle b;
+    if (!out || decode(h, &b) || x < 0 || y < 0 || w <= 0 || height <= 0 ||
+        x > (int)b.info.width - w || y > (int)b.info.height - height) return -EINVAL;
+    int prot = 0;
+    uint64_t access = 0;
+    if (usage & GRALLOC_USAGE_SW_READ_MASK) { prot |= PROT_READ; access |= DMA_BUF_SYNC_READ; }
+    if (usage & GRALLOC_USAGE_SW_WRITE_MASK) { prot |= PROT_WRITE; access |= DMA_BUF_SYNC_WRITE; }
+    if (!access || (usage & GRALLOC_USAGE_PROTECTED)) return -EINVAL;
+    Mapping *map = calloc(1, sizeof(*map));
+    if (!map) return -ENOMEM;
+    map->handle = h;
+    map->size = b.info.stride * b.info.height * 4;
+    map->access = access;
+    map->address = mmap(NULL, map->size, prot, MAP_SHARED, b.fd, 0);
+    if (map->address == MAP_FAILED) { int rc = -errno; free(map); return rc; }
+    int rc = sync_buffer(b.fd, DMA_BUF_SYNC_START | access);
+    if (rc) { munmap(map->address, map->size); free(map); return rc; }
+    pthread_mutex_lock(&mutex);
+    map->next = maps;
+    maps = map;
+    *out = map->address;
+    pthread_mutex_unlock(&mutex);
+    return 0;
+}
+
+static int unlock_buffer(const gralloc_module_t *m, buffer_handle_t h) {
+    (void)m;
+    pthread_mutex_lock(&mutex);
+    Mapping **p = &maps;
+    while (*p && (*p)->handle != h) p = &(*p)->next;
+    Mapping *map = *p;
+    if (map) *p = map->next;
+    pthread_mutex_unlock(&mutex);
+    if (!map) return -EINVAL;
+    int rc = sync_buffer(h->data[0], DMA_BUF_SYNC_END | map->access);
+    munmap(map->address, map->size);
+    free(map);
+    return rc;
+}
+
+static int allocate(alloc_device_t *dev, int w, int height, int format, int usage,
+                    buffer_handle_t *out, int *stride) {
+    (void)dev;
+    if (w != WIDTH || height != HEIGHT || format != FORMAT_RGBA8888 ||
+        (usage & GRALLOC_USAGE_PROTECTED) || !out || !stride) return -EINVAL;
+    const char *s = getenv("AC_ALLOCATOR_FD");
+    if (!s || !*s) return -ENODEV;
+    char *end;
+    long fd = strtol(s, &end, 10);
+    if (*end || fd < 0 || fd > INT_MAX) return -EINVAL;
+    Packet p;
+    int fds[MAX_FDS];
+    int count = receive_packet((int)fd, &p, fds);
+#ifdef AC_OFFLINE_SHM
+    const int type = SHARED_MEMORY;
+#else
+    const int type = BUFFER;
+#endif
+    if (count != 1 || p.type != (unsigned)type || p.info.slot >= SLOT_COUNT) {
+        for (int i = 0; i < count; ++i) close(fds[i]);
+        return -ENOMEM;
+    }
+    native_handle_t *h = native_handle_create(1, 5);
+    if (!h) { close(fds[0]); return -ENOMEM; }
+    h->data[0] = fds[0];
+    memcpy(h->data + 1, &p.info, sizeof(p.info));
+    if (check(NULL, h)) { native_handle_close(h); native_handle_delete(h); return -EINVAL; }
+    *out = h;
+    *stride = p.info.stride;
+    return 0;
+}
+
+static int release(alloc_device_t *dev, buffer_handle_t h) {
+    (void)dev;
+    native_handle_close(h);
+    return native_handle_delete((native_handle_t *)h);
+}
+static int close_device(hw_device_t *dev) { free(dev); return 0; }
+static int open_device(const hw_module_t *m, const char *id, hw_device_t **out) {
+    if (!id || strcmp(id, GRALLOC_HARDWARE_GPU0) || !out) return -EINVAL;
+    alloc_device_t *dev = calloc(1, sizeof(*dev));
+    if (!dev) return -ENOMEM;
+    dev->common = (hw_device_t){.tag = HARDWARE_DEVICE_TAG, .module = (hw_module_t *)m,
+        .version = GRALLOC_DEVICE_API_VERSION_0_1, .close = close_device};
+    dev->alloc = allocate;
+    dev->free = release;
+    *out = &dev->common;
+    return 0;
+}
+static hw_module_methods_t methods = {.open = open_device};
+__attribute__((visibility("default"))) gralloc_module_t HAL_MODULE_INFO_SYM = {
+    .common = {.tag = HARDWARE_MODULE_TAG, .module_api_version = GRALLOC_MODULE_API_VERSION_0_2,
+        .hal_api_version = HARDWARE_HAL_API_VERSION, .id = GRALLOC_HARDWARE_MODULE_ID,
+        .name = "AndroidContainer linear pool", .author = "AndroidContainer", .methods = &methods},
+    .registerBuffer = check, .unregisterBuffer = check, .lock = lock_buffer, .unlock = unlock_buffer,
+    .getTransportSize = transport, .validateBufferSize = validate,
+};
