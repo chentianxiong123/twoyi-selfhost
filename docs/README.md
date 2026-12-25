@@ -6,7 +6,7 @@
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。
-3. [当前 M5：gralloc backing 导入 Vulkan image](2026-12-16-m5-gralloc-image-import.md)：最新实施状态、断点和复现方式。
+3. [当前 M5：手机独立双图层提交](android-container/2026-12-26-m5-dual-layer.md)：真机结果、证据和边界；[Android 13 样本接口参考](android-container/2026-12-26-hwc-reference.md)。
 4. [M5 共享 backing 验证](2026-12-16-m5-vulkan-shared-backing.md)：共享内存跨进程读回实验，作为 M5 证据补充。
 5. [交接提示词](GPT-handoff-prompt.md)：供新会话接管使用；其中较早章节可能保留历史状态，须以本节第 3 项及其引用证据为准。
 

@@ -1,15 +1,14 @@
 # 安卓容器 · 显示（gfxprobe）
 
-当前入口：自研 loader 启动 Android 13 Bionic 测试程序。APK 在 fork **之后**分配两个
-480×800 AHB，按本机实测行跨度导出线性 dma-buf。guest 通过 SCM_RIGHTS 接收并独立映射，
-CPU 产帧，按 HWC2 单 client target 调用顺序提交，等宿主 SurfaceFlinger 返回的两个不同用途的 fence。
-[当前实测与限制](../docs/android-container/2026-12-25-m5-client-target.md) · [真机报告](evidence/2026-12-25-marble-client-target.txt)。
-上一版依赖继承地址的结果单独保留在 [SurfaceControl 记录](../docs/android-container/2026-12-25-m5-surfacecontrol.md)。
+当前入口：自研 loader 启动 NDK 静态 Bionic 测试程序。guest 独立提交 480×800 底图和
+256×128 上层，宿主一次 SurfaceControl 事务更新两个图层，按层回传释放 fence。
+[双层实测与限制](../docs/android-container/2026-12-26-m5-dual-layer.md) · [真机报告](evidence/2026-12-26-marble-dual-layer.txt) · [上一版单层](../docs/android-container/2026-12-25-m5-client-target.md)。
 
 ## 构建与屏幕验收
 
-在 `gfxprobe/` 下执行。需要 `build.sh` 中的 SDK/NDK 和本地生成的
-`../path-trap/android-probe/assets/guest13-flat`。应用包名 `io.androidcontainer.gfxprobe`，
+在 `gfxprobe/` 下执行。默认只需要 `build.sh` 中的 SDK/NDK、JDK 和 zip，不需要两仪镜像。
+可选 `./build.sh guest13` 使用 `../path-trap/android-probe/assets/guest13-flat` 内的镜像动态运行库做兼容测试。
+应用包名 `io.androidcontainer.gfxprobe`，
 保留原 Java/JNI 类名，可以和以前的 `com.twoyi.gfxprobe` 并存。
 
 ```sh
@@ -20,7 +19,7 @@ python3 verify_display.py -s SERIAL --crops /tmp/guest-crops
 
 替换 `SERIAL`。手机亮屏、解锁，保持测试区域无遮挡。脚本需要 Python 3 + Pillow，
 按 marble 的 `dumpsys SurfaceFlinger` 输出解析图层位置；只保存通过图案校验的裁剪图。
-脚本启动应用，检查两进程域、两张运行中的画面及结束帧，然后停止该应用。
+脚本启动应用，检查两进程域、两张运行中画面的双层帧号和裁剪、结束帧上层移除，然后停止该应用。
 只手动看效果时，直接打开“安卓容器 · 显示”，或执行：
 
 ```sh

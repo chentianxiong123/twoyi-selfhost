@@ -15,7 +15,7 @@ static uint32_t cookie(unsigned slot, unsigned row) {
 }
 
 static bool matches(int fd, const BufferInfo *info) {
-    size_t size = info->stride * HEIGHT * sizeof(uint32_t);
+    size_t size = info->stride * info->height * sizeof(uint32_t);
     struct stat st;
     if (fstat(fd, &st) || st.st_size < (off_t)size) return false;
     const uint32_t *map = mmap(NULL, size, PROT_READ, MAP_SHARED, fd, 0);
@@ -23,9 +23,9 @@ static bool matches(int fd, const BufferInfo *info) {
     struct dma_buf_sync sync = {.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ};
     bool ok = ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync) == 0;
     if (ok) {
-        for (unsigned y = 0; y < HEIGHT; ++y) {
+        for (unsigned y = 0; y < info->height; ++y) {
             const uint32_t *row = map + y * info->stride;
-            if (row[0] != cookie(info->slot, y) || row[WIDTH-1] != ~row[0]) {
+            if (row[0] != cookie(info->slot, y) || row[info->width-1] != ~row[0]) {
                 ok = false;
                 break;
             }
@@ -42,13 +42,13 @@ int export_linear_buffer(AHardwareBuffer *buffer, BufferInfo *info) {
     int32_t bpp, pitch;
     if (AHardwareBuffer_lockAndGetInfo(buffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN,
                                        -1, NULL, &bits, &bpp, &pitch)) return -1;
-    bool linear = bits && bpp == 4 && pitch >= WIDTH * 4 && pitch <= 65536 && !(pitch % 4);
+    bool linear = bits && bpp == 4 && pitch >= (int32_t)info->width * 4 && pitch <= 65536 && !(pitch % 4);
     if (linear) {
         info->stride = pitch / 4;
-        for (unsigned y = 0; y < HEIGHT; ++y) {
+        for (unsigned y = 0; y < info->height; ++y) {
             uint32_t *row = (uint32_t *)bits + y * info->stride;
             row[0] = cookie(info->slot, y);
-            row[WIDTH-1] = ~row[0];
+            row[info->width-1] = ~row[0];
         }
     }
     if (AHardwareBuffer_unlock(buffer, NULL) || !linear) return -1;

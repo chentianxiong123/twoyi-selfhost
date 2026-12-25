@@ -7,10 +7,10 @@
 #include <unistd.h>
 
 bool send_packet(int socket, const Packet *p, const int *fds, unsigned count) {
-    if (count > 2) return false;
+    if (count > MAX_FDS) return false;
     struct iovec vec = {(void *)p, sizeof(*p)};
     struct msghdr msg = {.msg_iov = &vec, .msg_iovlen = 1};
-    _Alignas(struct cmsghdr) char control[CMSG_SPACE(2 * sizeof(int))] = {0};
+    _Alignas(struct cmsghdr) char control[CMSG_SPACE(MAX_FDS * sizeof(int))] = {0};
     if (count) {
         msg.msg_control = control;
         msg.msg_controllen = CMSG_SPACE(count * sizeof(int));
@@ -55,6 +55,32 @@ int receive_rights(int socket, void *data, size_t capacity, size_t required, int
     return -1;
 }
 
-int receive_packet(int socket, Packet *p, int fds[2]) {
-    return receive_rights(socket, p, sizeof(*p), sizeof(*p), fds, 2);
+int receive_packet(int socket, Packet *p, int fds[MAX_FDS]) {
+    return receive_rights(socket, p, sizeof(*p), sizeof(*p), fds, MAX_FDS);
+}
+
+bool fits(Rect r, int width, int height) {
+    return r.left >= 0 && r.top >= 0 && r.right <= width && r.bottom <= height &&
+           r.left < r.right && r.top < r.bottom;
+}
+
+static bool matches_buffer(const RegisteredBuffer *slot, const BufferInfo *info, int fd) {
+    struct stat st;
+    return !memcmp(info, &slot->info, sizeof(*info)) && !fstat(fd, &st) &&
+           st.st_dev == slot->identity.st_dev && st.st_ino == slot->identity.st_ino;
+}
+
+bool match_frame(const Packet *p, const int *fds, int count, unsigned sequence,
+                 const RegisteredBuffer pool[POOL_SIZE], int current_overlay) {
+    if (p->type != PRESENT || p->sequence != sequence || p->action > REMOVE ||
+        p->fences > (p->action == UPDATE ? 3u : 1u) ||
+        count != 1 + (p->action == UPDATE) + __builtin_popcount(p->fences) ||
+        !matches_buffer(&pool[sequence % SLOT_COUNT], &p->info, fds[0])) return false;
+    if (p->action == KEEP) return true;
+    if (p->action == REMOVE)
+        return current_overlay >= 0 && p->overlay.slot == (unsigned)current_overlay;
+    unsigned id = p->overlay.slot;
+    return id >= SLOT_COUNT && id < POOL_SIZE && (int)id != current_overlay &&
+           fits(p->crop, OVERLAY_W, OVERLAY_H) && fits(p->dest, WIDTH, HEIGHT) &&
+           matches_buffer(&pool[id], &p->overlay, fds[1]);
 }

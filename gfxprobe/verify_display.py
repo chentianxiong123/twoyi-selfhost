@@ -24,7 +24,22 @@ def decode(crop):
     if (sequence >= 180 or abs(center - expected) > 2 or abs(len(disc) - 55) > 3
             or abs(bar - (sequence + 1) * 256 // 180) > 2):
         raise RuntimeError(f'pattern mismatch: seq={sequence} center={center} bar={bar}')
-    print(f'SCREEN seq={sequence} disc_x={center} bar_px={bar}', flush=True)
+    # The overlay occupies a band with no other foreground in the base.
+    band = [x for x in range(256) if image.getpixel((x, 74))[0] > 155]
+    overlay = 'removed'
+    if sequence < 160:
+        tick = sequence // 2
+        left = (30 + 2 * tick) * 256 / 480
+        bits = sum(int(green(round(left + 8 + 16 * i), 74)) << i for i in range(8))
+        if (not band or bits != tick or abs(band[0] - left) > 2 or abs(len(band) - 128) > 3):
+            raise RuntimeError(f'overlay mismatch: seq={sequence} tick={bits} x={band[:2]} w={len(band)}')
+        for y in (60, 87):
+            if any(image.getpixel((round(left + 8 + 16 * i), y))[0] < 155 for i in range(8)):
+                raise RuntimeError('overlay crop or height mismatch')
+        overlay = f'tick={bits} left={band[0]} width={len(band)}'
+    elif any(max(image.getpixel((x, y))) > 100 for x in range(256) for y in range(56, 92)):
+        raise RuntimeError('base not restored after overlay removal')
+    print(f'SCREEN seq={sequence} disc_x={center} bar_px={bar} overlay={overlay}', flush=True)
     return sequence
 
 
@@ -52,6 +67,10 @@ def main():
             raise RuntimeError('expected host and guest in untrusted_app')
         pid, = [p[2] for p in processes if any(q[3] == p[2] for q in processes)]
         dump = shell('dumpsys', 'SurfaceFlinger')
+        overlay = re.search(r'Output Layer .*?\(AndroidContainer\.Overlay#(\d+)\)', dump)
+        if not overlay:
+            raise RuntimeError('no separate overlay in SurfaceFlinger')
+        print(f'LAYER AndroidContainer.Overlay#{overlay[1]}')
         layer = re.search(r'Output Layer .*?\(AndroidContainer\.Guest#(\d+)\)\s+'
                           r'Region visibleRegion .*?count=1\)\s+\[(.*?)\]', dump)
         if not layer:
@@ -71,7 +90,7 @@ def main():
         first = capture()
         time.sleep(0.35)
         second = capture()
-        if not first < second < 179:
+        if not first < second < 160:
             raise RuntimeError('expected two different live frames before the final frame')
         for _ in range(30):
             log = adb('logcat', '-d', '--pid=' + pid, '-v', 'raw', 'GUESTFRAME:I', '*:S').decode()
@@ -79,11 +98,17 @@ def main():
                 break
             time.sleep(0.5)
         print(log.strip())
+        layer_ack = re.search(r'OVERLAY size=256x128 updates=80 holds=80 removals=1 release_waits=(\d+)', log)
+        if not layer_ack or not 0 < int(layer_ack[1]) <= 80 or 'REMOVE seq=160 ' not in log:
+            raise RuntimeError('overlay accounting mismatch')
         ack = re.search(r'GUEST_ACK targets=180 backing_verified=180 present_waits=(\d+) release_waits=(\d+)', log)
         if not ack or int(ack[1]) != 180 or not 0 < int(ack[2]) <= 179:
             raise RuntimeError('no guest-side confirmation of both fence types')
         if 'size=480x800' not in log or 'DONE frames=180 reuses=178' not in log or 'guest_exit=0' not in log or capture() != 179:
             raise RuntimeError('missing completion or last frame')
+        if 'AndroidContainer.Overlay#' + overlay[1] in shell('dumpsys', 'SurfaceFlinger', '--list').splitlines():
+            raise RuntimeError('overlay still attached')
+        print('PASS dual-layer display, independent cadence, crop, removal and fence waits')
     finally:
         shell('am', 'force-stop', PACKAGE)
 

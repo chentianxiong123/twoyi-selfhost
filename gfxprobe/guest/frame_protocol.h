@@ -5,19 +5,36 @@
 
 // Private transport between the test composer and the APK, not an HIDL wire format.
 enum { SLOT_COUNT = 2, WIDTH = 480, HEIGHT = 800, FRAME_COUNT = 180, FORMAT_RGBA8888 = 1 };
+enum { OVERLAY_W = 256, OVERLAY_H = 128, POOL_SIZE = 2 * SLOT_COUNT, MAX_FDS = 4 };
+enum { KEEP, UPDATE, REMOVE };
 enum { BUFFER = 1, PRESENT, COMPLETE, FINISHED };
-enum { PRESENT_FD = 1, RELEASE_FD = 2 };
+enum { PRESENT_FD = 1, RELEASE_FD = 2, OVERLAY_RELEASE_FD = 4 };
 typedef struct {
     uint32_t slot, width, height, stride, format;
 } BufferInfo;
+typedef struct { int32_t left, top, right, bottom; } Rect;
+bool fits(Rect r, int width, int height);
 typedef struct {
     uint32_t type, sequence;
     BufferInfo info;
-    uint32_t fences, presents, releases;
+    uint32_t action;
+    BufferInfo overlay;
+    Rect crop, dest;
+    uint32_t fences, presents, releases, overlay_releases;
 } Packet;
 
-// Each packet owns received FDs; order: backing then optional acquire, or
-// present and previous-buffer release (omitting absent descriptors).
+// PRESENT: target backing, optional overlay backing, then optional acquires
+// (bit 0 target, bit 1 overlay). COMPLETE: present, target release, overlay
+// release, omitting absent descriptors. Receiver owns every delivered FD.
 bool send_packet(int socket, const Packet *p, const int *fds, unsigned count);
-int receive_packet(int socket, Packet *p, int fds[2]);
+int receive_packet(int socket, Packet *p, int fds[MAX_FDS]);
 int receive_rights(int socket, void *data, size_t capacity, size_t required, int *fds, unsigned limit);
+
+#include <sys/stat.h>
+typedef struct {
+    BufferInfo info;
+    struct stat identity;
+} RegisteredBuffer;
+// Validate the entire batch before giving any FD to SurfaceControl.
+bool match_frame(const Packet *p, const int *fds, int count, unsigned sequence,
+                 const RegisteredBuffer pool[POOL_SIZE], int current_overlay);

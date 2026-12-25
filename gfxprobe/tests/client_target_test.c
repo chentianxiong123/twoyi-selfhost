@@ -6,13 +6,14 @@
 #include <stdio.h>
 #include <sys/eventfd.h>
 #include <sys/socket.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 static void server(int socket) {
     for (unsigned n = 0; n < 3; ++n) {
         Packet request;
-        int fd[2];
+        int fd[MAX_FDS];
         assert(receive_packet(socket, &request, fd) == 2);
         assert(request.type == PRESENT && request.sequence == n);
         // Both originals were closed by the producer before it called present.
@@ -29,7 +30,35 @@ static void server(int socket) {
     }
 }
 
+static void check_batch(void) {
+    RegisteredBuffer pool[POOL_SIZE] = {0};
+    int base = memfd_create("base", MFD_CLOEXEC), layer = memfd_create("layer", MFD_CLOEXEC);
+    assert(!fstat(base, &pool[0].identity) && !fstat(layer, &pool[2].identity));
+    pool[0].info = (BufferInfo){0, WIDTH, HEIGHT, 768, 1};
+    pool[2].info = (BufferInfo){2, OVERLAY_W, OVERLAY_H, 256, 1};
+    Packet p = {.type = PRESENT, .action = UPDATE, .info = pool[0].info, .overlay = pool[2].info,
+                .crop = {32, 16, 224, 112}, .dest = {100, 180, 340, 280}};
+    int rights[] = {base, layer};
+    assert(match_frame(&p, rights, 2, 0, pool, -1));
+    assert(!match_frame(&p, rights, 1, 0, pool, -1));
+    assert(!match_frame(&p, rights, 2, 0, pool, 2)); // still scanned out
+    rights[1] = base;
+    assert(!match_frame(&p, rights, 2, 0, pool, -1)); // right metadata, wrong inode
+    rights[1] = layer;
+    p.crop.right = OVERLAY_W + 1;
+    assert(!match_frame(&p, rights, 2, 0, pool, -1));
+    p.action = KEEP;
+    assert(match_frame(&p, rights, 1, 0, pool, 2));
+    assert(!match_frame(&p, rights, 2, 0, pool, 2));
+    p.action = REMOVE;
+    assert(!match_frame(&p, rights, 1, 0, pool, -1));
+    assert(match_frame(&p, rights, 1, 0, pool, 2));
+    close(base); close(layer);
+    puts("PASS independent overlay, inode mismatch, active slot, crop bounds, FD count, removal");
+}
+
 int main(void) {
+    check_batch();
     int pair[2];
     assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair));
     pid_t pid = fork();

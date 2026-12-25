@@ -1,0 +1,44 @@
+marble Android 13 / API 33 / io.androidcontainer.gfxprobe
+./build.sh (NDK 28.2.13676358, standalone)
+SHA256 bf5b117e43689f6039830465fc6d2f5888105e4b0c96646f0dc56dafab2a66f5  out/gfxprobe.apk
+Sole APK asset: assets/guest13/system/bin/frame_guest
+SHA256 4deb817ac21974cb785adc470f062b02d4f39caa38ecbff21dce8ea34f774c2d  frame_guest
+readelf -l -d: ET_EXEC, no PT_INTERP, no dynamic section
+
+python3 -u verify_display.py -s SERIAL --crops /tmp/ac-1226-layers
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=1703 ppid=1202
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=17359 ppid=1703
+LAYER AndroidContainer.Overlay#49460
+LAYER AndroidContainer.Guest#49459 rect=(364, 1009, 716, 1595)
+SCREEN seq=43 disc_x=124.0 bar_px=62 overlay=tick=21 left=38 width=128
+SCREEN seq=95 disc_x=208.0 bar_px=136 overlay=tick=47 left=66 width=127
+--------- beginning of main
+RUNTIME ndk-static
+surfaceCreated
+START host=1703 uid=10227 generation=1
+EXPORT slot=0 stride=768 inode=195056 bytes=2457600
+EXPORT slot=1 stride=768 inode=195058 bytes=2457600
+EXPORT slot=2 stride=256 inode=195060 bytes=131072
+EXPORT slot=3 stride=256 inode=195062 bytes=131072
+QUEUE guest=17359 slots=4 stride=768,768 size=480x800 window=352x586
+LATCH seq=0 slot=0 time_ns=169889228979721 present_fds=1 release_fds=0
+LATCH seq=1 slot=1 time_ns=169889262057638 present_fds=2 release_fds=1
+LATCH seq=2 slot=0 time_ns=169889295316023 present_fds=3 release_fds=2
+LATCH seq=29 slot=1 time_ns=169890197319773 present_fds=30 release_fds=28
+LATCH seq=59 slot=1 time_ns=169891199784303 present_fds=60 release_fds=58
+LATCH seq=89 slot=1 time_ns=169892202220970 present_fds=90 release_fds=88
+LATCH seq=119 slot=1 time_ns=169893204569563 present_fds=120 release_fds=118
+LATCH seq=149 slot=1 time_ns=169894207162948 present_fds=150 release_fds=148
+REMOVE seq=160 slot=3 release_fd=0
+LATCH seq=179 slot=1 time_ns=169895210642635 present_fds=180 release_fds=178
+OVERLAY size=256x128 updates=80 holds=80 removals=1 release_waits=79
+GUEST_ACK targets=180 backing_verified=180 present_waits=180 release_waits=178
+DONE frames=180 reuses=178 elapsed_ms=5981 acquire_fds=0 present_signaled=180 release_signaled=178 guest_exit=0
+native path returned bytes=1275
+SCREEN seq=179 disc_x=40.0 bar_px=256 overlay=removed
+PASS dual-layer display, independent cadence, crop, removal and fence waits
+
+Verified crops (local only), SHA256:
+1b4463cb034ff899f2b05e2a10a4defebcae9a448fefef19afdf163e8470739d  frame-043.png
+e4f426a42841e83b084e99873d6c6690b0a8e3529751d2bc8ac33ea435501ee1  frame-095.png
+94df2baa90a2308f18611973314f393fc00d60b81d833798728bdfb840ed098c  frame-179.png

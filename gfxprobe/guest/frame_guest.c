@@ -28,32 +28,59 @@ static void paint(uint32_t *pixels, size_t stride, unsigned frame) {
     }
 }
 
+// The green border is outside the source crop. Eight cells encode a separate
+// counter so a stale overlay cannot pass by matching the base frame alone.
+static void paint_overlay(uint32_t *pixels, size_t stride, unsigned tick) {
+    for (int y = 0; y < OVERLAY_H; ++y) {
+        for (int x = 0; x < OVERLAY_W; ++x) {
+            uint32_t color = 0xff00ff00;
+            if (x >= 32 && x < 224 && y >= 16 && y < 112)
+                color = (tick >> ((x - 32) / 24)) & 1 ? 0xff32dcf0 : 0xffb432d2;
+            pixels[y * stride + x] = color;
+        }
+    }
+}
+
+static bool draw(const ClientHandle *h, uint32_t *pixels, unsigned n) {
+    struct dma_buf_sync sync = {.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_WRITE};
+    if (ioctl(h->fd, DMA_BUF_IOCTL_SYNC, &sync)) return false;
+    if (h->info.slot < SLOT_COUNT) paint(pixels, h->info.stride, n);
+    else paint_overlay(pixels, h->info.stride, n);
+    sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_WRITE;
+    return !ioctl(h->fd, DMA_BUF_IOCTL_SYNC, &sync);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 110;
     ClientComposer composer = {.channel = atoi(argv[1]), .backing = -1, .acquire = -1};
-    ClientHandle targets[SLOT_COUNT];
-    uint32_t *pixels[SLOT_COUNT];
-    for (unsigned i = 0; i < SLOT_COUNT; ++i) {
+    ClientHandle targets[POOL_SIZE];
+    uint32_t *pixels[POOL_SIZE];
+    for (unsigned i = 0; i < POOL_SIZE; ++i) {
+        unsigned width = i < SLOT_COUNT ? WIDTH : OVERLAY_W;
+        unsigned height = i < SLOT_COUNT ? HEIGHT : OVERLAY_H;
         Packet packet;
-        int fds[2];
+        int fds[MAX_FDS];
         if (receive_packet(composer.channel, &packet, fds) != 1 || packet.type != BUFFER ||
-            packet.info.slot != i || packet.info.width != WIDTH || packet.info.height != HEIGHT ||
-            packet.info.format != FORMAT_RGBA8888 || packet.info.stride < WIDTH ||
+            packet.info.slot != i || packet.info.width != width || packet.info.height != height ||
+            packet.info.format != FORMAT_RGBA8888 || packet.info.stride < width ||
             packet.info.stride > 16384) return 109;
         targets[i] = (ClientHandle){12, 1, 5, fds[0], packet.info};
-        pixels[i] = mmap(NULL, packet.info.stride * HEIGHT * 4, PROT_READ | PROT_WRITE,
+        pixels[i] = mmap(NULL, packet.info.stride * height * 4, PROT_READ | PROT_WRITE,
                          MAP_SHARED, fds[0], 0);
         if (pixels[i] == MAP_FAILED) return 108;
     }
     for (unsigned n = 0; n < FRAME_COUNT; ++n) {
         unsigned i = n % SLOT_COUNT;
+        if (n < 160 && !(n % 2)) {
+            unsigned tick = n / 2, j = SLOT_COUNT + tick % SLOT_COUNT;
+            int left = 30 + 2 * (int)tick;
+            if (!draw(&targets[j], pixels[j], tick)) return 112;
+            if (stage_overlay(&composer, &targets[j], -1, (Rect){32, 16, 224, 112},
+                              (Rect){left, 180, left + 240, 280})) return 118;
+        } else if (n == 160 && remove_overlay(&composer)) return 119;
         uint32_t types, requests;
         if (validate_display(&composer, 0, &types, &requests) || types || requests) return 111;
-        struct dma_buf_sync sync = {.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_WRITE};
-        if (ioctl(targets[i].fd, DMA_BUF_IOCTL_SYNC, &sync)) return 112;
-        paint(pixels[i], targets[i].info.stride, n);
-        sync.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_WRITE;
-        if (ioctl(targets[i].fd, DMA_BUF_IOCTL_SYNC, &sync)) return 113;
+        if (!draw(&targets[i], pixels[i], n)) return 113;
         if (set_client_target(&composer, 0, &targets[i], -1, 0, (Region){0})) return 114;
         int present;
         if (present_display(&composer, 0, &present)) return 115;
@@ -61,6 +88,7 @@ int main(int argc, char **argv) {
         if (present >= 0) ++composer.presents;
     }
     Packet done = {.type = FINISHED, .sequence = composer.sequence,
-                   .presents = composer.presents, .releases = composer.releases};
+                   .presents = composer.presents, .releases = composer.releases,
+                   .overlay_releases = composer.overlay_releases};
     return send_packet(composer.channel, &done, NULL, 0) ? 0 : 117;
 }

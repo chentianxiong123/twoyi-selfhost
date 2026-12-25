@@ -21,24 +21,19 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        final File guestRoot = new File(getFilesDir(), "guest-root");
-        final File guestBin = new File(guestRoot, "system/bin");
-        final File guestLib = new File(guestRoot, "system/lib64");
-        final File guestConfig = new File(guestRoot, "linkerconfig");
+        final File guestRoot;
         try {
-            if (!guestBin.mkdirs() && !guestBin.isDirectory())
-                throw new IllegalStateException("cannot create guest fixture directory");
-            if (!guestLib.mkdirs() && !guestLib.isDirectory())
-                throw new IllegalStateException("cannot create guest library directory");
-            if (!guestConfig.mkdirs() && !guestConfig.isDirectory())
-                throw new IllegalStateException("cannot create guest linker config directory");
+            boolean dynamic = java.util.Arrays.asList(getAssets().list("guest13/system/bin"))
+                    .contains("linker64");
+            guestRoot = new File(getFilesDir(), dynamic ? "guest-root" : "ndk-root");
+            android.util.Log.i("GUESTFRAME", "RUNTIME " + (dynamic ? "guest13" : "ndk-static"));
+            File guestBin = new File(guestRoot, "system/bin");
             copyAsset("guest13/system/bin/frame_guest", new File(guestBin, "frame_guest"));
-            copyAsset("guest13/system/bin/linker64", new File(guestBin, "linker64"));
-            copyAsset("guest13/system/lib64/ld-android.so", new File(guestLib, "ld-android.so"));
-            copyAsset("guest13/system/lib64/libdl.so", new File(guestLib, "libdl.so"));
-            copyAsset("guest13/system/lib64/libc.so", new File(guestLib, "libc.so"));
-            copyAsset("guest13/linkerconfig/ld.config.txt",
-                    new File(guestConfig, "ld.config.txt"));
+            if (dynamic) {
+                for (String name : new String[]{"system/bin/linker64", "system/lib64/ld-android.so",
+                        "system/lib64/libdl.so", "system/lib64/libc.so", "linkerconfig/ld.config.txt"})
+                    copyAsset("guest13/" + name, new File(guestRoot, name));
+            }
             File guestExe = new File(guestBin, "frame_guest");
             if (!guestExe.setExecutable(true, true))
                 throw new IllegalStateException("cannot mark guest fixture executable");
@@ -85,6 +80,8 @@ public class MainActivity extends Activity {
     }
 
     private void copyAsset(String asset, File target) throws Exception {
+        File dir = target.getParentFile();
+        if (!dir.mkdirs() && !dir.isDirectory()) throw new IllegalStateException("cannot create " + dir);
         try (InputStream in = getAssets().open(asset);
              FileOutputStream out = new FileOutputStream(target)) {
             byte[] buf = new byte[8192];

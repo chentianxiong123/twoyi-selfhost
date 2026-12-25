@@ -6,10 +6,15 @@ BT="$SDK/build-tools/35.0.1"
 PLATFORM="$SDK/platforms/android-35/android.jar"
 APP="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 OUT="$APP/out"
-mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/stage/lib/arm64-v8a" \
-  "$OUT/stage/assets/guest13/system/bin" \
-  "$OUT/stage/assets/guest13/system/lib64" \
-  "$OUT/stage/assets/guest13/linkerconfig"
+mode=${1:-standalone}
+case "$mode" in
+  standalone) set -- -static ;;
+  guest13) set -- -fPIE -pie ;;
+  *) echo 'usage: ./build.sh [standalone|guest13]' >&2; exit 2 ;;
+esac
+# Never mix assets from a previous build, even when switching modes.
+rm -rf "$OUT/stage" "$OUT/classes" "$OUT/dex"
+mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/stage/lib/arm64-v8a" "$OUT/stage/assets/guest13/system/bin"
 
 CLANG="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang"
 SYSROOT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
@@ -17,15 +22,18 @@ SYSROOT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
 # Native lib: link directly against the API-35 stub libs (they're all
 # ordinary shared objects at runtime on the phone; the JNI runs in app
 # process, so no .so signature issues).
-"$CLANG" -fPIE -pie -O2 -Wall -Wextra -Werror -Wl,--build-id=none \
+"$CLANG" "$@" -O2 -Wall -Wextra -Werror -Wl,--build-id=none \
   -o "$OUT/stage/assets/guest13/system/bin/frame_guest" \
   "$APP/guest/frame_guest.c" "$APP/guest/client_target.c" "$APP/guest/frame_protocol.c"
-GUEST_ASSETS="$APP/../path-trap/android-probe/assets/guest13-flat"
-cp "$GUEST_ASSETS/system/bin/linker64" "$OUT/stage/assets/guest13/system/bin/"
-cp "$GUEST_ASSETS/system/lib64/ld-android.so" "$OUT/stage/assets/guest13/system/lib64/"
-cp "$GUEST_ASSETS/system/lib64/libdl.so" "$OUT/stage/assets/guest13/system/lib64/"
-cp "$GUEST_ASSETS/system/lib64/libc.so" "$OUT/stage/assets/guest13/system/lib64/"
-cp "$GUEST_ASSETS/linkerconfig/ld.config.txt" "$OUT/stage/assets/guest13/linkerconfig/"
+if [ "$mode" = guest13 ]; then
+  mkdir -p "$OUT/stage/assets/guest13/system/lib64" "$OUT/stage/assets/guest13/linkerconfig"
+  GUEST_ASSETS="$APP/../path-trap/android-probe/assets/guest13-flat"
+  cp "$GUEST_ASSETS/system/bin/linker64" "$OUT/stage/assets/guest13/system/bin/"
+  cp "$GUEST_ASSETS/system/lib64/ld-android.so" "$OUT/stage/assets/guest13/system/lib64/"
+  cp "$GUEST_ASSETS/system/lib64/libdl.so" "$OUT/stage/assets/guest13/system/lib64/"
+  cp "$GUEST_ASSETS/system/lib64/libc.so" "$OUT/stage/assets/guest13/system/lib64/"
+  cp "$GUEST_ASSETS/linkerconfig/ld.config.txt" "$OUT/stage/assets/guest13/linkerconfig/"
+fi
 
 "$CLANG" -fPIC -shared -O2 -Wall -Wextra -Werror -std=c11 \
   -I"$SYSROOT/usr/include" \
