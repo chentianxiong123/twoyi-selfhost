@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Run Android 13's real allocator, mapper and composer in a disposable CPU-only namespace."""
 import argparse
-import os
 from pathlib import Path
 import resource
 import socket
@@ -43,12 +42,17 @@ def property_area(values):
     return data
 
 
-def run(root, qemu, tmp, mode):
+def run(root, qemu, tmp, mode, vulkan=None):
+    sf = mode == "--surfaceflinger"
     prop = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     prop.bind(str(tmp / 'property_service'))
     prop.listen()
     props = tmp / 'properties'
     values = {b'ro.vndk.version': b'33', b'sys.use_memfd': b'true'}
+    if sf:
+        values.update({b'ro.hardware.egl': b'angle', b'ro.opengles.version': b'196609',
+                       b'ro.sf.lcd_density': b'200', b'debug.renderengine.backend': b'gles',
+                       b'ro.hardware.vulkan': b'container' if vulkan else b'twoyi'})
     publisher = props.open("w+b", buffering=0)
     publisher.write(property_area(values))
     props.chmod(0o444)  # bionic checks permissions on the legacy property file
@@ -58,19 +62,24 @@ def run(root, qemu, tmp, mode):
            '--new-session', '--clearenv', '--ro-bind', qemu, '/qemu', '--proc', '/proc',
            '--dev', '/dev', '--ro-bind', tmp / 'property_service', '/dev/socket/property_service',
            '--ro-bind', props, '/dev/__properties__', '--dir', '/dev/hwbinder', '--dir', '/dev/vbinder',
-           '--tmpfs', '/data', '--ro-bind', OUT / 'hidl-client', '/data/hidl-client',
-           '--tmpfs', '/tmp', '--dir', '/sys', '--chdir', '/']
+           '--tmpfs', '/data', '--tmpfs', '/tmp', '--dir', '/sys', '--chdir', '/']
+    if not sf:
+        cmd += ['--ro-bind', OUT / 'hidl-client', '/data/hidl-client']
     for part in ('system', 'vendor', 'product', 'system_ext', 'apex', 'linkerconfig'):
         src = (root / part).resolve(strict=True)
         if not src.is_relative_to(root):
             raise ValueError(f'partition outside guest: {src}')
         cmd += ['--ro-bind', src, '/' + part]
-    # Hide all vendor hw modules except the two Android adapters and our own HALs.
+    # Always hide the vendor gralloc and hwcomposer.
     hw = '/vendor/lib64/hw/'
     cmd += ['--tmpfs', hw]
     for lib in ('android.hardware.graphics.allocator@2.0-impl.so',
                 'android.hardware.graphics.mapper@2.0-impl-2.1.so'):
         cmd += ['--ro-bind', root / 'system/vendor/lib64/hw' / lib, hw + lib]
+    if sf:
+        driver = vulkan or root / 'system/vendor/lib64/hw/vulkan.twoyi.so'
+        name = 'vulkan.' + values[b'ro.hardware.vulkan'].decode() + '.so'
+        cmd += ['--ro-bind', driver.resolve(strict=True), hw + name]
     cmd += ['--ro-bind', OUT / 'gralloc.offline.so', hw + 'gralloc.default.so',
             '--ro-bind', OUT / 'hwcomposer.container.so', hw + 'hwcomposer.default.so',
             '--ro-bind', '/bin/dash', '/dash']
@@ -92,7 +101,8 @@ def run(root, qemu, tmp, mode):
         AC_COMPOSER_FD={hwc} /qemu /vendor/bin/hw/android.hardware.graphics.composer@2.1-service {alloc}>&- &
         exec {close_channels}
         {"/qemu /data/hidl-client --painter &" if mode == "--remote" else ""}
-        exec /qemu /data/hidl-client {mode}
+        {"/qemu /vendor/bin/hw/android.hardware.configstore@1.1-service &" if sf else ""}
+        exec /qemu {"/system/bin/surfaceflinger" if sf else "/data/hidl-client " + mode}
     ''']
     with subprocess.Popen(cmd, pass_fds=(alloc, hwc), stdin=subprocess.PIPE) as guest:
         alloc_fd.close()
@@ -120,6 +130,12 @@ def run(root, qemu, tmp, mode):
                 try:
                     guest.stdin.write(b'ready\n')
                     guest.stdin.close()
+                    if sf:
+                        # SF is a daemon. A successful probe ends at the first
+                        # validated post, rather than waiting for the daemon to exit.
+                        if peer.wait(timeout=25):
+                            raise SystemExit('SurfaceFlinger failed before first valid present')
+                        return
                     status = guest.wait(timeout=25)
                     if status or peer.wait(timeout=2):
                         raise SystemExit(f'HIDL failure: guest={status} peer={peer.poll()}')
@@ -141,8 +157,13 @@ if __name__ == '__main__':
                       help='produce frames through Android BufferQueue')
     mode.add_argument('--remote', dest='mode', action='store_const', const='--remote',
                       help='hand the BufferQueue producer to a separate Android process')
+    mode.add_argument('--surfaceflinger', dest='mode', action='store_const', const='--surfaceflinger',
+                      help='start the guest SurfaceFlinger instead of the HIDL client')
+    parser.add_argument('--vulkan-hal', type=Path, help='Android arm64 Vulkan HAL for --surfaceflinger')
     parser.add_argument('--qemu', type=Path, default=Path('/usr/bin/qemu-aarch64'))
     args = parser.parse_args()
+    if args.vulkan_hal and args.mode != '--surfaceflinger':
+        parser.error('--vulkan-hal requires --surfaceflinger')
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     with tempfile.TemporaryDirectory() as work:
-        run(args.root.resolve(strict=True), args.qemu, Path(work), args.mode)
+        run(args.root.resolve(strict=True), args.qemu, Path(work), args.mode, args.vulkan_hal)

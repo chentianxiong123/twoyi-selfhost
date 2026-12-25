@@ -32,6 +32,25 @@ python3 tests/run_hidl.py "$root" --remote
 
 只读挂载兼容镜像，使用其中的虚拟 Binder、服务管理器、Allocator 2.0、Mapper 2.0 和 Composer 2.1；隔离目录只加载自研 gralloc 和 HWC。`--remote` 把 `IGraphicBufferProducer` 通过 Binder 交给独立绘制进程。该进程在 `ANativeWindow` 写入 180 帧，另一进程从 `AImageReader` 取出 BufferQueue 图像，经 FMQ 仅提交全屏 DEVICE 层，不传 client target。宿主检查两个原始文件、整帧像素、行尾填充，回传 eventfd。`--window` 在同进程生产和取帧；无参数时直接用 Mapper 写入，均走 CLIENT 回退并跑四帧。仅支持一次借出两块 480×800 RGBA 缓冲，后续重复使用缓存槽。`gralloc.offline.so` 只用 memfd，`gralloc.container.so` 要求 dma-buf 同步。此项不运行 SurfaceFlinger，不使用手机或 GPU。
 
+### 启动 guest SurfaceFlinger（电脑，首帧未通）
+
+在前面的 `tests/build_hidl.sh` 后执行：
+
+```sh
+python3 tests/run_hidl.py "$root" --surfaceflinger
+# 替换为外部 Android ARM64 Vulkan HAL，不修改镜像：
+python3 tests/run_hidl.py "$root" --surfaceflinger --vulkan-hal /path/to/vulkan.driver.so
+```
+
+该入口启动 ConfigStore 和镜像的 `/system/bin/surfaceflinger`，不挂载测试客户端。
+仅当自研 HWC 发来第一笔有效的底层 `PRESENT`、原始 backing 匹配、可选 acquire
+已就绪并回发完成消息后，测试才成功退出。不校验首帧内容，不启动桌面。
+默认对照镜像的 `ro.hardware.egl=angle`、`debug.renderengine.backend=gles` 和
+`vulkan.twoyi.so`。实测 GLES RenderEngine 已加载 ANGLE，但 Vulkan HAL 连接
+`/gfxstream-vulkan` 失败，ANGLE 报缺 `VK_KHR_android_surface` 和 `VK_KHR_surface`，
+`eglInitialize` 失败，测试返回非零。`--vulkan-hal` 只读挂载替换驱动到隔离目录，
+需要带 Android HAL 接口的 ARM64 库；桌面 Linux ICD 不能直接使用。
+
 ## 构建与屏幕验收
 
 在 `gfxprobe/` 下执行。默认需要 `build.sh` 中的 SDK/NDK、JDK 和 zip，不需要两仪镜像。首次构建用 curl 缓存五个固定版本、校验 SHA-256 的 Android 平台头；离线可设 `HWC_INCLUDE` 指向同版本 include 目录。
