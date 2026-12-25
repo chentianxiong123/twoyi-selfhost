@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         frame.setBackgroundColor(0xff101820);
         FrameLayout.LayoutParams surfaceParams = new FrameLayout.LayoutParams(
                 (int) (128 * getResources().getDisplayMetrics().density),
-                (int) (128 * getResources().getDisplayMetrics().density), Gravity.CENTER);
+                (int) (128 * getResources().getDisplayMetrics().density * 800 / 480), Gravity.CENTER);
         frame.addView(surfaceView, surfaceParams);
         surfaceView.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override public void surfaceCreated(SurfaceHolder holder) {

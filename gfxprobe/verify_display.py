@@ -79,7 +79,10 @@ def main():
                 break
             time.sleep(0.5)
         print(log.strip())
-        if 'DONE frames=180 reuses=178' not in log or 'guest_exit=0' not in log or capture() != 179:
+        ack = re.search(r'GUEST_ACK targets=180 backing_verified=180 present_waits=(\d+) release_waits=(\d+)', log)
+        if not ack or int(ack[1]) != 180 or not 0 < int(ack[2]) <= 179:
+            raise RuntimeError('no guest-side confirmation of both fence types')
+        if 'size=480x800' not in log or 'DONE frames=180 reuses=178' not in log or 'guest_exit=0' not in log or capture() != 179:
             raise RuntimeError('missing completion or last frame')
     finally:
         shell('am', 'force-stop', PACKAGE)

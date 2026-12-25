@@ -19,7 +19,7 @@ SYSROOT="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
 # process, so no .so signature issues).
 "$CLANG" -fPIE -pie -O2 -Wall -Wextra -Werror -Wl,--build-id=none \
   -o "$OUT/stage/assets/guest13/system/bin/frame_guest" \
-  "$APP/guest/frame_guest.c"
+  "$APP/guest/frame_guest.c" "$APP/guest/client_target.c" "$APP/guest/frame_protocol.c"
 GUEST_ASSETS="$APP/../path-trap/android-probe/assets/guest13-flat"
 cp "$GUEST_ASSETS/system/bin/linker64" "$OUT/stage/assets/guest13/system/bin/"
 cp "$GUEST_ASSETS/system/lib64/ld-android.so" "$OUT/stage/assets/guest13/system/lib64/"
@@ -30,6 +30,7 @@ cp "$GUEST_ASSETS/linkerconfig/ld.config.txt" "$OUT/stage/assets/guest13/linkerc
 "$CLANG" -fPIC -shared -O2 -Wall -Wextra -Werror -std=c11 \
   -I"$SYSROOT/usr/include" \
   -o "$OUT/stage/lib/arm64-v8a/libgfxprobe.so" \
+  "$APP/jni/linear_buffer.c" "$APP/guest/frame_protocol.c" \
   "$APP/jni/guest_display.c" \
   "$APP/jni/gfx_probe.c" \
   "$APP/../path-trap/loader-shim/loader_shim.c" \

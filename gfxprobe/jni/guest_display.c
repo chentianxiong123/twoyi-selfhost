@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -25,9 +26,8 @@ extern char **environ;
 
 typedef struct {
     AHardwareBuffer *buffer;
-    void *mapping;
-    uint32_t stride;
-    bool locked;
+    BufferInfo info;
+    struct stat identity;
 } Slot;
 
 // Only one transaction in flight. A late binder callback owns its own reference
@@ -58,38 +58,54 @@ static void completed(void *context, ASurfaceTransactionStats *stats) {
     drop_display(d);
 }
 
-static bool wait_fence(int *fd, unsigned *signaled) {
-    if (*fd < 0) return true; // No fence: do not count this as a signaled fd.
-    struct pollfd pfd = {.fd = *fd, .events = POLLIN};
-    int rc = TEMP_FAILURE_RETRY(poll(&pfd, 1, 2000));
-    close(*fd);
-    *fd = -1;
-    if (rc != 1 || pfd.revents != POLLIN) return false;
-    ++*signaled;
+int export_linear_buffer(AHardwareBuffer *buffer, BufferInfo *info);
+
+static bool register_slot(int socket, Slot *slot, unsigned index) {
+    slot->info = (BufferInfo){index, WIDTH, HEIGHT, 0, FORMAT_RGBA8888};
+    int fd = export_linear_buffer(slot->buffer, &slot->info);
+    if (fd < 0) return false;
+    Packet packet = {.type = BUFFER, .info = slot->info};
+    bool ok = fstat(fd, &slot->identity) == 0 && send_packet(socket, &packet, &fd, 1);
+    close(fd);
+    return ok;
+}
+
+static bool receive_target(int socket, const Slot *slot, unsigned sequence, int *acquire) {
+    Packet packet;
+    int fds[2];
+    int count = receive_packet(socket, &packet, fds);
+    if (count < 1) return false;
+    struct stat identity;
+    bool ok = packet.type == PRESENT && packet.sequence == sequence &&
+              !memcmp(&packet.info, &slot->info, sizeof(slot->info)) &&
+              fstat(fds[0], &identity) == 0 && identity.st_dev == slot->identity.st_dev &&
+              identity.st_ino == slot->identity.st_ino;
+    close(fds[0]);
+    if (!ok) {
+        if (count == 2) close(fds[1]);
+        errno = EPROTO;
+        return false;
+    }
+    *acquire = count == 2 ? fds[1] : -1;
     return true;
 }
 
-static int lock_slot(Slot *s) {
-    void *address = NULL;
-    int rc = AHardwareBuffer_lock(s->buffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN,
-                                  -1, NULL, &address);
-    if (rc) return rc;
-    s->locked = true;
-    // The child only inherited the initial mappings. Never grant a moved slot.
-    if (!address || (s->mapping && address != s->mapping)) return -EFAULT;
-    s->mapping = address;
-    return 0;
+static bool return_fences(int socket, Display *d, unsigned sequence, unsigned index) {
+    Packet reply = {.type = COMPLETE, .sequence = sequence, .info.slot = index};
+    int fds[2];
+    unsigned count = 0;
+    if (d->present >= 0) { reply.fences |= PRESENT_FD; fds[count++] = d->present; }
+    if (d->release >= 0) { reply.fences |= RELEASE_FD; fds[count++] = d->release; }
+    bool ok = send_packet(socket, &reply, fds, count);
+    for (unsigned i = 0; i < count; ++i) close(fds[i]);
+    d->present = d->release = -1;
+    return ok;
 }
 
-static pid_t start_guest(const char *root, Slot *slots, int sockets[2]) {
-    char data[1 + 2 * SLOT_COUNT][32];
-    char *args[1 + 2 * SLOT_COUNT];
-    snprintf(data[0], sizeof(data[0]), "%d", sockets[1]);
-    for (unsigned i = 0; i < SLOT_COUNT; ++i) {
-        snprintf(data[1 + 2*i], 32, "%p", slots[i].mapping);
-        snprintf(data[2 + 2*i], 32, "%u", slots[i].stride);
-    }
-    for (unsigned i = 0; i < 1 + 2 * SLOT_COUNT; ++i) args[i] = data[i];
+static pid_t start_guest(const char *root, int sockets[2]) {
+    char channel[32];
+    snprintf(channel, sizeof(channel), "%d", sockets[1]);
+    char *args[] = {channel};
     char report[PATH_MAX];
     if (snprintf(report, sizeof(report), "%s/shim_guest_report.txt", root) >= (int)sizeof(report))
         return -1;
@@ -97,20 +113,10 @@ static pid_t start_guest(const char *root, Slot *slots, int sockets[2]) {
     if (pid == 0) {
         close(sockets[0]);
         setenv("SHIM_REPORT", report, 1);
-        shim_run_root(root, "system/bin/frame_guest", 1 + 2 * SLOT_COUNT, args, environ);
+        shim_run_root(root, "system/bin/frame_guest", 1, args, environ);
         _exit(121);
     }
     return pid;
-}
-
-static bool draw_guest(int socket, unsigned n, unsigned slot) {
-    FrameGrant grant = {n, slot}, reply;
-    if (send(socket, &grant, sizeof(grant), MSG_NOSIGNAL) != sizeof(grant)) return false;
-    struct pollfd pfd = {.fd = socket, .events = POLLIN};
-    int rc = TEMP_FAILURE_RETRY(poll(&pfd, 1, 3000));
-    if (!rc) errno = ETIMEDOUT;
-    return rc > 0 && recv(socket, &reply, sizeof(reply), MSG_TRUNC) == sizeof(reply) &&
-           reply.sequence == grant.sequence && reply.slot == grant.slot;
 }
 
 #define LOG(...) do { \
@@ -137,27 +143,28 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
     int64_t first = 0, last = 0;
     LOG("START host=%d uid=%d generation=%d", getpid(), getuid(), generation);
     CHECK(current && window, "surface unavailable");
-    AHardwareBuffer_Desc desc = {.width = SIDE, .height = SIDE, .layers = 1,
+    CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sockets) == 0,
+          "socketpair errno=%d", errno);
+    pid = start_guest(root, sockets);
+    CHECK(pid > 0, "fork errno=%d", errno);
+    close(sockets[1]); sockets[1] = -1;
+    // Allocation deliberately follows fork. Only the channel is inherited.
+    AHardwareBuffer_Desc desc = {.width = WIDTH, .height = HEIGHT, .layers = 1,
         .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
         .usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
                  AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY};
     for (unsigned i = 0; i < SLOT_COUNT; ++i) {
         int rc = AHardwareBuffer_allocate(&desc, &slots[i].buffer);
         CHECK(!rc, "allocate slot=%u rc=%d", i, rc);
-        AHardwareBuffer_Desc actual;
-        AHardwareBuffer_describe(slots[i].buffer, &actual);
-        slots[i].stride = actual.stride;
-        rc = lock_slot(&slots[i]);
-        CHECK(!rc && actual.stride >= SIDE, "initial lock slot=%u rc=%d", i, rc);
+        CHECK(register_slot(sockets[0], &slots[i], i), "linear export slot=%u errno=%d", i, errno);
+        LOG("EXPORT slot=%u inode=%llu bytes=%lld", i, (unsigned long long)slots[i].identity.st_ino,
+            (long long)slots[i].identity.st_size);
     }
-    CHECK(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sockets) == 0,
-          "socketpair errno=%d", errno);
-    pid = start_guest(root, slots, sockets);
-    CHECK(pid > 0, "fork errno=%d", errno);
-    close(sockets[1]); sockets[1] = -1;
+    CHECK(slots[0].identity.st_ino != slots[1].identity.st_ino ||
+          slots[0].identity.st_dev != slots[1].identity.st_dev, "aliased slots");
     int width = ANativeWindow_getWidth(window), height = ANativeWindow_getHeight(window);
     LOG("QUEUE guest=%d slots=%d stride=%u,%u size=%dx%d window=%dx%d", pid, SLOT_COUNT,
-        slots[0].stride, slots[1].stride, SIDE, SIDE, width, height);
+        slots[0].info.stride, slots[1].info.stride, WIDTH, HEIGHT, width, height);
     CHECK(width > 0 && height > 0, "invalid window size");
     d = calloc(1, sizeof(*d));
     CHECK(d, "display allocation");
@@ -170,22 +177,15 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
         CHECK((*env)->GetIntField(env, activity, current) == generation, "surface replaced");
         unsigned index = n % SLOT_COUNT;
         Slot *slot = &slots[index];
-        if (!slot->locked) {
-            int rc = lock_slot(slot);
-            CHECK(!rc, "relock/remap frame=%u rc=%d", n, rc);
-        }
-        CHECK(draw_guest(sockets[0], n, index), "guest reply frame=%u errno=%d", n, errno);
         int acquire = -1;
-        int rc = AHardwareBuffer_unlock(slot->buffer, &acquire);
-        slot->locked = false;
-        CHECK(!rc, "unlock frame=%u rc=%d", n, rc);
+        CHECK(receive_target(sockets[0], slot, n, &acquire), "target frame=%u errno=%d", n, errno);
         if (acquire >= 0) ++acquires;
         ASurfaceTransaction *tx = ASurfaceTransaction_create();
         if (!tx && acquire >= 0) close(acquire);
         CHECK(tx, "transaction allocation");
         ASurfaceTransaction_setBuffer(tx, d->layer, slot->buffer, acquire);
         if (!n) {
-            ARect src = {0, 0, SIDE, SIDE}, dst = {0, 0, width, height};
+            ARect src = {0, 0, WIDTH, HEIGHT}, dst = {0, 0, width, height};
             ASurfaceTransaction_setGeometry(tx, d->layer, &src, &dst, 0);
             ASurfaceTransaction_setZOrder(tx, d->layer, 1);
             ASurfaceTransaction_setVisibility(tx, d->layer, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
@@ -202,9 +202,9 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
         CHECK(d->latch > last, "non-increasing latch frame=%u time=%lld", n, (long long)d->latch);
         if (!n) first = d->latch;
         last = d->latch;
-        CHECK(wait_fence(&d->present, &presents), "present fence frame=%u", n);
-        // Transaction n releases slot (n-1)%2. It is the next slot granted to the guest.
-        CHECK(wait_fence(&d->release, &releases), "previous release fence frame=%u", n);
+        presents += d->present >= 0;
+        releases += d->release >= 0;
+        CHECK(return_fences(sockets[0], d, n, index), "fence transfer frame=%u", n);
         ++count;
         if (n < 3 || count % 30 == 0)
             LOG("LATCH seq=%u slot=%u time_ns=%lld present_fds=%u release_fds=%u", n, index,
@@ -212,6 +212,14 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
         // Low-motion, bounded diagnostic. This deliberately isn't a throughput benchmark.
         usleep(20000);
     }
+    Packet done;
+    int extra[2];
+    int received = receive_packet(sockets[0], &done, extra);
+    for (int i = 0; i < received; ++i) close(extra[i]);
+    CHECK(received == 0 && done.type == FINISHED && done.sequence == count &&
+          done.presents == presents && done.releases == releases, "guest fence accounting");
+    LOG("GUEST_ACK targets=%u backing_verified=%u present_waits=%u release_waits=%u",
+        done.sequence, count, done.presents, done.releases);
     for (int attempt = 0; attempt < 100; ++attempt) {
         pid_t result = TEMP_FAILURE_RETRY(waitpid(pid, &status, WNOHANG));
         if (result == pid) { pid = -1; break; }
@@ -244,7 +252,6 @@ cleanup:
         drop_display(d);
     }
     for (unsigned i = 0; i < SLOT_COUNT; ++i) {
-        if (slots[i].locked) AHardwareBuffer_unlock(slots[i].buffer, NULL);
         if (slots[i].buffer) AHardwareBuffer_release(slots[i].buffer);
     }
     if (window) ANativeWindow_release(window);

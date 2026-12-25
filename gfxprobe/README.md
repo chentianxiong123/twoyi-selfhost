@@ -1,10 +1,10 @@
 # 安卓容器 · 显示（gfxprobe）
 
-当前入口：自研 loader 启动 Android 13 Bionic 测试程序，guest CPU 交替写两个共享
-AHardwareBuffer，APK 用一个 SurfaceControl 子图层持续提交给**手机宿主** SurfaceFlinger。
-2026-12-25 在 marble 上跑通两轮，每轮 180 帧。已用合成截图核对动态帧；guest 的
-SurfaceFlinger、gralloc/HWC 与 GPU 产帧尚未接入。见 [M5 记录](../docs/android-container/2026-12-25-m5-surfacecontrol.md)
-及 [两轮真机报告](evidence/2026-12-25-marble-surfacecontrol.txt)。
+当前入口：自研 loader 启动 Android 13 Bionic 测试程序。APK 在 fork **之后**分配两个
+480×800 AHB，按本机实测行跨度导出线性 dma-buf。guest 通过 SCM_RIGHTS 接收并独立映射，
+CPU 产帧，按 HWC2 单 client target 调用顺序提交，等宿主 SurfaceFlinger 返回的两个不同用途的 fence。
+[当前实测与限制](../docs/android-container/2026-12-25-m5-client-target.md) · [真机报告](evidence/2026-12-25-marble-client-target.txt)。
+上一版依赖继承地址的结果单独保留在 [SurfaceControl 记录](../docs/android-container/2026-12-25-m5-surfacecontrol.md)。
 
 ## 构建与屏幕验收
 
@@ -29,8 +29,8 @@ adb -s SERIAL logcat -d -s GUESTFRAME:I
 ```
 
 报告写入应用私有 `files/guest_frame_report.txt`。仅使用 APK 与 `/data`，无需 root。
-`guest/frame_guest.c` 是测试生产者，`guest/frame_protocol.h` 定义帧号和槽位；
-`jni/guest_display.c` 负责调度、提交和 fence。`jni/gfx_probe.c` 保留早期宿主 Vulkan/EGL
+`guest/frame_guest.c` 是测试生产者，`guest/client_target.c` 处理提交和回执，
+`guest/frame_protocol.c` 收发 FD，`jni/linear_buffer.c` 验证布局，`jni/guest_display.c` 提交宿主图层。`jni/gfx_probe.c` 保留早期宿主 Vulkan/EGL
 能力探测，当前 Activity 不运行这套探测。以下为历次实验记录，所列旧包名和 APK 哈希仅对应当时版本。
 
 ## marble（Redmi, Android 13 / API 33）实测结论（2026-12-15）

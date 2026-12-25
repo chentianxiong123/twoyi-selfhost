@@ -1,0 +1,25 @@
+APK SHA256 c1da8e6a2a6d9ec81adcb189fef84720a80bce80b4ed6a5adb2eba5621a008e6
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=3878 ppid=22216
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=22216 ppid=1202
+LAYER AndroidContainer.Guest#47465 rect=(364, 1009, 716, 1595)
+SCREEN seq=41 disc_x=120.0 bar_px=59
+SCREEN seq=94 disc_x=210.0 bar_px=135
+--------- beginning of main
+surfaceCreated
+START host=22216 uid=10227 generation=1
+EXPORT slot=0 inode=186168 bytes=2457600
+EXPORT slot=1 inode=186170 bytes=2457600
+QUEUE guest=3878 slots=2 stride=768,768 size=480x800 window=352x586
+LATCH seq=0 slot=0 time_ns=163598672185871 present_fds=1 release_fds=0
+LATCH seq=1 slot=1 time_ns=163598705633318 present_fds=2 release_fds=1
+LATCH seq=2 slot=0 time_ns=163598738836079 present_fds=3 release_fds=2
+LATCH seq=29 slot=1 time_ns=163599640799620 present_fds=30 release_fds=29
+LATCH seq=59 slot=1 time_ns=163600643284151 present_fds=60 release_fds=59
+LATCH seq=89 slot=1 time_ns=163601645693057 present_fds=90 release_fds=89
+LATCH seq=119 slot=1 time_ns=163602648092171 present_fds=120 release_fds=119
+LATCH seq=149 slot=1 time_ns=163603651222796 present_fds=150 release_fds=149
+LATCH seq=179 slot=1 time_ns=163604654193733 present_fds=180 release_fds=179
+GUEST_ACK targets=180 backing_verified=180 present_waits=180 release_waits=179
+DONE frames=180 reuses=178 elapsed_ms=5982 acquire_fds=0 present_signaled=180 release_signaled=179 guest_exit=0
+native path returned bytes=1047
+SCREEN seq=179 disc_x=40.0 bar_px=256
