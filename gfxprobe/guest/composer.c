@@ -33,7 +33,7 @@ typedef struct {
     ClientComposer wire;
     Layer layers[MAX_LAYERS];
     Id next_id, visible, release_id;
-    Layer *selected;
+    Layer *selected, *direct;
     int release;
     bool validated, accepted, color_transform;
     unsigned retired_waits;
@@ -155,7 +155,7 @@ static int32_t set_crop(Dev *d, Display display, Id id, hwc_frect_t r) {
     // before conversion also excludes NaNs and infinities.
     l->crop = (Rect){0};
     if (r.left >= 0 && r.top >= 0 && r.left < r.right && r.top < r.bottom &&
-        r.right <= OVERLAY_W && r.bottom <= OVERLAY_H) {
+        r.right <= WIDTH && r.bottom <= HEIGHT) {
         Rect crop = {(int)r.left, (int)r.top, (int)r.right, (int)r.bottom};
         if (crop.left == r.left && crop.top == r.top && crop.right == r.right && crop.bottom == r.bottom)
             l->crop = crop;
@@ -164,9 +164,23 @@ static int32_t set_crop(Dev *d, Display display, Id id, hwc_frect_t r) {
     return 0;
 }
 
+static bool opaque_device(Composer *c, Layer *l) {
+    return l && !l->foreign && !c->color_transform && l->type == HWC2_COMPOSITION_DEVICE &&
+           !l->transform && l->alpha == 1 && l->blend == HWC2_BLEND_MODE_NONE && !l->dataspace;
+}
+
+// A sole opaque, unscaled layer can fill the host base plane itself. No
+// client composition or FLIP_CLIENT_TARGET request is needed in this case.
+static bool fullscreen(Composer *c, Layer *l) {
+    if (!opaque_device(c, l) || !l->pending) return false;
+    BufferInfo b = l->buffer.info;
+    const Rect screen = {0, 0, WIDTH, HEIGHT};
+    return b.width == WIDTH && b.height == HEIGHT && b.slot == c->wire.sequence % SLOT_COUNT &&
+           !memcmp(&l->crop, &screen, sizeof(screen)) && !memcmp(&l->dest, &screen, sizeof(screen));
+}
+
 static bool eligible(Composer *c, Layer *l) {
-    if (!l || l->foreign || c->color_transform || l->type != HWC2_COMPOSITION_DEVICE ||
-        l->transform || l->alpha != 1 || l->blend != HWC2_BLEND_MODE_NONE || l->dataspace ||
+    if (!opaque_device(c, l) ||
         !fits(l->crop, OVERLAY_W, OVERLAY_H) || !fits(l->dest, WIDTH, HEIGHT)) return false;
     if (!l->pending) return c->visible == l->id;
     BufferInfo b = l->buffer.info;
@@ -179,15 +193,19 @@ static int32_t validate(Dev *d, Display display, uint32_t *types, uint32_t *requ
     if (!types || !requests) return HWC2_ERROR_BAD_PARAMETER;
     Composer *c = C(d);
     Layer *top = NULL;
+    unsigned active = 0;
     *types = *requests = 0;
     for (unsigned i = 0; i < MAX_LAYERS; ++i) {
         Layer *l = &c->layers[i];
-        if (l->id && (!top || l->z > top->z || (l->z == top->z && l->id > top->id))) top = l;
+        if (!l->id) continue;
+        ++active;
+        if (!top || l->z > top->z || (l->z == top->z && l->id > top->id)) top = l;
     }
+    c->direct = active == 1 && fullscreen(c, top) ? top : NULL;
     c->selected = eligible(c, top) ? top : NULL;
     for (unsigned i = 0; i < MAX_LAYERS; ++i) {
         Layer *l = &c->layers[i];
-        l->changed = l->id && l != c->selected && l->type != HWC2_COMPOSITION_CLIENT;
+        l->changed = l->id && l != c->selected && l != c->direct && l->type != HWC2_COMPOSITION_CLIENT;
         *types += l->changed;
     }
     c->validated = true;
@@ -258,7 +276,17 @@ static int32_t present(Dev *d, Display display, int32_t *fence) {
     ClientComposer *w = &c->wire;
     Layer *l = c->selected;
     if (!c->validated || !c->accepted) return HWC2_ERROR_NOT_VALIDATED;
-    if (!fence || w->backing < 0) return HWC2_ERROR_BAD_PARAMETER;
+    if (!fence) return HWC2_ERROR_BAD_PARAMETER;
+    if (c->direct) {
+        Layer *base = c->direct;
+        if (!fullscreen(c, base)) return HWC2_ERROR_NOT_VALIDATED;
+        // Transport waits for the previous base release before returning, so
+        // HWC2 need not return an additional fence for this already-safe layer.
+        int rc = set_client_target(w, display, &base->buffer, base->acquire, 0, (Region){0});
+        if (rc) return rc;
+        discard(base);
+    }
+    if (w->backing < 0) return HWC2_ERROR_BAD_PARAMETER;
     if (l && !eligible(c, l)) return HWC2_ERROR_NOT_VALIDATED;
     if (l && l->pending) {
         int rc = stage_overlay(w, &l->buffer, l->acquire, l->crop, l->dest);
@@ -384,7 +412,7 @@ static void text(const char *s, uint32_t *n, char *out) {
     memcpy(out, s, *n);
 }
 static void dump(Dev *d UNUSED, uint32_t *n, char *out) {
-    text("AndroidContainer HWC2: 480x800 client + one opaque overlay\n", n, out);
+    text("AndroidContainer HWC2: 480x800 fullscreen device or client + one opaque overlay\n", n, out);
 }
 static int32_t name(Dev *d UNUSED, Display display, uint32_t *n, char *out) {
     PRIMARY(); text("AndroidContainer", n, out); return 0;

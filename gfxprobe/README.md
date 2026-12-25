@@ -2,8 +2,8 @@
 
 当前入口：自研 loader 启动 NDK 静态 Bionic 测试程序。生产者通过 HWC2 的
 `open → getFunction → validate/accept → setClientTarget → presentDisplay → getReleaseFences`
-调用 `guest/composer.c`。自研模块只接收本项目缓冲池的 client target，最多保留一个不透明上层，
-其他图层交回客户端合成。软件 vsync 为 60 Hz，非物理屏时钟。下面的真机数据对应改用 HWC2 之前的 `e8de382`。
+调用 `guest/composer.c`。自研模块只接收本项目缓冲池。单个不透明、无变换、原尺寸的全屏 DEVICE 层可以直接提交；
+其他布局以 client target 为底图，最多保留一个不透明上层。软件 vsync 为 60 Hz，非物理屏时钟。下面的真机数据对应改用 HWC2 之前的 `e8de382`。
 
 guest 独立提交 480×800 底图和
 256×128 上层。底图由 guest CPU 写入，上层由 guest 发送矩形指令，宿主 GLES 写 AHB，
@@ -20,7 +20,7 @@ bash tests/build_hidl.sh "$root"
 python3 tests/run_hidl.py "$root" --remote
 ```
 
-只读挂载兼容镜像，使用其中的虚拟 Binder、服务管理器、Allocator 2.0、Mapper 2.0 和 Composer 2.1；隔离目录只加载自研 gralloc 和 HWC。`--remote` 把 `IGraphicBufferProducer` 通过 Binder 交给独立绘制进程。该进程在 `ANativeWindow` 写入 180 帧，另一进程从 `AImageReader` 取出 BufferQueue 图像，经 FMQ 协商 CLIENT 并提交。宿主检查两个原始文件、整帧像素、行尾填充，回传 eventfd。`--window` 在同进程生产和取帧；无参数时直接用 Mapper 写入，均跑四帧。仅支持一次借出两块 480×800 RGBA 缓冲，后续重复使用缓存槽。`gralloc.offline.so` 只用 memfd，`gralloc.container.so` 要求 dma-buf 同步。此项不运行 SurfaceFlinger，不使用手机或 GPU。
+只读挂载兼容镜像，使用其中的虚拟 Binder、服务管理器、Allocator 2.0、Mapper 2.0 和 Composer 2.1；隔离目录只加载自研 gralloc 和 HWC。`--remote` 把 `IGraphicBufferProducer` 通过 Binder 交给独立绘制进程。该进程在 `ANativeWindow` 写入 180 帧，另一进程从 `AImageReader` 取出 BufferQueue 图像，经 FMQ 仅提交全屏 DEVICE 层，不传 client target。宿主检查两个原始文件、整帧像素、行尾填充，回传 eventfd。`--window` 在同进程生产和取帧；无参数时直接用 Mapper 写入，均走 CLIENT 回退并跑四帧。仅支持一次借出两块 480×800 RGBA 缓冲，后续重复使用缓存槽。`gralloc.offline.so` 只用 memfd，`gralloc.container.so` 要求 dma-buf 同步。此项不运行 SurfaceFlinger，不使用手机或 GPU。
 
 ## 构建与屏幕验收
 

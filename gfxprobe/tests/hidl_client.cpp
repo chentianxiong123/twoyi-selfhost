@@ -51,6 +51,12 @@ using Format = graphics::common::V1_0::PixelFormat;
 
 static uint32_t op(Cmd cmd, unsigned length) { return uint32_t(cmd) | length; }
 
+static uint32_t float_word(float v) {
+    uint32_t bits;
+    memcpy(&bits, &v, sizeof(bits));
+    return bits;
+}
+
 static void fill(void *ptr, uint32_t stride, unsigned n) {
     auto *pixels = static_cast<uint32_t *>(ptr);
     for (unsigned y = 0; y < HEIGHT; ++y) for (unsigned x = 0; x < WIDTH; ++x)
@@ -68,7 +74,7 @@ struct Presenter {
         CHECK(input.isValid() && client->setInputCommandQueue(*input.getDesc()) == Error::NONE);
     }
 
-    void present(unsigned n, const native_handle_t *buffer) {
+    void present(unsigned n, const native_handle_t *buffer, bool direct = false) {
         unsigned slot = n % SLOT_COUNT;
         bool cached = n >= SLOT_COUNT;
         hidl_vec<hidl_handle> handles;
@@ -76,18 +82,30 @@ struct Presenter {
             handles.resize(1);
             handles[0] = buffer;
         }
-        // Ask for DEVICE so the reply must negotiate CLIENT. Then use the
-        // real HIDL slot cache on the second pass (no native handles sent).
-        uint32_t words[] = {
+        const uint32_t index = cached ? uint32_t(Client::HandleIndex::CACHED) : 0;
+        const uint32_t empty = uint32_t(Client::HandleIndex::EMPTY);
+        uint32_t setup[] = {
             op(Cmd::SELECT_DISPLAY, 2), 0, 0,
             op(Cmd::SELECT_LAYER, 2), uint32_t(layer), uint32_t(layer >> 32),
             op(Cmd::SET_LAYER_COMPOSITION_TYPE, 1), uint32_t(Client::Composition::DEVICE),
-            op(Cmd::VALIDATE_DISPLAY, 0), op(Cmd::ACCEPT_DISPLAY_CHANGES, 0),
-            op(Cmd::SET_CLIENT_TARGET, 4), slot, cached ? uint32_t(Client::HandleIndex::CACHED) : 0,
-            uint32_t(Client::HandleIndex::EMPTY), 0, op(Cmd::PRESENT_DISPLAY, 0),
         };
-        constexpr size_t length = sizeof(words) / sizeof(words[0]);
-        CHECK(input.write(words, length));
+        // Direct mode deliberately sends no client target. The layer slot cache
+        // belongs to Composer and is independent of its client target cache.
+        uint32_t device[] = {
+            op(Cmd::SET_LAYER_DISPLAY_FRAME, 4), 0, 0, WIDTH, HEIGHT,
+            op(Cmd::SET_LAYER_SOURCE_CROP, 4), 0, 0, float_word(WIDTH), float_word(HEIGHT),
+            op(Cmd::SET_LAYER_BUFFER, 3), slot, index, empty,
+            op(Cmd::VALIDATE_DISPLAY, 0), op(Cmd::PRESENT_DISPLAY, 0),
+        };
+        uint32_t fallback[] = {
+            op(Cmd::VALIDATE_DISPLAY, 0), op(Cmd::ACCEPT_DISPLAY_CHANGES, 0),
+            op(Cmd::SET_CLIENT_TARGET, 4), slot, index, empty, 0, op(Cmd::PRESENT_DISPLAY, 0),
+        };
+        size_t length = std::size(setup);
+        CHECK(input.write(setup, length));
+        size_t tail = direct ? std::size(device) : std::size(fallback);
+        CHECK(input.write(direct ? device : fallback, tail));
+        length += tail;
         bool negotiated = false, presented = false;
         CHECK(client->executeCommands(length, handles, [&](Error e, bool changed, unsigned count,
                                                            const hidl_vec<hidl_handle>& fds) {
@@ -113,6 +131,8 @@ struct Presenter {
                     CHECK(size == 3 && (args[0] | (uint64_t(args[1]) << 32)) == layer &&
                           args[2] == uint32_t(Client::Composition::CLIENT));
                     negotiated = true;
+                } else if (cmd == Cmd::SET_DISPLAY_REQUESTS) {
+                    CHECK(size >= 1 && args[0] == 0);
                 } else if (cmd == Cmd::SET_PRESENT_FENCE) {
                     CHECK(size == 1 && args[0] < fds.size());
                     const native_handle_t *h = fds[args[0]].getNativeHandle();
@@ -124,7 +144,7 @@ struct Presenter {
                 at += size;
             }
         }).isOk());
-        CHECK(negotiated && presented);
+        CHECK(negotiated == !direct && presented);
     }
 };
 
@@ -235,14 +255,14 @@ static void submit_window(Presenter& display, bool remote) {
         CHECK(AImage_getHardwareBuffer(image, &buffer) == AMEDIA_OK && buffer);
         const native_handle_t *handle = AHardwareBuffer_getNativeHandle(buffer);
         CHECK(handle);
-        display.present(n, handle);
+        display.present(n, handle, remote);
         // HWC waits for the previous target's release before returning from present.
         if (previous) AImage_delete(previous);
         previous = image;
     }
     AImage_delete(previous);
     AImageReader_delete(reader);
-    if (remote) puts("PASS independent Binder producer: remote IGraphicBufferProducer");
+    if (remote) puts("PASS remote IGraphicBufferProducer -> fullscreen DEVICE, no client target");
     puts("PASS ANativeWindow -> BufferQueue -> AImageReader -> Composer");
 }
 
@@ -296,6 +316,6 @@ int main(int argc, char **argv) {
     if (argc == 2) submit_window(display, remote);
     else submit_buffers(display);
     CHECK(client->destroyLayer(0, layer) == Error::NONE);
-    puts("PASS remote Composer 2.1: AndroidContainer 480x800, hotplug, vsync, allocation, FMQ present, cached targets");
+    puts("PASS remote Composer 2.1: AndroidContainer 480x800, hotplug, vsync, allocation, FMQ present, cached slots");
     return 0;
 }
