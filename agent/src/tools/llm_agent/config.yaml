@@ -1,6 +1,0 @@
-provider: "openai-compatible"
-model: "gpt-4o-mini"
-base_url: "https://daidai.rxwysystem.com"
-api_key: "${DAIDAI_API_KEY}"  # 从环境变量读取, 勿硬编码
-max_iterations: 5
-timeout_ms: 30000
