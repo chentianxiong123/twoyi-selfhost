@@ -282,6 +282,17 @@ public final class Launcher {
         step = ParcelFileDescriptor.adoptFd(Integer.parseInt(System.getenv("AC_STEP_FD")));
     }
     private void touch(int action,int x,int y) {
+        if (action == 4) {
+            try {
+                activity.onBackPressed();
+            } catch (Throwable t) {
+                System.err.println("Launcher: back controller unavailable, closing root: " + t);
+                close();
+                return;
+            }
+            System.err.println("Launcher: back delivered to " + activity.getClass().getName());
+            return;
+        }
         long now=SystemClock.uptimeMillis();
         if (action==0) down=now;
         MotionEvent e=MotionEvent.obtain(down,now,action,x,y,0);

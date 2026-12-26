@@ -257,7 +257,7 @@ static bool next_frame(Run *r, unsigned frame) {
         jint fields[3];
         (*env)->GetIntArrayRegion(env,event,0,3,fields);
         (*env)->DeleteLocalRef(env,event);
-        if ((*env)->ExceptionCheck(env) || fields[0]<0 || fields[0]>3 || fields[1]<0 ||
+        if ((*env)->ExceptionCheck(env) || fields[0]<0 || fields[0]>4 || fields[1]<0 ||
             fields[1]>=WIDTH || fields[2]<0 || fields[2]>=HEIGHT) return false;
         step.action = fields[0]+1; // Android ACTION_DOWN is 0; reserve 0 for no change.
         r->px = step.x = fields[1];

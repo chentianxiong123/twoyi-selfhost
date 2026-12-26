@@ -27,6 +27,15 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private boolean verifyTouch;
     private int pointer = -1;
 
+    @Override public synchronized void onBackPressed() {
+        if (!activity || closed) {
+            super.onBackPressed();
+            return;
+        }
+        touches.addLast(new int[]{4, 0, 0});
+        notifyAll();
+    }
+
     private synchronized boolean touch(View v, MotionEvent e) {
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) pointer = e.getPointerId(0);
