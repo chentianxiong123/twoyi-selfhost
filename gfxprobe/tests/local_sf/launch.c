@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,7 +24,26 @@
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO,"ACLocal",__VA_ARGS__)
 #define REQUIRE(x) do { if (!(x)) { LOG("failed line=%d %s errno=%d", __LINE__, #x, errno); goto done; } } while (0)
-int shim_run_root(const char *, const char *, int, char **, char **);
+int shim_run_root_on_stack(const char *, const char *, int, char **, char **, void *, size_t);
+// Captured on the UI thread before starting the launcher worker. Only the
+// post-fork ART child writes to its private copy; the UI stack is then idle.
+static void *main_top;
+static size_t main_room;
+JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_MainActivity_rememberMainStack(
+        JNIEnv *env, jclass cls) {
+    (void)env; (void)cls;
+    pthread_attr_t attr;
+    if (gettid() != getpid() || pthread_getattr_np(pthread_self(), &attr)) return false;
+    void *base;
+    size_t size;
+    int error = pthread_attr_getstack(&attr, &base, &size);
+    pthread_attr_destroy(&attr);
+    uintptr_t top = (uintptr_t)__builtin_frame_address(0) & ~(uintptr_t)15;
+    if (error || top <= (uintptr_t)base || top - (uintptr_t)base > size) return false;
+    main_top = (void *)top;
+    main_room = top - (uintptr_t)base;
+    return true;
+}
 int export_linear_buffer(AHardwareBuffer *, BufferInfo *);
 
 enum { SM, HSM, ALLOC, HWC, CONFIGSTORE, SCENE, SF, CHILDREN };
@@ -35,12 +55,14 @@ static const char *const channel[] = {[SM]="AC_REGISTRY_FD", [ALLOC]="AC_ALLOCAT
 
 typedef struct {
     pid_t child[CHILDREN];
-    int pair[CHILDREN][2], prop, dir, logdw, log;
+    int pair[CHILDREN][2], prop, dir, logdw, log, journal;
     const char *root;
+    char boot[4096];
     JNIEnv *env;
     jobject activity;
     jmethodID poll_touch;
-    bool pressed;
+    bool pressed, sketch, live, stopped, touched;
+    unsigned sampled;
     int px, py;
     RegisteredBuffer pool[POOL_SIZE], inputs[WINDOW_COUNT];
     AHardwareBuffer *windows[WINDOW_COUNT];
@@ -52,10 +74,18 @@ static bool spawn(Run *r, int role) {
     snprintf(log,sizeof(log),"%s/data/%d.log",r->root,role);
     if (channel[role]) snprintf(fd,sizeof(fd),"%s=%d",channel[role],r->pair[role][1]);
     char frames[16];
-    snprintf(frames,sizeof(frames),"%d",FRAME_COUNT);
+    snprintf(frames,sizeof(frames),"%d",r->live ? 0 : FRAME_COUNT);
     char *args[] = {frames, NULL};
+    bool java = role == SCENE && r->sketch;
+    const char *program = java ? "system/bin/app_process64" : exe[role];
+    char *java_args[] = {"-Xusejit:false", "-Xuseprofiledjit:false", "-Xnoimage-dex2oat", "-Xms8m", "-Xmx96m",
+                         "/system/bin", "io.androidcontainer.sketch.Sketch", frames, NULL};
     char *env[] = {"ANDROID_ROOT=/system", "ANDROID_DATA=/data", "ANDROID_RUNTIME_ROOT=/apex/com.android.runtime",
-                   "ANDROID_I18N_ROOT=/apex/com.android.i18n", "AC_RENDER_DIRECT=1", "AC_WINDOW=1", channel[role] ? fd : NULL, NULL};
+                   "ANDROID_I18N_ROOT=/apex/com.android.i18n", "ANDROID_ART_ROOT=/apex/com.android.art",
+                   "ANDROID_TZDATA_ROOT=/apex/com.android.tzdata", "ANDROID_SYSTEM_EXT_ROOT=/system_ext",
+                   "TMPDIR=/data", "AC_RENDER_DIRECT=1", "AC_WINDOW=1", channel[role] ? fd : NULL,
+                   java ? "CLASSPATH=/data/sketch.apk" : NULL,
+                   r->boot, NULL};
     pid_t parent = getpid(), pid = fork();
     if (!pid) {
         if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent) _exit(120);
@@ -63,16 +93,19 @@ static bool spawn(Run *r, int role) {
             if (r->pair[i][0] >= 0) close(r->pair[i][0]);
             if (i != role && r->pair[i][1] >= 0) close(r->pair[i][1]);
         }
-        close(r->dir); close(r->prop); close(r->logdw); close(r->log);
+        close(r->dir); close(r->prop); close(r->logdw); close(r->log); close(r->journal);
         int out = open(log,O_WRONLY|O_TRUNC|O_CREAT|O_CLOEXEC,0600);
         if (out < 0 || dup2(out, 2) < 0 || dup2(out, 1) < 0) _exit(121);
         close(out);
-        shim_run_root(r->root,exe[role],role == SCENE, args, env);
+        shim_run_root_on_stack(r->root, program,
+                java ? (int)(sizeof(java_args)/sizeof(*java_args))-1 : role == SCENE,
+                java ? java_args : args, env, java ? main_top : NULL, java ? main_room : 0);
         _exit(122);
     }
     if (pid < 0) return false;
     r->child[role] = pid;
-    LOG("role=%d pid=%d %s",role,pid,exe[role]);
+    dprintf(r->journal,"role=%d pid=%d %s\n",role,pid,program);
+    LOG("role=%d pid=%d %s",role,pid,program);
     if (r->pair[role][1] >= 0) { close(r->pair[role][1]); r->pair[role][1] = -1; }
     return true;
 }
@@ -152,7 +185,8 @@ static bool loan(Run *r) {
         unsigned i = r->allocated++;
         AHardwareBuffer_Desc desc = {.width=WIDTH,.height=HEIGHT,.layers=1,
             .format=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
-            .usage=AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE};
+            .usage=AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+                   (r->sketch ? AHARDWAREBUFFER_USAGE_CPU_READ_RARELY : 0)};
         if (AHardwareBuffer_allocate(&desc,&r->windows[i])) return false;
         slot = &r->inputs[i];
         slot->info = (BufferInfo){WINDOW_FIRST+i,WIDTH,HEIGHT,0,FORMAT_RGBA8888};
@@ -189,7 +223,7 @@ static bool command(Run *r, DirectDisplay *display, int gl) {
         unsigned i = info.slot - WINDOW_FIRST;
         ok = !m.size && count == 1 && i < r->allocated &&
              matches_buffer(&r->inputs[i],&info,fd) && render_sample_ahb(r->windows[i]);
-        if (ok) { ++r->imports; r->used |= 1u << i; }
+        if (ok) { r->sampled = i; ++r->imports; r->used |= 1u << i; }
     } else if (ok) {
         ok = !count && m.op != IMPORT_EXTERNAL && local_render(display,&m);
     }
@@ -201,10 +235,24 @@ static bool command(Run *r, DirectDisplay *display, int gl) {
 static bool next_frame(Run *r, unsigned frame) {
     WindowStep step = {.frame=frame};
     JNIEnv *env = r->env;
-    jintArray event = (*env)->CallObjectMethod(env,r->activity,r->poll_touch);
-    if ((*env)->ExceptionCheck(env)) return false;
+    jintArray event;
+    do {
+        event = (*env)->CallObjectMethod(env,r->activity,r->poll_touch);
+        if ((*env)->ExceptionCheck(env)) return false;
+        if (!event && r->live) {
+            logs(r);
+            if (!alive(r)) return false;
+        }
+    } while (!event && r->live);
+    r->touched = event != NULL;
     if (event) {
-        if ((*env)->GetArrayLength(env,event) != 3) return false;
+        int length = (*env)->GetArrayLength(env,event);
+        if (r->live && !length) {
+            (*env)->DeleteLocalRef(env,event);
+            r->stopped = true;
+            return true;
+        }
+        if (length != 3) return false;
         jint fields[3];
         (*env)->GetIntArrayRegion(env,event,0,3,fields);
         (*env)->DeleteLocalRef(env,event);
@@ -237,17 +285,36 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     if (!valid || !direct_command(display,&post)) return false;
     uint64_t hash, expected=14695981039346656037ull;
     memcpy(&hash,post.a+2,sizeof(hash));
-    unsigned left=frame*5 % 400, top=80 + frame*7 % 640;
-    for (unsigned y=0;y<HEIGHT;y++) for (unsigned x=0;x<WIDTH;x++) {
-        unsigned pixel = y < 48 ? 0xffc06000u + frame : 0xff302010u;
-        if (x>=left && x<left+80 && y>=top && y<top+80) pixel=0xff60e040u;
-        if (r->pressed) {
-            int dx=(int)x-r->px, dy=(int)y-r->py;
-            if (dx*dx+dy*dy <= 32*32) pixel=0xff40c0ffu;
+    if (r->sketch) {
+        // Producer waits for our step: the sampled buffer cannot be rewritten
+        // between guest SF import, GPU completion and the input/output check.
+        AHardwareBuffer *input = r->windows[r->sampled];
+        if (!direct_checksum(input, &expected)) return false;
+        if (!r->live && (!frame || r->touched || frame+1 == FRAME_COUNT)) {
+            // Three points on the fixture stroke, away from the progress strip.
+            void *address = NULL;
+            if (AHardwareBuffer_lock(input,AHARDWAREBUFFER_USAGE_CPU_READ_RARELY,-1,NULL,&address)) return false;
+            const uint32_t *pixels = address;
+            unsigned stride = r->inputs[r->sampled].info.stride;
+            dprintf(r->journal,"ink frame=%u pixels=%08x,%08x,%08x\n",frame,
+                    pixels[200*stride+120],pixels[300*stride+240],pixels[600*stride+240]);
+            if (AHardwareBuffer_unlock(input,NULL)) return false;
         }
-        expected=(expected ^ pixel)*1099511628211ull;
+    } else {
+        unsigned left=frame*5 % 400, top=80 + frame*7 % 640;
+        for (unsigned y=0;y<HEIGHT;y++) for (unsigned x=0;x<WIDTH;x++) {
+            unsigned pixel = y < 48 ? 0xffc06000u + frame : 0xff302010u;
+            if (x>=left && x<left+80 && y>=top && y<top+80) pixel=0xff60e040u;
+            if (r->pressed) {
+                int dx=(int)x-r->px, dy=(int)y-r->py;
+                if (dx*dx+dy*dy <= 32*32) pixel=0xff40c0ffu;
+            }
+            expected=(expected ^ pixel)*1099511628211ull;
+        }
     }
     if (hash!=expected) LOG("mismatch frame=%u slot=%u hash=%llx want=%llx",frame,p.info.slot,(unsigned long long)hash,(unsigned long long)expected);
+    if (!r->live || !frame) dprintf(r->journal,"HWC frame=%u slot=%u latch=%lld hash=%llx\n",
+            frame,p.info.slot,(long long)direct_latch(display),(unsigned long long)hash);
     Packet reply = {.type=COMPLETE,.sequence=frame,.info.slot=p.info.slot};
     return hash==expected && send_packet(hwc,&reply,NULL,0);
 }
@@ -259,7 +326,8 @@ static bool render(Run *r,DirectDisplay *display) {
     unsigned ready=0, frame=0, commands=0;
     struct timespec start, now;
     clock_gettime(CLOCK_MONOTONIC,&start);
-    while (commands<65536) {
+    unsigned last_commands=0;
+    while (commands-last_commands<65536) {
         clock_gettime(CLOCK_MONOTONIC,&now);
         if (now.tv_sec-start.tv_sec > 25) break;
         if (!alive(r) || TEMP_FAILURE_RETRY(poll(p,5,100))<0) return false;
@@ -268,13 +336,23 @@ static bool render(Run *r,DirectDisplay *display) {
         if (p[2].revents && !property(r,&ready)) return false;
         if (p[1].revents) {
             if (!present(r,display,frame)) { LOG("present failed frame=%u",frame); return false; }
-            if (++frame == FRAME_COUNT) {
+            ++frame;
+            if (!r->live && frame == FRAME_COUNT) {
+                dprintf(r->journal,"window inputs=%u used=%#x imports=%u\n",r->allocated,r->used,r->imports);
                 LOG("window inputs=%u used=%#x imports=%u",r->allocated,r->used,r->imports);
                 if (__builtin_popcount(r->used)<2 || r->imports<FRAME_COUNT) return false;
                 LOG("verified frames=%u commands=%u",frame,commands);
                 return true;
             }
             if (!next_frame(r,frame)) return false;
+            if (r->stopped) {
+                LOG("interactive closed frames=%u",frame);
+                return true;
+            }
+            if (r->live) {
+                last_commands=commands;
+                clock_gettime(CLOCK_MONOTONIC,&start);
+            }
         }
         if (p[0].revents) {
             ++commands;
@@ -285,8 +363,8 @@ static bool render(Run *r,DirectDisplay *display) {
 }
 
 JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_MainActivity_run(
-        JNIEnv *env,jobject self,jobject surface,jstring root) {
-    Run r = {.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
+        JNIEnv *env,jobject self,jobject surface,jstring root,jboolean sketch,jboolean live) {
+    Run r = {.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
     memset(r.pair,-1,sizeof(r.pair));
     bool ok=false;
     ANativeWindow *window=ANativeWindow_fromSurface(env,surface);
@@ -296,9 +374,18 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_MainActivity_run(
     r.poll_touch=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"pollTouch","()[I");
     REQUIRE(r.poll_touch);
     r.dir=open(r.root,O_DIRECTORY|O_RDONLY|O_CLOEXEC);
+    if (sketch) {
+        int fd = openat(r.dir, "data/bootclasspath", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        REQUIRE(fd >= 0);
+        ssize_t n = TEMP_FAILURE_RETRY(read(fd, r.boot, sizeof(r.boot)));
+        close(fd);
+        REQUIRE(n > 14 && n < (ssize_t)sizeof(r.boot) && !strncmp(r.boot, "BOOTCLASSPATH=", 14));
+    }
     r.prop=service_socket(r.root,"property_service",SOCK_STREAM);
     r.logdw=service_socket(r.root,"logdw",SOCK_DGRAM);
     r.log=openat(r.dir,"data/guest.log",O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
+    r.journal=openat(r.dir,"data/presents.log",O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
+    REQUIRE(r.journal>=0 && (!live || sketch));
     REQUIRE(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,r.pair[SM]));
     REQUIRE(r.dir>=0 && r.prop>=0 && r.logdw>=0 && r.log>=0 && managers(&r));
     for (int i=ALLOC;i<CHILDREN;++i) if (channel[i])
@@ -318,6 +405,7 @@ done:
     }
     if (r.logdw>=0) { logs(&r); close(r.logdw); }
     if (r.log>=0) close(r.log);
+    if (r.journal>=0) close(r.journal);
     if (r.dir>=0) close(r.dir);
     if (r.prop>=0) close(r.prop);
     if (r.root) (*env)->ReleaseStringUTFChars(env,root,r.root);

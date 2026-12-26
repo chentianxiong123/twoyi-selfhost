@@ -82,7 +82,7 @@ static bool seal(DirectDisplay *d, unsigned slot, GLuint fbo, GLuint texture) {
 
 // Test-only CPU read of the same AHB, never used to construct the displayed
 // image. Only the 64-bit result travels back to the HWC verifier.
-static bool checksum(AHardwareBuffer *buffer, uint64_t *value) {
+bool direct_checksum(AHardwareBuffer *buffer, uint64_t *value) {
     AHardwareBuffer_Desc desc;
     AHardwareBuffer_describe(buffer, &desc);
     void *address = NULL;
@@ -109,7 +109,7 @@ static bool post(DirectDisplay *d, RenderMessage *m) {
     unsigned n = m->a[0], slot = m->a[1];
     uint64_t hash;
     if (n != d->sequence || slot >= SLOT_COUNT || (int)slot != d->sealed ||
-        !checksum(d->buffers[slot], &hash)) return false;
+        !direct_checksum(d->buffers[slot], &hash)) return false;
     ASurfaceTransaction *tx = ASurfaceTransaction_create();
     if (!tx) return false;
     ASurfaceTransaction_setBuffer(tx, d->layer, d->buffers[slot], -1);
@@ -140,6 +140,8 @@ static bool post(DirectDisplay *d, RenderMessage *m) {
                         n, slot, (long long)d->latch, (unsigned long long)hash);
     return true;
 }
+
+int64_t direct_latch(const DirectDisplay *d) { return d->latch; }
 
 bool direct_command(DirectDisplay *d, RenderMessage *m) {
     if (!d || m->size) return false;

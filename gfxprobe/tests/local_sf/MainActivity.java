@@ -12,10 +12,12 @@ import java.util.zip.*;
 
 public final class MainActivity extends Activity implements SurfaceHolder.Callback {
     static { System.loadLibrary("localsf"); }
-    private native boolean run(Surface window, String root);
+    private static native boolean rememberMainStack();
+    private native boolean run(Surface window, String root, boolean sketch, boolean live);
     private static final java.util.concurrent.atomic.AtomicBoolean running =
             new java.util.concurrent.atomic.AtomicBoolean();
-    private boolean started;
+    private boolean started, live, sketch;
+    private volatile boolean closed;
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
     private SurfaceView view;
     private boolean verifyTouch;
@@ -41,6 +43,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             action = MotionEvent.ACTION_CANCEL;
         }
         touches.addLast(new int[]{action, x, y});
+        notifyAll();
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) pointer = -1;
         return true;
     }
@@ -59,12 +62,28 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 }
             });
         }
-        return touches.pollFirst();
+        if (live && !closed && touches.isEmpty()) {
+            try { wait(200); } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                closed = true;
+            }
+        }
+        return closed && live ? new int[0] : touches.pollFirst();
     }
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (android.content.Intent.ACTION_MAIN.equals(getIntent().getAction())) {
+            try (ZipFile archive = new ZipFile(new File(getFilesDir(), "local-sf.zip"))) {
+                live = archive.getEntry("data/sketch.apk") != null;
+            } catch (IOException e) {
+                android.widget.Toast.makeText(this, "请先准备客体运行文件", android.widget.Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            }
+        } else live = getIntent().getBooleanExtra("live", false);
+        sketch = live || getIntent().getBooleanExtra("sketch", false);
+        if (!live) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         verifyTouch = getIntent().getBooleanExtra("verifyTouch", false);
         view = new SurfaceView(this) {
             @Override protected void onMeasure(int width, int height) {
@@ -87,7 +106,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                     java.nio.file.Files.delete(path);
             }
         }
-        for (String dir : new String[]{"dev/socket", "dev/vbinder", "dev/hwbinder", "tmp", "data/anr"})
+        for (String dir : new String[]{"dev/socket", "dev/vbinder", "dev/hwbinder", "tmp", "data/anr", "data/dalvik-cache/arm64", "data/misc/apexdata/com.android.art/dalvik-cache/arm64"})
             if (!new File(root, dir).mkdirs()) throw new IOException(dir);
         // The debug runner stages this archive once via run-as. No arbitrary
         // root or executable name is accepted from an activity intent.
@@ -110,21 +129,41 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         return root;
     }
     @Override public void surfaceCreated(SurfaceHolder holder) {
-        if (started || !running.compareAndSet(false, true)) return;
+        if (started || isFinishing() || isDestroyed() || !holder.getSurface().isValid()) return;
+        if (!running.compareAndSet(false, true)) {
+            view.postDelayed(() -> surfaceCreated(holder), 150);
+            return;
+        }
+        if (!rememberMainStack()) {
+            running.set(false);
+            Log.e("ACLocal", "FAIL prepare main stack");
+            return;
+        }
         started = true;
+        closed = false;
         Surface surface = holder.getSurface();
         new Thread(() -> {
             try {
                 File root = prepare();
+                if (closed) return;
                 Log.i("ACLocal", "root=" + root + " uid=" + android.os.Process.myUid());
-                Log.i("ACLocal", run(surface, root.getPath()) ? "PASS local SF" : "FAIL local SF");
+                Log.i("ACLocal", run(surface, root.getPath(), sketch, live) ? "PASS local SF" : "FAIL local SF");
             } catch (Exception e) { Log.e("ACLocal", "FAIL prepare", e); }
             finally {
                 running.set(false);
-                runOnUiThread(() -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+                runOnUiThread(() -> {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    started = false;
+                    if (closed && live) surfaceCreated(view.getHolder());
+                });
             }
         }, "LocalSF").start();
     }
     @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int height) {}
-    @Override public void surfaceDestroyed(SurfaceHolder h) {}
+    @Override public synchronized void surfaceDestroyed(SurfaceHolder h) {
+        closed = true;
+        touches.clear();
+        pointer = -1;
+        notifyAll();
+    }
 }

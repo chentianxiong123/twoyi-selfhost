@@ -22,6 +22,25 @@
 
 ## 真机本地 Android 13 SurfaceFlinger（兼容镜像）
 
+**当前可直接使用：客体 ART 画板。** [真机记录](evidence/2026-12-26-marble-local-sketch.txt) · [客体 Java 源码](tests/local_sf/sketch/Sketch.java)。`app_process64` 在第 5 号子进程从 `CLASSPATH=/data/sketch.apk` 执行 `Sketch.main()`。宿主 APK 不含该 DEX。画板在客体内用 Android `SurfaceControl` 建窗口，`Bitmap` 保存笔迹，`Surface.lockCanvas()` 绘制，`unlockCanvasAndPost()` 交给同一客体 SurfaceFlinger。宿主只负责输入转发、缓冲与渲染桥接、呈现和校验。当前是独立签名 APK 的 Java 入口，未走包管理安装、ActivityThread 或 WMS。
+
+```sh
+# 在 gfxprobe/ 下。先构建两个 APK，再打入客体所需文件。
+root=~/android-container-reference/guest13/erofs_out
+bash tests/build_hidl.sh "$root"
+bash tests/local_sf/build.sh
+python3 tests/local_sf/pack.py "$root" --sketch
+python3 tests/local_sf/run.py "$serial" --sketch --touch
+```
+
+跑完从手机桌面打开「安卓容器 · 本机合成」即可离线画图。顶栏四色切换画笔，右上角 × 清空。交互版首帧后仅随触控提交，失去 Surface 后回收，重开是空白画板。实测系统 `input swipe` 在手机屏幕留下笔迹，`input tap` 清除；空闲停刷、返回回收通过。该输入经过宿主 Android 的 View 和私有事件通道，没有客体 InputFlinger。未测试物理手指。
+
+自动模式独立运行 180 帧，进度条标识序号。每帧比对被采样窗口与合成输出的有效 RGBA 哈希，并验证笔迹起点、中点、终点及最后一帧留存。`files/r/data/presents.log` 保留角色 PID、帧号、输出槽、latch 时间和哈希，避免 logcat 丢行。已有对应 APK 和私有压缩包时可加 `--staged`。原生模式重新投放的压缩包不含 ART，桌面入口相应恢复为原生窗口。
+
+打包器按 Android 13 镜像的 `bootclasspath.pb` 片段选出 31 个 JAR，补齐 ART、ICU、框架 JNI 和公开预加载库。此路径关闭 JIT，不带预编译 boot image，ART 回退到直接加载 DEX。JNI 启动线程 fork 后，仅客体 ART 子进程使用其继承的主线程栈副本，以满足 ART 主栈边界检查。仍依赖下列兼容镜像组件。
+
+### 原生窗口对照
+
 2026-12-26，marble 普通应用域已从[移动静态图层](evidence/2026-12-26-marble-local-sf.txt)推进到[原生窗口持续提交](evidence/2026-12-26-marble-local-window.txt)。guest `ANativeWindow` 每帧重写 480×800 RGBA 内容。实测 3 块输入缓冲（stride 768 像素），180 次导入、7,976 条渲染指令、180 帧输出逐一匹配，两个输出槽交替呈现，首末 latch 相隔 7.64 秒。7 个 guest 子进程与 APK 同属 `untrusted_app`，结束时由父进程全部回收。ADB 只安装、投放私有文件、启动和读结果，不转发图形指令。手机不需要 root，测试只写 `/data`。
 
 [触控回传实测](evidence/2026-12-26-marble-local-touch.txt)：手机 `SurfaceView` 等比显示窗口，把单指 `MotionEvent` 映射到 480×800 坐标。每个已呈现帧最多放行一条事件，连续移动合并，只跟踪第一个手指。guest 通过私有场景通道接收动作和坐标，自行绘制触点。对照无输入的同帧输出，按下、拖动和左上角按下的图像发生变化，抬起和取消后恢复一致。该轮由应用内视图派发测试事件，未接 guest InputFlinger、WindowManager 或普通 APK 的输入队列。
@@ -45,7 +64,7 @@ python3 tests/local_sf/run.py "$serial" --touch
 - `sf-scene` 用 `SurfaceComposerClient` 创建 BufferQueue 窗口，`ANativeWindow_lock` 按行距写入带帧标记的画面，再 `unlockAndPost`。自研 gralloc 按需向宿主借用最多四块线性 AHB；仅在逐行验证唯一 dma-buf 与 NDK 视图一致后才交付 FD。guest CPU 映射读写使用 DMA_BUF 同步。SF 的 GLES RenderEngine 经自研驱动发送句柄与 FD，宿主核对设备号、inode 和布局，在 Adreno 上从同一 AHB 采样，窗口像素不经过指令通道。
 - 输出槽的 memfd 仅用于标识，实际合成写入另两块 AHB。只有独立 HWC 提交通过序号、布局和 inode 检查，宿主才将已封存的同槽 AHB 交给 SurfaceControl。逐帧读回有效像素计算校验值，并等待 present 和可用的 release fence，匹配后放行下一帧。验证含 CPU 写入、读回和同步等待，不等同于整屏截图或性能基准。
 
-当前是受控的原生窗口，仍受下文 GLES2 子集和同步封存限制。未启动 zygote、system_server、桌面或普通 APK 窗口。
+两种窗口仍受下文 GLES2 子集和同步封存限制。尚未启动 zygote、system_server、桌面或普通 Activity。
 
 ## Android 13 图形服务联调（电脑）
 

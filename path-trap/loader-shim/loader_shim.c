@@ -1629,8 +1629,9 @@ static void select_interpreter(const struct image *main_img) {
 /* Build guest argv/stack and jump into the linker. Never returns on success.
  * Exported for the Android JNI probe: the fork child calls it directly, so no
  * execve(2) of an app-data ELF is needed (Android blocks that on Enforcing). */
-int shim_run_root(const char *root, const char *exe_rel_in,
-                         int nargs, char **nargv, char **envp) {
+int shim_run_root_on_stack(const char *root, const char *exe_rel_in,
+                           int nargs, char **nargv, char **envp, void *stack_top, size_t available) {
+    if (stack_top && available < STACK_SIZE) return -1;
     const char *rp = getenv("SHIM_REPORT");
     link_copy_enabled = getenv("SHIM_LINK_COPY") != NULL;
     if (rp && report_fd < 0) {
@@ -1769,9 +1770,9 @@ int shim_run_root(const char *root, const char *exe_rel_in,
 
     uintptr_t sp;
     /* ART derives the main thread bounds from /proc/self/stat. Keep the
-       standalone handoff on that thread's real stack. JNI and repeated
-       handoffs have different stack budgets and retain separate mappings. */
-    void *initial = NULL;
+       standalone handoff on that thread's real stack. A forked JNI worker
+       can supply the now-unused child copy of the original main stack. */
+    void *initial = stack_top ? (char *)stack_top - STACK_SIZE : NULL;
 #ifndef SHIM_LIB
     if (getenv("SHIM_MAIN_STACK")) initial = __builtin_alloca(STACK_SIZE);
 #endif
@@ -1800,6 +1801,11 @@ int shim_run_root(const char *root, const char *exe_rel_in,
         }
     }
     jump_to(sp, jump_entry);
+}
+
+int shim_run_root(const char *root, const char *exe_rel_in,
+                  int nargs, char **nargv, char **envp) {
+    return shim_run_root_on_stack(root, exe_rel_in, nargs, nargv, envp, NULL, 0);
 }
 
 struct shim_dirent64 {

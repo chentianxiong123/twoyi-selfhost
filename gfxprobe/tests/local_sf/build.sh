@@ -24,3 +24,14 @@ fi
 "$bt/apksigner" sign --ks out/debug.keystore --ks-pass pass:android --key-pass pass:android \
     --out "$out/localsf.apk" "$out/aligned.apk"
 "$bt/apksigner" verify "$out/localsf.apk"
+# Compile and sign the guest separately. Its DEX never enters the host APK.
+sketch=$out/sketch
+mkdir -p "$sketch/classes"
+"$bt/aapt2" link -o "$sketch/base.apk" --manifest tests/local_sf/sketch/AndroidManifest.xml -I "$jar"
+javac --release 11 -classpath "$jar" -d "$sketch/classes" tests/local_sf/sketch/Sketch.java
+"$bt/d8" --min-api 30 --lib "$jar" --output "$sketch" "$sketch"/classes/io/androidcontainer/sketch/*.class
+(cd "$sketch" && zip -q -0 base.apk classes.dex)
+"$bt/zipalign" -f 4 "$sketch/base.apk" "$sketch/aligned.apk"
+"$bt/apksigner" sign --ks out/debug.keystore --ks-pass pass:android --key-pass pass:android \
+    --out "$out/sketch.apk" "$sketch/aligned.apk"
+"$bt/apksigner" verify "$out/sketch.apk"

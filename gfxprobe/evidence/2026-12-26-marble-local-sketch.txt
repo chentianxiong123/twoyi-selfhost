@@ -1,0 +1,73 @@
+Android 13 marble / app-private guest ART + SurfaceFlinger / --sketch --touch
+Performing Streamed Install
+Success
+Stopping: io.androidcontainer.localsf
+Starting: Intent { cmp=io.androidcontainer.localsf/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: io.androidcontainer.localsf/.MainActivity
+TotalTime: 209
+WaitTime: 212
+Complete
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 8723 25365 17512100 47636 do_sys_poll 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 8724 25365 17570044 49756 do_epoll_wait 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 8733 25365 17338336 48608 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 8734 25365 17378548 49908 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 8744 25365 17356956 48348 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 8749 25365 18533180 161116 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 8755 25365 17744548 62164 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 25365 1202 6567160 140728 do_epoll_wait 0 S io.androidcontainer.localsf
+root=/data/user/0/io.androidcontainer.localsf/files/r uid=10233
+12-26 15:30:56.048 25365  8659 I ACLocal : role=0 pid=8723 system/bin/servicemanager
+12-26 15:30:56.052 25365  8659 I ACLocal : role=1 pid=8724 system/bin/hwservicemanager
+12-26 15:30:56.062 25365  8659 I ACLocal : manager ready mask=3
+12-26 15:30:56.068 25365  8659 I ACLocal : role=2 pid=8733 vendor/bin/hw/android.hardware.graphics.allocator@2.0-service
+12-26 15:30:56.072 25365  8659 I ACLocal : role=3 pid=8734 vendor/bin/hw/android.hardware.graphics.composer@2.1-service
+12-26 15:30:56.076 25365  8659 I ACLocal : role=4 pid=8744 vendor/bin/hw/android.hardware.configstore@1.1-service
+12-26 15:30:56.080 25365  8659 I ACLocal : role=5 pid=8749 system/bin/app_process64
+12-26 15:30:56.085 25365  8659 I ACLocal : role=6 pid=8755 system/bin/surfaceflinger
+12-26 15:30:56.119 25365  8659 I ACRender: Render host: Adreno (TM) 725 / OpenGL ES 3.2 V@0615.50 (GIT@5e81ec0141, Icc5bd9b9d5, 1667818169) (Date:11/07/22)
+12-26 15:30:56.135 25365  8659 I ACLocal : loan slot=0 stride=512 inode=684191
+12-26 15:30:56.135 25365  8659 I ACLocal : loan slot=1 stride=512 inode=682704
+12-26 15:30:56.618 25365  8659 I ACLocal : loan slot=4 stride=768 inode=253200
+12-26 15:30:56.666 25365  8659 I ACRender: HWC frame=0 slot=1 latch=200525581755482 hash=6422a093c2615828
+12-26 15:30:56.669 25365  8659 I ACLocal : loan slot=5 stride=768 inode=253202
+12-26 15:30:56.700 25365  8659 I ACRender: HWC frame=1 slot=0 latch=200525614973607 hash=e0b8f0f8eb8d1300
+12-26 15:30:56.736 25365  8659 I ACLocal : loan slot=6 stride=768 inode=253204
+12-26 15:31:01.144 25365  8659 I ACRender: HWC frame=90 slot=1 latch=200530059240741 hash=939062d3fffedf25
+12-26 15:31:05.053 25365  8659 I ACRender: HWC frame=179 slot=0 latch=200533968609073 hash=fddcbe8139589f9d
+12-26 15:31:05.055 25365  8659 I ACLocal : window inputs=3 used=0x7 imports=180
+12-26 15:31:05.055 25365  8659 I ACLocal : verified frames=180 commands=7976
+12-26 15:31:05.093 25365  8659 I ACLocal : PASS local SF
+AndroidRuntime: Calling main entry io.androidcontainer.sketch.Sketch
+Registry: add SurfaceFlinger pid=8755 expected=8755 uid=10233
+Registry: add SurfaceFlingerAIDL pid=8755 expected=8755 uid=10233
+GraphicsPolicy: android.permission.ACCESS_SURFACE_FLINGER pid=8749 uid=10233 allowed=1
+GraphicsPolicy: android.permission.INTERNAL_SYSTEM_WINDOW pid=0 uid=10233 allowed=0
+PASS: 180 window imports, 3 inputs used, 180 distinct output hashes
+PASS: pen down, segment midpoint, up endpoint and retained ink through frame 179
+PASS: view MotionEvent -> guest window -> verified output [(2, 'c7589e579d3fddf3'), (3, '26a7697530e8477c'), (4, '99e72b1c720d8f35'), (5, 'ceaa06d60f51904d'), (6, 'aa31280ccf5123c5')]
+Sketch: vm=2.1.0 classpath=/data/sketch.apk
+Sketch: Canvas posted=1
+Window: touch frame=2 action=1 x=120 y=200
+Window: touch frame=3 action=3 x=360 y=400
+Window: touch frame=4 action=2 x=240 y=600
+Window: touch frame=5 action=1 x=0 y=0
+Window: touch frame=6 action=4 x=0 y=0
+Sketch: Canvas posted=180
+libEGL D 12-26 07:30:56  8755  8755] loaded /vendor/lib64/egl/libGLES_container.so
+RenderEngine I 12-26 07:30:56  8755  8755] renderer  : Adreno (TM) 725
+SurfaceFlinger I 12-26 07:30:56  8755  8755] Active display is 0
+PASS: 180 alternating presents, increasing latch times, seven guest children reaped
+
+Separate interactive launcher run (no --touch, no 180-frame clock):
+Android input swipe from guest (120,200) to (360,600), 650 ms. Checked the
+foreground app and the scaled screen crop: green ink at (240,400) after up.
+Android input tap at guest (432,48) cleared it. No additional presents in a
+1.2 s idle sample. BACK left only the host before runner cleanup. Not a
+physical finger test; no guest InputFlinger, ActivityManager or WMS.
+12-26 15:39:32.935 32326 13103 I ACLocal : role=5 pid=13190 system/bin/app_process64
+12-26 15:39:32.940 32326 13103 I ACLocal : role=6 pid=13191 system/bin/surfaceflinger
+12-26 15:39:40.340 32326 13103 I ACRender: HWC frame=17 slot=0 latch=200863980948217 hash=57d8d4763ea4586c
+12-26 15:39:45.154 32326 13103 I ACLocal : interactive closed frames=18
+12-26 15:39:45.205 32326 13103 I ACLocal : PASS local SF
