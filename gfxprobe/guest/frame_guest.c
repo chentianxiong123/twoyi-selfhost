@@ -9,28 +9,6 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-// RGBA8888, little endian. A moving disc and eight sequence bits distinguish
-// stale slots, flipped images and solid-color fallbacks on the actual display.
-static void paint(uint32_t *pixels, size_t stride, unsigned frame) {
-    int phase = frame % 180;
-    int cx = 38 + 2 * (phase <= 90 ? phase : 180 - phase);
-    for (int row = 0; row < HEIGHT; ++row) {
-        int y = row * 256 / HEIGHT;
-        for (int col = 0; col < WIDTH; ++col) {
-            int x = col * 256 / WIDTH;
-            uint32_t color = 0xff302015;
-            if (y >= 24 && y < 48 && x % 32 >= 4 && x % 32 < 28)
-                color = (frame >> (x / 32)) & 1 ? 0xffd6e344 : 0xff604433;
-            if (y >= 124 && y < 132) color = 0xff604433;
-            int dx = x - cx, dy = y - 128;
-            if (dx * dx + dy * dy < 28 * 28) color = 0xffd6e344;
-            if (y >= 208 && y < 224 && x < (int)((frame + 1) * 256 / FRAME_COUNT))
-                color = 0xff529ffa;
-            pixels[row * stride + col] = color;
-        }
-    }
-}
-
 void ac_render_channel(int fd);
 
 static GLuint compile(GLenum type, const char *source) {
@@ -42,48 +20,70 @@ static GLuint compile(GLenum type, const char *source) {
     return ok ? shader : 0;
 }
 
-// The shader and geometry originate in the independent guest. Only GLES calls
-// cross the socket. The host does not know the pattern, colors or frame number
-// used by the shader. The green border must disappear after HWC cropping.
-static int render_overlay(int socket, BufferInfo info, unsigned sequence, unsigned tick) {
-    Packet draw = {.type = DRAW, .sequence = sequence, .overlay = info};
+// All scene content lives in the guest. Both programs target the same host
+// context; the host selects the imported AHB, never the program or geometry.
+// gl_FragCoord may be mediump. Promote before scaling and work in reduced
+// ratios to avoid a half-float overflow at x=256 or y=256.
+static const char base_shader[] =
+    "precision highp float; uniform float counter; void main(){"
+    "highp vec2 pos=gl_FragCoord.xy;"
+    "vec2 p=floor((floor(pos)*8.+.5)/vec2(15.,25.));"
+    "vec3 c=vec3(21.,32.,48.), dim=vec3(51.,68.,96.), cyan=vec3(68.,227.,214.);"
+    "float cell=mod(p.x,32.);"
+    "if(p.y>=24. && p.y<48. && cell>=4. && cell<28.)"
+    " c=mix(dim,cyan,mod(floor(counter/exp2(floor(p.x/32.))),2.));"
+    "if(p.y>=124. && p.y<132.) c=dim;"
+    "vec2 d=p-vec2(38.+2.*min(counter,180.-counter),128.);"
+    "if(dot(d,d)<784.) c=cyan;"
+    "if(p.y>=208. && p.y<224. && p.x<floor(((counter+1.)*64.+.5)/45.)) c=vec3(250.,159.,82.);"
+    "gl_FragColor=vec4(c/255.,1.); }";
+static const char overlay_shader[] =
+    "precision highp float; uniform float counter; void main(){"
+    "float cell=floor((gl_FragCoord.x-32.)/24.);"
+    "float bit=mod(floor(counter/exp2(cell)),2.);"
+    "gl_FragColor=vec4(mix(vec3(210.,50.,180.),vec3(240.,220.,50.),bit)/255.,1.); }";
+
+typedef struct { GLuint id; GLint counter; } Program;
+static bool link_program(Program *p, const char *fragment) {
+    GLuint vs = compile(GL_VERTEX_SHADER,
+        "attribute vec2 position; void main(){ gl_Position=vec4(position,0.,1.); }");
+    GLuint fs = compile(GL_FRAGMENT_SHADER, fragment);
+    if (!vs || !fs) return false;
+    p->id = glCreateProgram();
+    glAttachShader(p->id, vs); glAttachShader(p->id, fs);
+    glBindAttribLocation(p->id, 0, "position");
+    glLinkProgram(p->id);
+    GLint ok = 0;
+    glGetProgramiv(p->id, GL_LINK_STATUS, &ok);
+    if (!ok) return false;
+    glDeleteShader(vs); glDeleteShader(fs);
+    p->counter = glGetUniformLocation(p->id, "counter");
+    return p->counter >= 0;
+}
+
+static int render_layer(int socket, BufferInfo info, unsigned sequence) {
+    Packet draw = {.type = DRAW, .sequence = sequence, .info = info};
     if (!send_packet(socket, &draw, NULL, 0)) return -1;
-    static GLint counter;
-    if (!tick) {
-        ac_render_channel(socket);
-        GLuint vs = compile(GL_VERTEX_SHADER,
-            "attribute vec2 position; void main(){ gl_Position=vec4(position,0.,1.); }");
-        GLuint fs = compile(GL_FRAGMENT_SHADER,
-            "precision highp float; uniform float counter; void main(){"
-            "float cell=floor((gl_FragCoord.x-32.)/24.);"
-            "float bit=mod(floor(counter/exp2(cell)),2.);"
-            "gl_FragColor=vec4(mix(vec3(210.,50.,180.),vec3(240.,220.,50.),bit)/255.,1.); }");
-        if (!vs || !fs) return -1;
-        GLuint program = glCreateProgram();
-        glAttachShader(program, vs); glAttachShader(program, fs);
-        glBindAttribLocation(program, 0, "position");
-        glLinkProgram(program);
-        GLint ok = 0;
-        glGetProgramiv(program, GL_LINK_STATUS, &ok);
-        if (!ok) return -1;
-        glDeleteShader(vs); glDeleteShader(fs);
-        glUseProgram(program);
-        counter = glGetUniformLocation(program, "counter");
-        if (counter < 0) return -1;
-        glViewport(0, 0, OVERLAY_W, OVERLAY_H);
-        glEnableVertexAttribArray(0);
-    }
-    const GLfloat quad[] = {-.75f,-.75f, .75f,-.75f, -.75f,.75f, .75f,.75f};
+    static Program programs[2];
+    bool overlay = info.slot >= SLOT_COUNT;
+    Program *program = &programs[overlay];
+    if (!program->id && !link_program(program, overlay ? overlay_shader : base_shader)) return -1;
+    glUseProgram(program->id);
+    glViewport(0, 0, info.width, info.height);
+    glEnableVertexAttribArray(0);
+    // Green must be invisible after the crop; the base covers its full slot.
+    if (overlay) { glClearColor(0, 1, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
+    GLfloat r = overlay ? .75f : 1.f;
+    const GLfloat quad[] = {-r,-r, r,-r, -r,r, r,r};
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, quad);
-    glClearColor(0, 1, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
-    glUniform1f(counter, (GLfloat)tick);
+    glUniform1f(program->counter, (GLfloat)(overlay ? sequence / 2 : sequence));
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glFlush();
     Packet reply;
     int fds[MAX_FDS];
     int n = receive_packet(socket, &reply, fds);
     if (n == 1 && reply.type == DRAW_FENCE && reply.sequence == sequence &&
-        reply.overlay.slot == info.slot) return fds[0];
+        reply.info.slot == info.slot) return fds[0];
     for (int i = 0; i < n; ++i) close(fds[i]);
     return -1;
 }
@@ -155,8 +155,7 @@ int main(int argc, char **argv) {
     for (unsigned i = 0; i < POOL_SIZE; ++i) {
         int width = i < SLOT_COUNT ? WIDTH : OVERLAY_W;
         int height = i < SLOT_COUNT ? HEIGHT : OVERLAY_H;
-        int usage = GRALLOC_USAGE_HW_COMPOSER |
-                    (i < SLOT_COUNT ? GRALLOC_USAGE_SW_WRITE_OFTEN : GRALLOC_USAGE_HW_RENDER);
+        int usage = GRALLOC_USAGE_HW_COMPOSER | GRALLOC_USAGE_HW_RENDER;
         int stride;
         if (allocator->alloc(allocator, width, height, FORMAT_RGBA8888, usage, &targets[i], &stride) ||
             gralloc->validateBufferSize(gralloc, targets[i], width, height, FORMAT_RGBA8888,
@@ -164,17 +163,18 @@ int main(int argc, char **argv) {
         info[i] = (BufferInfo){i, width, height, stride, FORMAT_RGBA8888};
         if (memcmp(targets[i]->data + 1, &info[i], sizeof(info[i]))) return 108;
     }
+    ac_render_channel(socket);
     for (unsigned n = 0; n < FRAME_COUNT; ++n) {
         unsigned i = n % SLOT_COUNT;
-        void *pixels = NULL;
-        if (gralloc->lock(gralloc, targets[i], GRALLOC_USAGE_SW_WRITE_OFTEN,
-                          0, 0, WIDTH, HEIGHT, &pixels) || !pixels) return 113;
-        paint(pixels, info[i].stride, n);
-        if (gralloc->unlock(gralloc, targets[i]) || buffer(dev, 0, base, targets[i], -1)) return 114;
+        int base_fence = render_layer(socket, info[i], n);
+        if (base_fence < 0) return 113;
+        int base_rc = buffer(dev, 0, base, targets[i], base_fence);
+        close(base_fence);
+        if (base_rc) return 114;
         if (n < 160 && !(n % 2)) {
             unsigned tick = n / 2, j = SLOT_COUNT + tick % SLOT_COUNT;
             int left = 30 + 2 * (int)tick;
-            int fence = render_overlay(socket, info[j], n, tick);
+            int fence = render_layer(socket, info[j], n);
             if (fence < 0) return 112;
             int rc = frame(dev, 0, overlay, (hwc_rect_t){left, 180, left + 240, 280});
             if (!rc) rc = buffer(dev, 0, overlay, targets[j], fence);

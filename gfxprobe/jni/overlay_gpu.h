@@ -3,7 +3,7 @@
 #include <android/hardware_buffer.h>
 
 typedef struct OverlayGpu OverlayGpu;
-OverlayGpu *open_gpu(AHardwareBuffer *const buffers[SLOT_COUNT]);
+OverlayGpu *open_gpu(AHardwareBuffer *const buffers[POOL_SIZE]);
 void close_gpu(OverlayGpu *gpu);
 // Execute guest GLES into a borrowed slot. Caller owns the native fence, never wait
 // here: the compositor consumes it together with the rendered buffer.

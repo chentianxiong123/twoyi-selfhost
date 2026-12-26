@@ -153,12 +153,11 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
     AHardwareBuffer_Desc desc = {.width = WIDTH, .height = HEIGHT, .layers = 1,
         .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
         .usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
-                 AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY};
+                 AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY | AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT};
     for (unsigned i = 0; i < POOL_SIZE; ++i) {
         if (i == SLOT_COUNT) {
             desc.width = OVERLAY_W;
             desc.height = OVERLAY_H;
-            desc.usage |= AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT;
         }
         int rc = AHardwareBuffer_allocate(&desc, &buffers[i]);
         CHECK(!rc, "allocate slot=%u rc=%d", i, rc);
@@ -169,7 +168,7 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
         LOG("EXPORT slot=%u stride=%u inode=%llu bytes=%lld", i, slots[i].info.stride, (unsigned long long)slots[i].identity.st_ino,
             (long long)slots[i].identity.st_size);
     }
-    gpu = open_gpu(buffers + SLOT_COUNT);
+    gpu = open_gpu(buffers);
     CHECK(gpu, "GPU target import");
     int width = ANativeWindow_getWidth(window), height = ANativeWindow_getHeight(window);
     LOG("QUEUE guest=%d slots=%d stride=%u,%u size=%dx%d window=%dx%d", pid, POOL_SIZE,
@@ -189,29 +188,34 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
         int fds[MAX_FDS];
         int nfds = receive_packet(sockets[0], &frame, fds);
         CHECK(nfds >= 0, "receive frame=%u errno=%d", n, errno);
-        int rendered = -1;
-        if (frame.type == DRAW) {
+        if (frame.type != DRAW) for (int i = 0; i < nfds; ++i) close(fds[i]);
+        CHECK(frame.type == DRAW, "missing base draw seq=%u", n);
+        int overlay_slot = -1;
+        // Each frame must start with a base draw. At most one overlay draw may
+        // follow it, and neither producer can write a currently displayed slot.
+        for (unsigned layer = 0; layer < 2 && frame.type == DRAW; ++layer) {
             for (int i = 0; i < nfds; ++i) close(fds[i]);
-            unsigned id = frame.overlay.slot;
-            CHECK(!nfds && frame.sequence == n && id >= SLOT_COUNT && id < POOL_SIZE &&
-                  (int)id != active && !memcmp(&frame.overlay, &slots[id].info, sizeof(BufferInfo)),
+            unsigned id = frame.info.slot;
+            bool allowed = layer ? id >= SLOT_COUNT && id < POOL_SIZE && (int)id != active : id == index;
+            CHECK(!nfds && frame.sequence == n && allowed &&
+                  !memcmp(&frame.info, &slots[id].info, sizeof(BufferInfo)),
                   "invalid draw seq=%u slot=%u", n, id);
-            int fd = draw_gpu(gpu, id - SLOT_COUNT, sockets[0], &gl_draws);
-            CHECK(fd >= 0, "GPU draw/export seq=%u", n);
-            Packet reply = {.type = DRAW_FENCE, .sequence = n, .overlay.slot = id};
+            int fd = draw_gpu(gpu, id, sockets[0], &gl_draws);
+            CHECK(fd >= 0, "GPU draw/export seq=%u slot=%u", n, id);
+            Packet reply = {.type = DRAW_FENCE, .sequence = n, .info.slot = id};
             bool sent = check_sync(fd, &pending_export) && send_packet(sockets[0], &reply, &fd, 1);
             close(fd);
             CHECK(sent, "native sync export seq=%u errno=%d", n, errno);
             ++draws;
-            rendered = id;
+            if (layer) overlay_slot = id;
             nfds = receive_packet(sockets[0], &frame, fds);
             CHECK(nfds >= 0, "GPU response seq=%u errno=%d", n, errno);
         }
         bool valid = match_frame(&frame, fds, nfds, n, slots, active);
-        if (rendered >= 0) {
-            valid = valid && frame.action == UPDATE && frame.overlay.slot == (unsigned)rendered &&
-                    frame.fences == 2 && check_sync(fds[2], &pending_submit);
-        } else valid = valid && frame.action != UPDATE && !frame.fences;
+        if (overlay_slot >= 0) {
+            valid = valid && frame.action == UPDATE && frame.overlay.slot == (unsigned)overlay_slot &&
+                    frame.fences == 3 && check_sync(fds[2], &pending_submit) && check_sync(fds[3], &pending_submit);
+        } else valid = valid && frame.action != UPDATE && frame.fences == 1 && check_sync(fds[1], &pending_submit);
         ARect dst = {0};
         if (valid && (frame.action == UPDATE || frame.action == MOVE)) {
             Rect r = frame.dest;

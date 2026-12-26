@@ -11,7 +11,7 @@ struct OverlayGpu {
     EGLDisplay dpy;
     EGLContext context;
     EGLSurface surface;
-    GLuint framebuffers[SLOT_COUNT], colors[SLOT_COUNT];
+    GLuint framebuffers[POOL_SIZE], colors[POOL_SIZE];
     PFNEGLCREATESYNCKHRPROC create_sync;
     PFNEGLDESTROYSYNCKHRPROC destroy_sync;
     PFNEGLDUPNATIVEFENCEFDANDROIDPROC duplicate;
@@ -20,8 +20,8 @@ struct OverlayGpu {
 void close_gpu(OverlayGpu *g) {
     if (!g) return;
     if (g->context && eglGetCurrentContext() == g->context) {
-        glDeleteFramebuffers(SLOT_COUNT, g->framebuffers);
-        glDeleteRenderbuffers(SLOT_COUNT, g->colors);
+        glDeleteFramebuffers(POOL_SIZE, g->framebuffers);
+        glDeleteRenderbuffers(POOL_SIZE, g->colors);
         eglMakeCurrent(g->dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     }
     if (g->surface) eglDestroySurface(g->dpy, g->surface);
@@ -37,7 +37,7 @@ void close_gpu(OverlayGpu *g) {
                         __LINE__, eglGetError()); \
     close_gpu(g); return NULL; } } while (0)
 
-OverlayGpu *open_gpu(AHardwareBuffer *const buffers[SLOT_COUNT]) {
+OverlayGpu *open_gpu(AHardwareBuffer *const buffers[POOL_SIZE]) {
     OverlayGpu *g = calloc(1, sizeof(*g));
     if (!g) return NULL;
     g->dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -62,9 +62,9 @@ OverlayGpu *open_gpu(AHardwareBuffer *const buffers[SLOT_COUNT]) {
     g->destroy_sync = PROC(PFNEGLDESTROYSYNCKHRPROC, eglDestroySyncKHR);
     g->duplicate = PROC(PFNEGLDUPNATIVEFENCEFDANDROIDPROC, eglDupNativeFenceFDANDROID);
     REQUIRE(client && create && destroy && storage && g->create_sync && g->destroy_sync && g->duplicate);
-    glGenFramebuffers(SLOT_COUNT, g->framebuffers);
-    glGenRenderbuffers(SLOT_COUNT, g->colors);
-    for (unsigned i = 0; i < SLOT_COUNT; ++i) {
+    glGenFramebuffers(POOL_SIZE, g->framebuffers);
+    glGenRenderbuffers(POOL_SIZE, g->colors);
+    for (unsigned i = 0; i < POOL_SIZE; ++i) {
         EGLImageKHR image = create(g->dpy, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID,
                                    client(buffers[i]), NULL);
         REQUIRE(image);
@@ -77,12 +77,12 @@ OverlayGpu *open_gpu(AHardwareBuffer *const buffers[SLOT_COUNT]) {
     }
     render_reset();
     __android_log_print(ANDROID_LOG_INFO, "GUESTFRAME", "GPU renderer=%s targets=%d",
-                        glGetString(GL_RENDERER), SLOT_COUNT);
+                        glGetString(GL_RENDERER), POOL_SIZE);
     return g;
 }
 
 int draw_gpu(OverlayGpu *g, unsigned slot, int channel, unsigned *draws) {
-    if (slot >= SLOT_COUNT) return -1;
+    if (slot >= POOL_SIZE) return -1;
     glBindFramebuffer(GL_FRAMEBUFFER, g->framebuffers[slot]);
     int count = render_into_current(channel);
     if (count < 1) return -1;
