@@ -24,6 +24,8 @@
 
 2026-12-26，marble 普通应用域已从[移动静态图层](evidence/2026-12-26-marble-local-sf.txt)推进到[原生窗口持续提交](evidence/2026-12-26-marble-local-window.txt)。guest `ANativeWindow` 每帧重写 480×800 RGBA 内容。实测 3 块输入缓冲（stride 768 像素），180 次导入、7,976 条渲染指令、180 帧输出逐一匹配，两个输出槽交替呈现，首末 latch 相隔 7.64 秒。7 个 guest 子进程与 APK 同属 `untrusted_app`，结束时由父进程全部回收。ADB 只安装、投放私有文件、启动和读结果，不转发图形指令。手机不需要 root，测试只写 `/data`。
 
+[触控回传实测](evidence/2026-12-26-marble-local-touch.txt)：手机 `SurfaceView` 等比显示窗口，把单指 `MotionEvent` 映射到 480×800 坐标。每个已呈现帧最多放行一条事件，连续移动合并，只跟踪第一个手指。guest 通过私有场景通道接收动作和坐标，自行绘制触点。对照无输入的同帧输出，按下、拖动和左上角按下的图像发生变化，抬起和取消后恢复一致。该轮由应用内视图派发测试事件，未接 guest InputFlinger、WindowManager 或普通 APK 的输入队列。
+
 在 `gfxprobe/` 下，使用下节构建环境、Android SDK 35 / build-tools 35.0.1 和已解锁的 ARM64 测试手机：
 
 ```sh
@@ -31,8 +33,10 @@ root=~/android-container-reference/guest13/erofs_out
 bash tests/build_hidl.sh "$root"
 python3 tests/local_sf/pack.py "$root"
 bash tests/local_sf/build.sh
-python3 tests/local_sf/run.py "$serial"
+python3 tests/local_sf/run.py "$serial" --touch
 ```
+
+`--touch` 自动验证五条视图事件；去掉它可在 180 帧运行期间手动按住或拖动，窗口内会出现跟随的黄色圆点。
 
 `pack.py` 从只读镜像和自研产物生成 `out/local-sf.zip`，不入库。`run.py` 安装独立调试包 `io.androidcontainer.localsf`，用 `run-as` 投放到 `files/`，每次启动只重建该包的 `files/r/`，完成后停止该包。角色 0–6 的 stderr 和 guest 日志在 `files/r/data/{0..6}.log`、`guest.log`。只用于这组可信的测试程序，路径翻译不是安全隔离边界。
 

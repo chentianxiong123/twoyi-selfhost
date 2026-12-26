@@ -2,6 +2,8 @@ package io.androidcontainer.localsf;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.SystemClock;
+import java.util.ArrayDeque;
 import android.util.Log;
 import android.view.*;
 import android.widget.FrameLayout;
@@ -14,13 +16,66 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private static final java.util.concurrent.atomic.AtomicBoolean running =
             new java.util.concurrent.atomic.AtomicBoolean();
     private boolean started;
+    private final ArrayDeque<int[]> touches = new ArrayDeque<>();
+    private SurfaceView view;
+    private boolean verifyTouch;
+    private int pointer = -1;
+
+    private synchronized boolean touch(View v, MotionEvent e) {
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) pointer = e.getPointerId(0);
+        if (pointer < 0 || action == MotionEvent.ACTION_POINTER_DOWN) return true;
+        if (action == MotionEvent.ACTION_POINTER_UP) {
+            if (e.getPointerId(e.getActionIndex()) != pointer) return true;
+            action = MotionEvent.ACTION_UP;
+        }
+        int i = e.findPointerIndex(pointer);
+        if (i < 0 || action > MotionEvent.ACTION_CANCEL) return true;
+        int x = Math.max(0, Math.min(479, (int)(e.getX(i) * 480 / v.getWidth())));
+        int y = Math.max(0, Math.min(799, (int)(e.getY(i) * 800 / v.getHeight())));
+        // Keep transitions, but collapse high-frequency move samples between frames.
+        if (action == MotionEvent.ACTION_MOVE && !touches.isEmpty() &&
+                touches.getLast()[0] == MotionEvent.ACTION_MOVE) touches.removeLast();
+        if (touches.size() >= 32) {
+            touches.clear();
+            action = MotionEvent.ACTION_CANCEL;
+        }
+        touches.addLast(new int[]{action, x, y});
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) pointer = -1;
+        return true;
+    }
+
+    // JNI calls this from the render thread once per present. Never block the UI
+    // waiting for the guest. The optional fixture only dispatches to our view.
+    private synchronized int[] pollTouch() {
+        if (verifyTouch) {
+            verifyTouch = false;
+            view.post(() -> {
+                long start = SystemClock.uptimeMillis();
+                for (int[] p : new int[][]{{0,1,1}, {2,3,2}, {1,2,3}, {0,0,0}, {3,0,0}}) {
+                    MotionEvent e = MotionEvent.obtain(start, SystemClock.uptimeMillis(), p[0],
+                            view.getWidth() * p[1] / 4f, view.getHeight() * p[2] / 4f, 0);
+                    try { view.dispatchTouchEvent(e); } finally { e.recycle(); }
+                }
+            });
+        }
+        return touches.pollFirst();
+    }
+
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        SurfaceView view = new SurfaceView(this);
+        verifyTouch = getIntent().getBooleanExtra("verifyTouch", false);
+        view = new SurfaceView(this) {
+            @Override protected void onMeasure(int width, int height) {
+                int w = Math.min(MeasureSpec.getSize(width), MeasureSpec.getSize(height) * 3 / 5);
+                setMeasuredDimension(w, w * 5 / 3);
+            }
+        };
+        view.setOnTouchListener(this::touch);
         FrameLayout frame = new FrameLayout(this);
-        int w = (int)(128 * getResources().getDisplayMetrics().density);
-        frame.addView(view, new FrameLayout.LayoutParams(w, w*800/480, Gravity.CENTER));
+        frame.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         view.getHolder().addCallback(this);
         setContentView(frame);
     }

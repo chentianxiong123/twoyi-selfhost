@@ -7,8 +7,9 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[2] / 'out'
 PACKAGE = 'io.androidcontainer.localsf'
-if len(sys.argv) != 2:
-    raise SystemExit('usage: python3 tests/local_sf/run.py SERIAL')
+verify_touch = sys.argv[2:] == ['--touch']
+if len(sys.argv) != 2 and not verify_touch:
+    raise SystemExit('usage: python3 tests/local_sf/run.py SERIAL [--touch]')
 
 
 def adb(*args, stdin=None):
@@ -36,10 +37,19 @@ def check_window(log, scene):
     hashes = re.findall(r'HWC frame=.*? hash=([0-9a-f]+)', log)
     check(len(hashes) == len(set(hashes)) == 180, 'Missing or repeated output frame')
     print(f'PASS: {imports} window imports, {used.bit_count()} inputs used, 180 distinct output hashes')
+    if verify_touch:
+        events = [tuple(map(int, m)) for m in re.findall(
+            r'Window: touch frame=(\d+) action=(\d+) x=(\d+) y=(\d+)', scene)]
+        check([e[1:] for e in events] == [(1,120,200), (3,360,400), (2,240,600), (1,0,0), (4,0,0)],
+              f'Unexpected guest touch sequence: {events}')
+        numbers = [e[0] for e in events]
+        check(0 < numbers[0] and numbers[-1] < 180 and numbers == sorted(set(numbers)), 'Touch frame order')
+        print('PASS: view MotionEvent -> guest window -> verified output', [(n, hashes[n]) for n in numbers])
 
 
 def run():
-    print(adb('shell', 'am', 'start', '-W', '-S', '-n', PACKAGE + '/.MainActivity').strip())
+    extra = ['--ez', 'verifyTouch', 'true'] if verify_touch else []
+    print(adb('shell', 'am', 'start', '-W', '-S', '-n', PACKAGE + '/.MainActivity', *extra).strip())
     deadline = time.monotonic() + 40
     while time.monotonic() < deadline:
         rows = processes()

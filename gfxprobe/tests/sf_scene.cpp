@@ -10,9 +10,10 @@
 #include <cstdlib>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/socket.h>
+#include "local_sf/window_step.h"
 using namespace android;
-// Exercise the actual Android window producer. The only input from the
-// launcher is a one-byte pacing token after the preceding frame was shown.
+// The launcher sends only a frame number and optional pointer event.
 static int window_scene(const sp<SurfaceComposerClient>& client, int step, int frames) {
     constexpr int w = 480, h = 800;
     auto control = client->createSurface(String8("Container window"), w, h,
@@ -23,9 +24,23 @@ static int window_scene(const sp<SurfaceComposerClient>& client, int step, int f
         fprintf(stderr, "Window: show failed\n"); return 1;
     }
     ANativeWindow *window = surface.get();
+    bool pressed = false;
+    int px = 0, py = 0;
     for (int n = 0; n < frames; ++n) {
-        char token;
-        if (n && (read(step, &token, 1) != 1 || token != 'N')) return 1;
+        WindowStep input{};
+        if (n && (recv(step, &input, sizeof(input), MSG_TRUNC) != sizeof(input) ||
+                  input.frame != static_cast<unsigned>(n))) return 1;
+        if (input.action != TOUCH_NONE) {
+            if (input.x < 0 || input.x >= w || input.y < 0 || input.y >= h) return 1;
+            switch (input.action) {
+                case TOUCH_DOWN: pressed = true; break;
+                case TOUCH_MOVE: if (!pressed) return 1; break;
+                case TOUCH_UP: case TOUCH_CANCEL: pressed = false; break;
+                default: return 1;
+            }
+            px = input.x; py = input.y;
+            fprintf(stderr, "Window: touch frame=%d action=%d x=%d y=%d\n", n, input.action, px, py);
+        }
         ANativeWindow_Buffer b{};
         ARect dirty{0, 0, w, h};
         int rc = ANativeWindow_lock(window, &b, &dirty);
@@ -40,6 +55,10 @@ static int window_scene(const sp<SurfaceComposerClient>& client, int step, int f
             uint32_t *row = static_cast<uint32_t *>(b.bits) + y * b.stride;
             std::fill_n(row, w, y < 48 ? 0xffc06000u + n : 0xff302010u);
             if (y >= top && y < top+80) std::fill_n(row + left, 80, 0xff60e040u);
+            if (pressed && std::abs(y - py) <= 32) {
+                for (int x = std::max(0, px-32); x <= std::min(w-1, px+32); ++x)
+                    if ((x-px)*(x-px) + (y-py)*(y-py) <= 1024) row[x] = 0xff40c0ffu;
+            }
         }
         rc = ANativeWindow_unlockAndPost(window);
         if (rc) { fprintf(stderr, "Window: post frame=%d rc=%d\n", n, rc); return 1; }

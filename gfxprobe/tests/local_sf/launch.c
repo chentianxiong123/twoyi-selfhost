@@ -1,6 +1,7 @@
 // One app-local Android 13 SurfaceFlinger slice. No host service registration.
 #define _GNU_SOURCE
 #include "endpoint.h"
+#include "window_step.h"
 #include "../../jni/render_executor.h"
 #include "frame_protocol.h"
 #include <android/log.h>
@@ -36,6 +37,11 @@ typedef struct {
     pid_t child[CHILDREN];
     int pair[CHILDREN][2], prop, dir, logdw, log;
     const char *root;
+    JNIEnv *env;
+    jobject activity;
+    jmethodID poll_touch;
+    bool pressed;
+    int px, py;
     RegisteredBuffer pool[POOL_SIZE], inputs[WINDOW_COUNT];
     AHardwareBuffer *windows[WINDOW_COUNT];
     unsigned targets, allocated, imports, used, last_imports;
@@ -192,6 +198,26 @@ static bool command(Run *r, DirectDisplay *display, int gl) {
     return send(gl,&m,header+m.size,MSG_NOSIGNAL) == (ssize_t)(header+m.size);
 }
 
+static bool next_frame(Run *r, unsigned frame) {
+    WindowStep step = {.frame=frame};
+    JNIEnv *env = r->env;
+    jintArray event = (*env)->CallObjectMethod(env,r->activity,r->poll_touch);
+    if ((*env)->ExceptionCheck(env)) return false;
+    if (event) {
+        if ((*env)->GetArrayLength(env,event) != 3) return false;
+        jint fields[3];
+        (*env)->GetIntArrayRegion(env,event,0,3,fields);
+        (*env)->DeleteLocalRef(env,event);
+        if ((*env)->ExceptionCheck(env) || fields[0]<0 || fields[0]>3 || fields[1]<0 ||
+            fields[1]>=WIDTH || fields[2]<0 || fields[2]>=HEIGHT) return false;
+        step.action = fields[0]+1; // Android ACTION_DOWN is 0; reserve 0 for no change.
+        r->px = step.x = fields[1];
+        r->py = step.y = fields[2];
+        r->pressed = step.action == TOUCH_DOWN || step.action == TOUCH_MOVE;
+    }
+    return send(r->pair[SCENE][0],&step,sizeof(step),MSG_NOSIGNAL) == sizeof(step);
+}
+
 static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     Packet p;
     int fds[MAX_FDS], hwc = r->pair[HWC][0];
@@ -215,6 +241,10 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     for (unsigned y=0;y<HEIGHT;y++) for (unsigned x=0;x<WIDTH;x++) {
         unsigned pixel = y < 48 ? 0xffc06000u + frame : 0xff302010u;
         if (x>=left && x<left+80 && y>=top && y<top+80) pixel=0xff60e040u;
+        if (r->pressed) {
+            int dx=(int)x-r->px, dy=(int)y-r->py;
+            if (dx*dx+dy*dy <= 32*32) pixel=0xff40c0ffu;
+        }
         expected=(expected ^ pixel)*1099511628211ull;
     }
     if (hash!=expected) LOG("mismatch frame=%u slot=%u hash=%llx want=%llx",frame,p.info.slot,(unsigned long long)hash,(unsigned long long)expected);
@@ -244,7 +274,7 @@ static bool render(Run *r,DirectDisplay *display) {
                 LOG("verified frames=%u commands=%u",frame,commands);
                 return true;
             }
-            if (send(r->pair[SCENE][0],"N",1,MSG_NOSIGNAL)!=1) return false;
+            if (!next_frame(r,frame)) return false;
         }
         if (p[0].revents) {
             ++commands;
@@ -256,14 +286,15 @@ static bool render(Run *r,DirectDisplay *display) {
 
 JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_MainActivity_run(
         JNIEnv *env,jobject self,jobject surface,jstring root) {
-    (void)self;
-    Run r = {.dir=-1,.prop=-1,.logdw=-1,.log=-1};
+    Run r = {.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
     memset(r.pair,-1,sizeof(r.pair));
     bool ok=false;
     ANativeWindow *window=ANativeWindow_fromSurface(env,surface);
     DirectDisplay *display=NULL;
     r.root=(*env)->GetStringUTFChars(env,root,NULL);
     REQUIRE(window && r.root);
+    r.poll_touch=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"pollTouch","()[I");
+    REQUIRE(r.poll_touch);
     r.dir=open(r.root,O_DIRECTORY|O_RDONLY|O_CLOEXEC);
     r.prop=service_socket(r.root,"property_service",SOCK_STREAM);
     r.logdw=service_socket(r.root,"logdw",SOCK_DGRAM);

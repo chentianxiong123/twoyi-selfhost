@@ -1,0 +1,65 @@
+Performing Streamed Install
+Success
+Stopping: io.androidcontainer.localsf
+Starting: Intent { cmp=io.androidcontainer.localsf/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: io.androidcontainer.localsf/.MainActivity
+TotalTime: 212
+WaitTime: 215
+Complete
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 10451 1202 6570196 140292 do_epoll_wait 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 26866 10451 17562780 46984 do_sys_poll 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 26867 10451 17629912 49268 do_epoll_wait 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 26878 10451 17318332 48072 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 26879 10451 17387216 49416 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 26881 10451 17295992 47988 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 26882 10451 17868512 68780 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 26885 10451 17655908 61716 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+root=/data/user/0/io.androidcontainer.localsf/files/r uid=10233
+12-26 14:54:42.147 10451 26831 I ACLocal : role=0 pid=26866 system/bin/servicemanager
+12-26 14:54:42.151 10451 26831 I ACLocal : role=1 pid=26867 system/bin/hwservicemanager
+12-26 14:54:42.159 10451 26831 I ACLocal : manager ready mask=3
+12-26 14:54:42.165 10451 26831 I ACLocal : role=2 pid=26878 vendor/bin/hw/android.hardware.graphics.allocator@2.0-service
+12-26 14:54:42.169 10451 26831 I ACLocal : role=3 pid=26879 vendor/bin/hw/android.hardware.graphics.composer@2.1-service
+12-26 14:54:42.173 10451 26831 I ACLocal : role=4 pid=26881 vendor/bin/hw/android.hardware.configstore@1.1-service
+12-26 14:54:42.177 10451 26831 I ACLocal : role=5 pid=26882 data/sf-scene
+12-26 14:54:42.182 10451 26831 I ACLocal : role=6 pid=26885 system/bin/surfaceflinger
+12-26 14:54:42.215 10451 26831 I ACRender: Render host: Adreno (TM) 725 / OpenGL ES 3.2 V@0615.50 (GIT@5e81ec0141, Icc5bd9b9d5, 1667818169) (Date:11/07/22)
+12-26 14:54:42.229 10451 26831 I ACLocal : loan slot=0 stride=512 inode=682602
+12-26 14:54:42.229 10451 26831 I ACLocal : loan slot=1 stride=512 inode=682603
+12-26 14:54:42.241 10451 26831 I ACLocal : loan slot=4 stride=768 inode=252762
+12-26 14:54:42.295 10451 26831 I ACRender: HWC frame=0 slot=1 latch=199453231758756 hash=5968679254512325
+12-26 14:54:42.297 10451 26831 I ACLocal : loan slot=5 stride=768 inode=252764
+12-26 14:54:42.329 10451 26831 I ACRender: HWC frame=1 slot=0 latch=199453265074641 hash=cfb6939f9133d525
+12-26 14:54:42.330 10451 26831 I ACLocal : loan slot=6 stride=768 inode=252766
+12-26 14:54:46.305 10451 26831 I ACRender: HWC frame=90 slot=1 latch=199457241739171 hash=a4a4d842611a2b25
+12-26 14:54:50.148 10451 26831 I ACRender: HWC frame=179 slot=0 latch=199461085461982 hash=1f5b24baca71e525
+12-26 14:54:50.150 10451 26831 I ACLocal : window inputs=3 used=0x7 imports=180
+12-26 14:54:50.150 10451 26831 I ACLocal : verified frames=180 commands=7976
+12-26 14:54:50.185 10451 26831 I ACLocal : PASS local SF
+Registry: add SurfaceFlinger pid=26885 expected=26885 uid=10233
+Registry: add SurfaceFlingerAIDL pid=26885 expected=26885 uid=10233
+GraphicsPolicy: android.permission.ACCESS_SURFACE_FLINGER pid=26882 uid=10233 allowed=1
+GraphicsPolicy: android.permission.INTERNAL_SYSTEM_WINDOW pid=0 uid=10233 allowed=0
+PASS: 180 window imports, 3 inputs used, 180 distinct output hashes
+PASS: view MotionEvent -> guest window -> verified output [(2, 'ea2d5493a962cb82'), (3, '22d0f2bea8af7fc2'), (4, 'b094f33bac67ab25'), (5, '4e282feebb50ae87'), (6, '284e90230769c325')]
+Window: ANativeWindow posted=1 size=480x800 stride=768
+Window: touch frame=2 action=1 x=120 y=200
+Window: touch frame=3 action=3 x=360 y=400
+Window: touch frame=4 action=2 x=240 y=600
+Window: touch frame=5 action=1 x=0 y=0
+Window: touch frame=6 action=4 x=0 y=0
+Window: ANativeWindow posted=180 size=480x800 stride=768
+libEGL D 12-26 06:54:42 26885 26885] loaded /vendor/lib64/egl/libGLES_container.so
+RenderEngine I 12-26 06:54:42 26885 26885] renderer  : Adreno (TM) 725
+SurfaceFlinger I 12-26 06:54:42 26885 26885] Active display is 0
+PASS: 180 alternating presents, increasing latch times, seven guest children reaped
+
+Comparison with no-touch run (parent 29006), same guest frame IDs:
+frame base_hash touch_hash
+2 a5835d4b2be69b25 ea2d5493a962cb82
+3 3b3cb601b277d525 22d0f2bea8af7fc2
+4 b094f33bac67ab25 b094f33bac67ab25
+5 5a5dc25ab952b525 4e282feebb50ae87
+6 284e90230769c325 284e90230769c325

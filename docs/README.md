@@ -6,7 +6,7 @@
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。
-3. [当前 M5：双图层与 GPU acquire fence](android-container/2026-12-26-m5-gpu-acquire.md)：真机结果、证据和边界；[Android 13 样本接口参考](android-container/2026-12-26-hwc-reference.md)。
+3. [当前 M5：真机 guest SurfaceFlinger、原生窗口和单指回传](../gfxprobe/README.md#真机本地-android-13-surfaceflinger兼容镜像)，[真机触控记录](../gfxprobe/evidence/2026-12-26-marble-local-touch.txt)。独立版：[双图层与 GPU acquire fence](android-container/2026-12-26-m5-gpu-acquire.md)：真机结果、证据和边界；[Android 13 样本接口参考](android-container/2026-12-26-hwc-reference.md)。
 4. [M5 共享 backing 验证](2026-12-16-m5-vulkan-shared-backing.md)：共享内存跨进程读回实验，作为 M5 证据补充。
 5. [交接提示词](GPT-handoff-prompt.md)：供新会话接管使用；其中较早章节可能保留历史状态，须以本节第 3 项及其引用证据为准。
 
@@ -56,7 +56,7 @@
 9. [M4：guest exec 二次 handoff](2026-12-14-m4-exec-in-process-handoff.md)
 10. [M5：init 到 Java ZygoteInit](2026-12-14-m5-zygote.md)
 11. [M5：Zygote 到 SystemServer / Vulkan 设备枚举](2026-12-15-m5-system-server.md)
-12. [M5：gralloc backing 导入 Vulkan image（当前最新）](2026-12-16-m5-gralloc-image-import.md)
+12. [M5：gralloc backing 导入 Vulkan image](2026-12-16-m5-gralloc-image-import.md)
 
 ## 5. 专题清单与调研
 
@@ -103,7 +103,7 @@
 | [a0-evidence/](a0-evidence/) | ROM artifact / A-0 分析输入与离线证据。 |
 | [upstream-provenance/](upstream-provenance/) | 外置上游仓库的 commit、来源和文件校验记录；上游源码本身不入库。 |
 
-当前 M5 图形证据位于 `loader-evidence/graphics-control/m5-gralloc-import/` 与 `loader-evidence/graphics-control/m5-shared-backing/`。QEMU/Lavapipe 结果只证明诊断环境中的相应路径，不能写成手机或产品验收。
+当前 M5 真机结果见 [gfxprobe/evidence](../gfxprobe/evidence/)。早期图形验证位于 `loader-evidence/graphics-control/m5-gralloc-import/` 与 `loader-evidence/graphics-control/m5-shared-backing/`。QEMU/Lavapipe 结果只证明诊断环境中的相应路径，不能写成手机或产品验收。
 
 ## 7. 仓库组件入口
 
