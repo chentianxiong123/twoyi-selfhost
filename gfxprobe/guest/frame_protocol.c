@@ -64,7 +64,7 @@ bool fits(Rect r, int width, int height) {
            r.left < r.right && r.top < r.bottom;
 }
 
-static bool matches_buffer(const RegisteredBuffer *slot, const BufferInfo *info, int fd) {
+bool matches_buffer(const RegisteredBuffer *slot, const BufferInfo *info, int fd) {
     struct stat st;
     return !memcmp(info, &slot->info, sizeof(*info)) && !fstat(fd, &st) &&
            st.st_dev == slot->identity.st_dev && st.st_ino == slot->identity.st_ino;

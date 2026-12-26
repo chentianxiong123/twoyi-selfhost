@@ -43,6 +43,7 @@ typedef struct {
     BufferInfo info;
     struct stat identity;
 } RegisteredBuffer;
+bool matches_buffer(const RegisteredBuffer *slot, const BufferInfo *info, int fd);
 // Validate the entire batch before giving any FD to SurfaceControl.
 bool match_frame(const Packet *p, const int *fds, int count, unsigned sequence,
                  const RegisteredBuffer pool[POOL_SIZE], int current_overlay);

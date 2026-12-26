@@ -40,6 +40,16 @@ static uint32_t base_pixel(unsigned col, unsigned row, unsigned n) {
     return 0xff302015;
 }
 
+// Mesa has no AHardwareBuffer; allocate storage on the actual guest texture.
+static bool bind_target(void *data, unsigned texture) {
+    const BufferInfo *b = data;
+    GLint current;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &current);
+    if ((unsigned)current != texture) return false;
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, b->width, b->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    return glGetError() == GL_NO_ERROR;
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     int pair[2];
@@ -92,9 +102,10 @@ int main(int argc, char **argv) {
         bool update = n < 160 && !(n % 2);
         for (unsigned layer = 0; layer <= (unsigned)update; ++layer) {
             unsigned slot = layer ? SLOT_COUNT + n/2 % SLOT_COUNT : n % SLOT_COUNT;
-            assert(p.type == DRAW && !count && p.sequence == n);
-            assert(!memcmp(&p.info, &pool[slot].info, sizeof(p.info)));
-            assert(render_into_current(channel) == 1);
+            assert(p.type == DRAW && count == 1 && p.sequence == n);
+            assert(matches_buffer(&pool[slot], &p.info, fds[0]));
+            close(fds[0]);
+            assert(render_target(channel, slot, bind_target, &p.info) == 1);
             static uint32_t pixels[WIDTH*HEIGHT];
             glReadPixels(0, 0, p.info.width, p.info.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
             assert(!glGetError());

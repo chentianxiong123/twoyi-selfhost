@@ -4,9 +4,9 @@
 
 `glFlush` 结束一层的命令并导出 native fence。guest 用 `setLayerBuffer → validateDisplay → presentDisplay` 交给自研 HWC2，宿主验证原始 backing 和各层 acquire fence 后用同一笔 SurfaceControl 事务上屏。上层可以独立保持、更新或移除。测试只走不透明、原尺寸、无变换的全屏底层和可选上层，不调用 `setClientTarget`；其他布局仍可协商 CLIENT。
 
-2026-12-26，marble / Android 13 / Adreno 725，默认静态 APK [真机输出](evidence/2026-12-26-marble-dual-gles.txt)：宿主与 guest 均在 `untrusted_app`，180 帧 DEVICE、260 次 GLES 绘制、260 次原生 fence 提交，屏幕第 41、60、179 帧通过，guest 正常退出。静态版和可选的动态兼容版均通过电脑 Mesa 对 180 张底图、80 张上层的逐像素校验和双 fence 顺序检查。此前[仅上层 GLES 版](evidence/2026-12-26-marble-direct-gles.txt)已由双层版替代。
+2026-12-26，marble / Android 13 / Adreno 725，默认静态 APK [真机输出](evidence/2026-12-26-marble-guest-fbo.txt)：宿主与 guest 均在 `untrusted_app`，180 帧 DEVICE、260 次 GLES 绘制、260 次原生 fence 提交，屏幕第 42、60、179 帧通过，guest 正常退出。静态版和可选的动态兼容版均通过电脑 Mesa 对 180 张底图、80 张上层的逐像素校验和双 fence 顺序检查。此前[仅上层 GLES 版](evidence/2026-12-26-marble-direct-gles.txt)已由双层版替代。
 
-手机本地模式与下文的 SurfaceFlinger 兼容测试共用 `guest/render_driver.c` 的 GLES 编码和 `jni/render_executor.c` 的执行器。本地模式由宿主绑定目标，支持受限的 GLES2 绘制命令；guest 仍是直接调用 HAL 的生产者，尚未在手机内启动 guest SurfaceFlinger 或桌面。
+手机本地模式与下文的 SurfaceFlinger 兼容测试共用 `guest/render_driver.c` 的 GLES 编码和 `jni/render_executor.c` 的执行器。本地 guest 用 gralloc 句柄指定槽位并发回对应的 FD，自行创建纹理和 FBO。宿主先核对 FD 的设备号、inode 和缓冲布局，再把同一块 AHB 作为 EGLImage 导入纹理。绘制前和封存时都要检查实际 FBO、颜色附件和完整性。两条路径共用 AHB 导入和附件检查；本机仍使用直接调用 HAL 的测试生产者，尚未在手机内启动 guest SurfaceFlinger 或桌面。
 
 此前矩形命令版的 `verify_display.py` 真机结果：
 
@@ -54,7 +54,7 @@ python3 tests/run_hidl.py "$root" --surfaceflinger --render --phone "$serial" --
 
 在亮屏、已解锁手机上运行。独立测试包 `io.androidcontainer.render` 无网络权限，连接本次临时 `adb reverse` 的本地套接字，退出时脚本移除映射并停止该包。
 
-`--direct` 在手机把两块 AHB 绑定到 RenderEngine 输出纹理。GL 通道只能绘制、封存；独立 HWC 通道核对提交的 backing 后才允许同槽 AHB 经 SurfaceControl 显示，等待 present 及可用的上一帧 release fence。2026-12-26，marble 普通应用域完成 24 次双槽交替提交，1383 条命令，`lines=0 posted=1 gl=0`。逐帧对比手机 AHB 有效像素校验值和电脑端预期，并检查电脑输出 memfd 保持全零。跨机只对应槽号，不共享物理内存；输入纹理仍需传输，验证时 CPU 读 AHB，但最终画面无需传回电脑。兼容镜像的 libEGL 仍报告未实现的 GLES 调用，已验证范围仅限此场景。
+`--direct` 在手机把两块 AHB 绑定到 RenderEngine 输出纹理。GL 通道只能绘制、封存；独立 HWC 通道核对提交的 backing 后才允许同槽 AHB 经 SurfaceControl 显示，等待 present 及可用的上一帧 release fence。2026-12-26，marble 普通应用域完成 24 次双槽交替提交，1407 条命令，`lines=0 posted=1 gl=0`。逐帧对比手机 AHB 有效像素校验值和电脑端预期，并检查电脑输出 memfd 保持全零。跨机只对应槽号，不共享物理内存；输入纹理仍需传输，验证时 CPU 读 AHB，但最终画面无需传回电脑。驱动支持本场景的 `glTexImage2D` 上传（128×1 ALPHA 和 1×1 RGB，按默认四字节行对齐）。
 
 去掉 `--direct --frames 24` 可运行首帧读回对照：marble 普通应用域 Adreno 725 实时执行 186 条命令，输入经 AHB/EGLImage 采样，800 行读回并提交 SurfaceView，GL 错误为 0，电脑端 HWC 收到的红底、绿图、填充及 backing 全通过。未预热无关 shader。手机仅执行图形命令，SurfaceFlinger、服务管理器及镜像的虚拟 Binder 仍在电脑；不需要两仪私有图形服务。
 

@@ -194,11 +194,12 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
         // Each frame must start with a base draw. At most one overlay draw may
         // follow it, and neither producer can write a currently displayed slot.
         for (unsigned layer = 0; layer < 2 && frame.type == DRAW; ++layer) {
-            for (int i = 0; i < nfds; ++i) close(fds[i]);
             unsigned id = frame.info.slot;
             bool allowed = layer ? id >= SLOT_COUNT && id < POOL_SIZE && (int)id != active : id == index;
-            CHECK(!nfds && frame.sequence == n && allowed &&
-                  !memcmp(&frame.info, &slots[id].info, sizeof(BufferInfo)),
+            bool valid_draw = nfds == 1 && frame.sequence == n && allowed &&
+                              matches_buffer(&slots[id], &frame.info, fds[0]);
+            for (int i = 0; i < nfds; ++i) close(fds[i]);
+            CHECK(valid_draw,
                   "invalid draw seq=%u slot=%u", n, id);
             int fd = draw_gpu(gpu, id, sockets[0], &gl_draws);
             CHECK(fd >= 0, "GPU draw/export seq=%u slot=%u", n, id);

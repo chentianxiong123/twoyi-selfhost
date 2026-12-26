@@ -110,6 +110,13 @@ bool render_gles(RenderMessage *m) {
         case TEX_ALLOC:
             if (a[0] > 4096 || a[1] > 4096) return false;
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, a[0], a[1], 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); break;
+        case TEX_IMAGE: {
+            unsigned bpp = a[2] == GL_ALPHA ? 1 : a[2] == GL_RGB ? 3 : a[2] == GL_RGBA ? 4 : 0;
+            if (!bpp || !a[0] || !a[1] || a[0] > 4096 || a[1] > 4096 ||
+                n != ((a[0]*bpp+3u) & ~3u)*a[1]) return false;
+            glTexImage2D(GL_TEXTURE_2D, 0, a[2], a[0], a[1], 0, a[2], GL_UNSIGNED_BYTE, s);
+            return glGetError() == GL_NO_ERROR;
+        }
         case FBO_TEX: glFramebufferTexture2D(a[0], a[1], a[2], a[3], a[4]); break;
         case FBO_CHECK: a[0] = glCheckFramebufferStatus(a[0]); break;
         case CLEAR_COLOR: glClearColor(as_float(a[0]), as_float(a[1]), as_float(a[2]), as_float(a[3])); break;
@@ -191,32 +198,99 @@ bool render_gles(RenderMessage *m) {
     return true;
 }
 
-// The caller owns the current context and framebuffer. A DRAW packet opens
-// this bounded substream; glFlush hands control back for native fence export.
-int render_into_current(int fd) {
+#ifdef __ANDROID__
+bool render_bind_ahb(AHardwareBuffer *buffer, unsigned texture) {
+    GLint bound;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+    if (!texture || texture != (GLuint)bound) return false;
+    PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC client =
+        (PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC)eglGetProcAddress("eglGetNativeClientBufferANDROID");
+    PFNEGLCREATEIMAGEKHRPROC create = (PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
+    PFNEGLDESTROYIMAGEKHRPROC destroy = (PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR");
+    PFNGLEGLIMAGETARGETTEXTURE2DOESPROC bind =
+        (PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress("glEGLImageTargetTexture2DOES");
+    if (!client || !create || !destroy || !bind) return false;
+    EGLDisplay display = eglGetCurrentDisplay();
+    EGLImageKHR image = create(display, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, client(buffer), NULL);
+    if (!image) return false;
+    bind(GL_TEXTURE_2D, image);
+    destroy(display, image);
+    return glGetError() == GL_NO_ERROR;
+}
+#endif
+
+bool render_attachment(unsigned fbo, unsigned texture) {
+    GLint bound, attachment, type;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
+    if (!fbo || !texture || (GLuint)bound != fbo ||
+        glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return false;
+    glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                          GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
+    glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                          GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &attachment);
+    return type == GL_TEXTURE && (GLuint)attachment == texture && glGetError() == GL_NO_ERROR;
+}
+
+// DRAW authorizes exactly one backing. The guest selects its own texture and
+// FBO, but may not draw until that FBO references the approved image. Once
+// sealed only a flush may return control to the native fence exporter.
+int render_target(int fd, unsigned slot, BindTarget bind, void *data) {
     const ssize_t header = offsetof(RenderMessage, data);
     RenderMessage m;
-    unsigned draws = 0;
+    unsigned draws = 0, texture = 0, fbo = 0;
+    enum { START, IMPORTED, ATTACHED, READY, SEALED } state = START;
     for (unsigned i = 0; i < 256; ++i) {
         struct pollfd pollfd = {.fd = fd, .events = POLLIN};
         if (TEMP_FAILURE_RETRY(poll(&pollfd, 1, 2000)) != 1) return -1;
         ssize_t bytes = TEMP_FAILURE_RETRY(recv(fd, &m, sizeof(m), MSG_TRUNC));
         if (bytes < header || m.size > RENDER_BYTES || bytes != header + m.size) return -1;
-        // Never allow a direct producer to replace or read the host's FBO.
+        bool execute = true;
+        uint32_t *a = m.a;
         switch (m.op) {
-            case CLEAR_COLOR: case CLEAR: case VIEWPORT: case FLUSH: case ERROR:
+            case GEN_TEXTURE: case GEN_FBO:
+                if (state != START || m.size) return -1;
+                break;
+            case BIND_TEXTURE:
+                if (state != START || m.size || a[0] != GL_TEXTURE_2D || !a[1]) return -1;
+                texture = a[1]; break;
+            case BIND_TARGET:
+                if (state != START || m.size || a[0] != slot || !texture || a[1] != texture ||
+                    !bind(data, texture)) return -1;
+                execute = false; state = IMPORTED; break;
+            case BIND_FBO:
+                if (state != IMPORTED || m.size || a[0] != GL_FRAMEBUFFER || !a[1]) return -1;
+                fbo = a[1]; break;
+            case FBO_TEX:
+                if (state != IMPORTED || m.size || !fbo || a[0] != GL_FRAMEBUFFER ||
+                    a[1] != GL_COLOR_ATTACHMENT0 || a[2] != GL_TEXTURE_2D || a[3] != texture || a[4])
+                    return -1;
+                state = ATTACHED; break;
+            case FBO_CHECK:
+                if (state != ATTACHED || m.size || a[0] != GL_FRAMEBUFFER ||
+                    !render_attachment(fbo, texture)) return -1;
+                a[0] = GL_FRAMEBUFFER_COMPLETE; execute = false; state = READY; break;
+            case SEAL_TARGET:
+                if (state != READY || !draws || m.size || a[0] != slot || a[1] != fbo ||
+                    a[2] != texture || !render_attachment(fbo, texture)) return -1;
+                execute = false; state = SEALED; break;
+            case FLUSH:
+                if (state != SEALED || m.size) return -1;
+                break;
+            case CLEAR_COLOR: case CLEAR: case VIEWPORT: case ERROR:
             case CREATE_PROGRAM: case CREATE_SHADER: case SOURCE: case COMPILE:
             case ATTACH: case LINK: case USE: case DELETE_PROGRAM: case DELETE_SHADER:
             case SHADER_INT: case PROGRAM_INT: case BIND_ATTRIB: case ATTRIB: case UNIFORM:
             case UNIFORM_1F: case UNIFORM_4F: case ENABLE_ATTRIB: case DISABLE_ATTRIB:
-            case VERTEX: case DRAW_ARRAYS: case DRAW_ELEMENTS: break;
+            case VERTEX: case DRAW_ARRAYS: case DRAW_ELEMENTS:
+                if (state != READY) return -1;
+                break;
             default: return -1;
         }
-        if (!render_gles(&m)) return -1;
+        if (execute && !render_gles(&m)) return -1;
         if (m.op == DRAW_ARRAYS || m.op == DRAW_ELEMENTS) ++draws;
         if (TEMP_FAILURE_RETRY(send(fd, &m, header + m.size, MSG_NOSIGNAL)) != header + m.size)
             return -1;
-        if (m.op == FLUSH) return draws && !glGetError() ? (int)draws : -1;
+        if (m.op == FLUSH) return !glGetError() ? (int)draws : -1;
     }
     return -1;
 }

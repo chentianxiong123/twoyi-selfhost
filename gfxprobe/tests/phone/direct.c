@@ -2,6 +2,7 @@
 // finish a target, but only an independently verified HWC present may post it.
 #define _GNU_SOURCE
 #include "direct.h"
+#include "../../jni/render_executor.h"
 #include "frame_protocol.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -62,23 +63,8 @@ DirectDisplay *direct_open(ANativeWindow *window) {
 }
 
 static bool bind_target(DirectDisplay *d, unsigned slot, GLuint texture) {
-    GLint bound;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
-    if (slot >= SLOT_COUNT || (int)slot == d->visible || d->drawing >= 0 || d->sealed >= 0 ||
-        !texture || texture != (GLuint)bound) return false;
-    PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC client =
-        (PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC)eglGetProcAddress("eglGetNativeClientBufferANDROID");
-    PFNEGLCREATEIMAGEKHRPROC create = (PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
-    PFNEGLDESTROYIMAGEKHRPROC destroy = (PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR");
-    PFNGLEGLIMAGETARGETTEXTURE2DOESPROC bind =
-        (PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress("glEGLImageTargetTexture2DOES");
-    if (!client || !create || !destroy || !bind) return false;
-    EGLDisplay display = eglGetCurrentDisplay();
-    EGLImageKHR image = create(display, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, client(d->buffers[slot]), NULL);
-    if (!image) return false;
-    bind(GL_TEXTURE_2D, image);
-    destroy(display, image);
-    if (glGetError()) return false;
+    if (slot >= SLOT_COUNT || (int)slot == d->visible || d->drawing >= 0 || d->sealed >= 0) return false;
+    if (!render_bind_ahb(d->buffers[slot], texture)) return false;
     d->drawing = slot;
     d->texture = texture;
     return true;
@@ -86,11 +72,7 @@ static bool bind_target(DirectDisplay *d, unsigned slot, GLuint texture) {
 
 static bool seal(DirectDisplay *d, unsigned slot, GLuint fbo, GLuint texture) {
     if (slot >= SLOT_COUNT || (int)slot != d->drawing || texture != d->texture || !fbo) return false;
-    GLint bound, attachment;
-    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
-    glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                          GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &attachment);
-    if ((GLuint)bound != fbo || (GLuint)attachment != texture) return false;
+    if (!render_attachment(fbo, texture)) return false;
     glFinish(); // Synchronous KHR fence contract with the test SF driver.
     if (glGetError()) return false;
     d->sealed = slot;

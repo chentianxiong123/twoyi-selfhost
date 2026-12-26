@@ -2,7 +2,9 @@
 #include "frame_protocol.h"
 #include "composer.h"
 #include <dlfcn.h>
+#define GL_GLEXT_PROTOTYPES 1
 #include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
 #include <string.h>
 #include <hardware/gralloc.h>
 #include <stdlib.h>
@@ -21,7 +23,7 @@ static GLuint compile(GLenum type, const char *source) {
 }
 
 // All scene content lives in the guest. Both programs target the same host
-// context; the host selects the imported AHB, never the program or geometry.
+// context; the host checks the borrowed buffer before exposing it to GL.
 // gl_FragCoord may be mediump. Promote before scaling and work in reduced
 // ratios to avoid a half-float overflow at x=256 or y=256.
 static const char base_shader[] =
@@ -61,9 +63,24 @@ static bool link_program(Program *p, const char *fragment) {
     return p->counter >= 0;
 }
 
-static int render_layer(int socket, BufferInfo info, unsigned sequence) {
+static int render_layer(int socket, buffer_handle_t handle, unsigned sequence) {
+    // The driver uses the same imported image representation as the SF slice.
+    // This process already owns the gralloc loan for the entire draw.
+    ClientHandle image;
+    memcpy(&image, handle, sizeof(image));
+    BufferInfo info = image.info;
     Packet draw = {.type = DRAW, .sequence = sequence, .info = info};
-    if (!send_packet(socket, &draw, NULL, 0)) return -1;
+    if (!send_packet(socket, &draw, &image.fd, 1)) return -1;
+    static GLuint texture, fbo;
+    if (!texture) {
+        glGenTextures(1, &texture);
+        glGenFramebuffers(1, &fbo);
+    }
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, &image);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return -1;
     static Program programs[2];
     bool overlay = info.slot >= SLOT_COUNT;
     Program *program = &programs[overlay];
@@ -166,7 +183,7 @@ int main(int argc, char **argv) {
     ac_render_channel(socket);
     for (unsigned n = 0; n < FRAME_COUNT; ++n) {
         unsigned i = n % SLOT_COUNT;
-        int base_fence = render_layer(socket, info[i], n);
+        int base_fence = render_layer(socket, targets[i], n);
         if (base_fence < 0) return 113;
         int base_rc = buffer(dev, 0, base, targets[i], base_fence);
         close(base_fence);
@@ -174,7 +191,7 @@ int main(int argc, char **argv) {
         if (n < 160 && !(n % 2)) {
             unsigned tick = n / 2, j = SLOT_COUNT + tick % SLOT_COUNT;
             int left = 30 + 2 * (int)tick;
-            int fence = render_layer(socket, info[j], n);
+            int fence = render_layer(socket, targets[j], n);
             if (fence < 0) return 112;
             int rc = frame(dev, 0, overlay, (hwc_rect_t){left, 180, left + 240, 280});
             if (!rc) rc = buffer(dev, 0, overlay, targets[j], fence);

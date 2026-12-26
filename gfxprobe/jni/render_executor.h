@@ -4,4 +4,10 @@
 
 void render_reset(void);
 bool render_gles(RenderMessage *m);
-int render_into_current(int fd);
+#ifdef __ANDROID__
+#include <android/hardware_buffer.h>
+bool render_bind_ahb(AHardwareBuffer *buffer, unsigned texture);
+#endif
+bool render_attachment(unsigned fbo, unsigned texture);
+typedef bool (*BindTarget)(void *data, unsigned texture);
+int render_target(int fd, unsigned slot, BindTarget bind, void *data);

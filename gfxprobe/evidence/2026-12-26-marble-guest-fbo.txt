@@ -1,0 +1,35 @@
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=17122 ppid=24655
+PROCESS domain=u:r:untrusted_app:s0:c227,c256,c512,c768 pid=24655 ppid=1202
+LAYER AndroidContainer.Overlay#64760
+LAYER AndroidContainer.Guest#64759 rect=(364, 1009, 716, 1595)
+SCREEN seq=42 disc_x=122.0 bar_px=61 overlay=tick=21 left=38 width=128
+SCREEN seq=60 disc_x=158.0 bar_px=86 overlay=tick=30 left=48 width=128
+--------- beginning of main
+RUNTIME ndk-static
+surfaceCreated
+START host=24655 uid=10227 generation=1
+EXPORT slot=0 stride=768 inode=248336 bytes=2457600
+EXPORT slot=1 stride=768 inode=248338 bytes=2457600
+EXPORT slot=2 stride=256 inode=248340 bytes=131072
+EXPORT slot=3 stride=256 inode=248342 bytes=131072
+GPU renderer=Adreno (TM) 725 targets=4
+QUEUE guest=17122 slots=4 stride=768,768 size=480x800 window=352x586
+LATCH seq=0 slot=0 time_ns=194096062434758 present_fds=1 release_fds=0
+LATCH seq=1 slot=1 time_ns=194096096202153 present_fds=2 release_fds=1
+LATCH seq=2 slot=0 time_ns=194096129220487 present_fds=3 release_fds=2
+LATCH seq=29 slot=1 time_ns=194097031206945 present_fds=30 release_fds=29
+LATCH seq=59 slot=1 time_ns=194098033684132 present_fds=60 release_fds=59
+LATCH seq=89 slot=1 time_ns=194099036113559 present_fds=90 release_fds=89
+LATCH seq=119 slot=1 time_ns=194100039257777 present_fds=120 release_fds=119
+LATCH seq=149 slot=1 time_ns=194101041123193 present_fds=150 release_fds=149
+REMOVE seq=160 slot=3 release_fd=0
+LATCH seq=179 slot=1 time_ns=194102044922776 present_fds=180 release_fds=179
+HWC2 frames=180 direct=180 release_waits=79 destroyed_layer_waits=0
+GLES draw_calls=260 direct_ahb_frames=260
+GPU draws=260 sync_exports=260 sync_submits=260 pending_export=247 pending_submit=160
+OVERLAY size=256x128 updates=80 holds=80 removals=1 release_waits=79
+GUEST_ACK targets=180 backing_verified=180 present_waits=180 release_waits=179
+DONE frames=180 reuses=178 elapsed_ms=5982 acquire_fds=260 present_signaled=180 release_signaled=179 guest_exit=0
+native path returned bytes=1474
+SCREEN seq=179 disc_x=40.0 bar_px=256 overlay=removed
+PASS gralloc + HWC2 direct dual-layer display, independent cadence, crop, removal and fence waits

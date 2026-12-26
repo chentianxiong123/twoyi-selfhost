@@ -11,7 +11,7 @@ struct OverlayGpu {
     EGLDisplay dpy;
     EGLContext context;
     EGLSurface surface;
-    GLuint framebuffers[POOL_SIZE], colors[POOL_SIZE];
+    AHardwareBuffer *buffers[POOL_SIZE]; // borrowed for the lifetime of this session
     PFNEGLCREATESYNCKHRPROC create_sync;
     PFNEGLDESTROYSYNCKHRPROC destroy_sync;
     PFNEGLDUPNATIVEFENCEFDANDROIDPROC duplicate;
@@ -20,8 +20,6 @@ struct OverlayGpu {
 void close_gpu(OverlayGpu *g) {
     if (!g) return;
     if (g->context && eglGetCurrentContext() == g->context) {
-        glDeleteFramebuffers(POOL_SIZE, g->framebuffers);
-        glDeleteRenderbuffers(POOL_SIZE, g->colors);
         eglMakeCurrent(g->dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     }
     if (g->surface) eglDestroySurface(g->dpy, g->surface);
@@ -52,39 +50,24 @@ OverlayGpu *open_gpu(AHardwareBuffer *const buffers[POOL_SIZE]) {
     g->context = eglCreateContext(g->dpy, config, EGL_NO_CONTEXT, context);
     g->surface = eglCreatePbufferSurface(g->dpy, config, size);
     REQUIRE(g->context && g->surface && eglMakeCurrent(g->dpy, g->surface, g->surface, g->context));
-    PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC client =
-        PROC(PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC, eglGetNativeClientBufferANDROID);
-    PFNEGLCREATEIMAGEKHRPROC create = PROC(PFNEGLCREATEIMAGEKHRPROC, eglCreateImageKHR);
-    PFNEGLDESTROYIMAGEKHRPROC destroy = PROC(PFNEGLDESTROYIMAGEKHRPROC, eglDestroyImageKHR);
-    PFNGLEGLIMAGETARGETRENDERBUFFERSTORAGEOESPROC storage =
-        PROC(PFNGLEGLIMAGETARGETRENDERBUFFERSTORAGEOESPROC, glEGLImageTargetRenderbufferStorageOES);
     g->create_sync = PROC(PFNEGLCREATESYNCKHRPROC, eglCreateSyncKHR);
     g->destroy_sync = PROC(PFNEGLDESTROYSYNCKHRPROC, eglDestroySyncKHR);
     g->duplicate = PROC(PFNEGLDUPNATIVEFENCEFDANDROIDPROC, eglDupNativeFenceFDANDROID);
-    REQUIRE(client && create && destroy && storage && g->create_sync && g->destroy_sync && g->duplicate);
-    glGenFramebuffers(POOL_SIZE, g->framebuffers);
-    glGenRenderbuffers(POOL_SIZE, g->colors);
-    for (unsigned i = 0; i < POOL_SIZE; ++i) {
-        EGLImageKHR image = create(g->dpy, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID,
-                                   client(buffers[i]), NULL);
-        REQUIRE(image);
-        glBindRenderbuffer(GL_RENDERBUFFER, g->colors[i]);
-        storage(GL_RENDERBUFFER, image);
-        destroy(g->dpy, image); // the renderbuffer retains its own reference
-        glBindFramebuffer(GL_FRAMEBUFFER, g->framebuffers[i]);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, g->colors[i]);
-        REQUIRE(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && !glGetError());
-    }
+    REQUIRE(g->create_sync && g->destroy_sync && g->duplicate);
+    for (unsigned i = 0; i < POOL_SIZE; ++i) g->buffers[i] = buffers[i];
     render_reset();
     __android_log_print(ANDROID_LOG_INFO, "GUESTFRAME", "GPU renderer=%s targets=%d",
                         glGetString(GL_RENDERER), POOL_SIZE);
     return g;
 }
 
+static bool bind_target(void *data, unsigned texture) {
+    return render_bind_ahb(data, texture);
+}
+
 int draw_gpu(OverlayGpu *g, unsigned slot, int channel, unsigned *draws) {
     if (slot >= POOL_SIZE) return -1;
-    glBindFramebuffer(GL_FRAMEBUFFER, g->framebuffers[slot]);
-    int count = render_into_current(channel);
+    int count = render_target(channel, slot, bind_target, g->buffers[slot]);
     if (count < 1) return -1;
     *draws += count;
     EGLSyncKHR fence = g->create_sync(g->dpy, EGL_SYNC_NATIVE_FENCE_ANDROID, NULL);

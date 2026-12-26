@@ -48,7 +48,7 @@ static uint32_t payload(unsigned op, unsigned a, unsigned b, const void *data, s
 }
 static uint32_t bits(float f) { uint32_t v; memcpy(&v, &f, 4); return v; }
 #ifdef AC_DIRECT_GLES
-// The APK binds a validated AHB slot before consuming this GL substream.
+// The standalone guest borrows imported gralloc handles for one draw at a time.
 void ac_render_channel(int fd) { channel = fd; }
 #else
 static _Thread_local EGLint error = EGL_SUCCESS;
@@ -162,7 +162,14 @@ __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *name) {
 static GLuint texture, framebuffer, output_tex, output_fbo;
 static bool dirty;
 #ifdef AC_DIRECT_GLES
-static void writeback(void) {}
+static unsigned output_slot = UINT32_MAX;
+static void writeback(void) {
+    if (!dirty) return;
+    if (!output_fbo || output_fbo != framebuffer || output_slot >= POOL_SIZE) fail("unbound target");
+    CALL(SEAL_TARGET, output_slot, output_fbo, output_tex);
+    dirty = false;
+    output_slot = UINT32_MAX;
+}
 #else
 static ClientHandle output = {.fd = -1};
 static void writeback(void) {
@@ -211,7 +218,9 @@ EGLBoolean eglDestroyImageKHR(EGLDisplay d, EGLImageKHR image) {
     if (d != &display || !image) return bad(EGL_BAD_PARAMETER);
     ClientHandle *h = image; close(h->fd); free(h); return EGL_TRUE;
 }
+#endif
 void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image) {
+#ifndef AC_DIRECT_GLES
     if (target == GL_TEXTURE_EXTERNAL_OES && image) {
         ClientHandle *h = image;
         BufferInfo b = h->info;
@@ -223,17 +232,23 @@ void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image) {
         munmap(src, bytes);
         return;
     }
+#endif
     if (target != GL_TEXTURE_2D || !texture || !image) fail("unsupported image binding");
     writeback();
+    output_tex = texture;
+#ifdef AC_DIRECT_GLES
+    output_slot = ((ClientHandle *)image)->info.slot;
+    if (output_slot >= POOL_SIZE) fail("invalid slot");
+    CALL(BIND_TARGET, output_slot, texture);
+#else
     if (output.fd >= 0) close(output.fd);
     output = *(ClientHandle *)image;
     output.fd = dup(output.fd); if (output.fd < 0) fail("retain image");
-    output_tex = texture;
     if (direct_targets && output.info.slot < SLOT_COUNT)
         CALL(BIND_TARGET, output.info.slot, texture);
     else CALL(TEX_ALLOC, output.info.width, output.info.height);
-}
 #endif
+}
 const GLubyte *glGetString(GLenum key) {
     static GLubyte *strings[3];
     if (key == GL_EXTENSIONS) return (const GLubyte *)"GL_OES_EGL_image GL_OES_EGL_image_external";
@@ -255,6 +270,30 @@ void glDeleteFramebuffers(GLsizei n, const GLuint *v) { while (n-- > 0) { CALL(D
 void glBindTexture(GLenum t, GLuint v) { if (t == GL_TEXTURE_2D) texture = v; CALL(BIND_TEXTURE, t,v); }
 void glBindFramebuffer(GLenum t, GLuint v) { writeback(); framebuffer = v; CALL(BIND_FBO,t,v); }
 void glTexParameteri(GLenum t, GLenum k, GLint v) { CALL(TEX_PARAM,t,k,v); }
+#ifndef AC_DIRECT_GLES
+// RenderEngine uploads a small alpha lookup texture and replaces its output
+// image with a 1x1 RGB texture after use. Only default unpack alignment is
+// supported. Do not transmit padding bytes from the caller's storage.
+void glTexImage2D(GLenum target, GLint level, GLint internal, GLsizei w, GLsizei h,
+                  GLint border, GLenum format, GLenum type, const void *pixels) {
+    unsigned bpp = format == GL_ALPHA ? 1 : format == GL_RGB ? 3 : format == GL_RGBA ? 4 : 0;
+    if (target != GL_TEXTURE_2D || level || border || (GLenum)internal != format || !bpp ||
+        type != GL_UNSIGNED_BYTE || !pixels || w <= 0 || h <= 0 || w > 4096 || h > 4096)
+        fail("unsupported texture upload");
+    unsigned row = w*bpp, stride = (row+3u) & ~3u;
+    if ((unsigned)h > RENDER_BYTES/stride) fail("oversized texture upload");
+    if (texture && texture == output_tex) {
+        writeback();
+        if (output.fd >= 0) close(output.fd);
+        output.fd = -1;
+        output_tex = output_fbo = 0;
+    }
+    RenderMessage msg = {.op = TEX_IMAGE, .a = {w, h, format}, .size = stride*h};
+    for (int y = 0; y < h; ++y)
+        memcpy(msg.data + y*stride, (const uint8_t *)pixels + y*stride, row);
+    rpc(&msg);
+}
+#endif
 void glFramebufferTexture2D(GLenum t, GLenum a, GLenum tt, GLuint v, GLint level) {
     writeback(); output_fbo = v && v == output_tex ? framebuffer : 0; CALL(FBO_TEX,t,a,tt,v,level);
 }
@@ -270,7 +309,14 @@ void glBlendFuncSeparate(GLenum a, GLenum b, GLenum c, GLenum d) { CALL(BLEND_SE
 void glActiveTexture(GLenum t) { CALL(ACTIVE_TEXTURE,t); }
 void glPixelStorei(GLenum k, GLint v) { CALL(PIXEL_STORE,k,v); }
 void glFinish(void) { CALL(FINISH,0); writeback(); }
-void glFlush(void) { CALL(FLUSH,0); writeback(); }
+void glFlush(void) {
+#ifdef AC_DIRECT_GLES
+    writeback(); // Seal before returning the channel to the local fence exporter.
+    CALL(FLUSH,0);
+#else
+    CALL(FLUSH,0); writeback();
+#endif
+}
 GLuint glCreateProgram(void) { return CALL(CREATE_PROGRAM,0); }
 GLuint glCreateShader(GLenum t) { return CALL(CREATE_SHADER,t); }
 void glShaderSource(GLuint shader, GLsizei count, const GLchar *const *src, const GLint *len) {
