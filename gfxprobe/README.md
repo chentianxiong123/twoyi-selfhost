@@ -22,6 +22,8 @@
 
 ## 真机本地 Android 13 SurfaceFlinger（兼容镜像）
 
+[标准 Activity 里程碑](../docs/2026-12-26-m5-standard-activity.md) · 手机主线只安装 `io.androidcontainer.localsf`。本页其他 APK 为历史验证工具。
+
 ### 当前入口：独立 APK 的启动 Activity
 
 [真机记录](evidence/2026-12-26-marble-local-activity.txt) · [客体启动器](tests/local_sf/activity/Launcher.java) · [标准计算器 APK](tests/local_sf/calculator/CalculatorActivity.java)。在 `gfxprobe/` 运行：

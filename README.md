@@ -11,6 +11,7 @@
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。沿安卓容器（原 Twoyi）的启动机制自研 loader 和运行层。唯一在用的 Android 13 样本来自 Debian 上两仪 iOS 1.5.1 的解包树 `~/twoyi-work/extract/ios/erofs_out/`。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
+- **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[标准 Activity 里程碑与主线边界](docs/2026-12-26-m5-standard-activity.md)。
 - **当前阶段：M5 真机单 Activity 窗口。** 客体 Android 13 `PackageParser` 从独立 APK 解析启动页，`ActivityThread` 创建并恢复 Activity，`WindowlessWindowManager` 和 `ViewRootImpl` 接管布局、绘制和刷新。真机点击计算器 `7 + 8 = 15`、空闲停刷、销毁回收通过。当前由自研启动器提供最小服务适配，仍使用兼容镜像的虚拟 Binder 和系统组件，未启动完整 system_server 或桌面。见[复现步骤与边界](gfxprobe/README.md#真机本地-android-13-surfaceflinger兼容镜像)和[真机记录](gfxprobe/evidence/2026-12-26-marble-local-activity.txt)。
 - 项目目标与硬约束：[交接书](docs/01-交接书-Agent原生OS.md)。资产位置：[资产索引](docs/00-资产位置索引.md)。
 
