@@ -32,7 +32,10 @@ done
 flags=(-O2 -Wall -Wextra -Werror -Iguest "${headers[@]}")
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -Iguest/platform -isystem "$(sh hwc-headers.sh)" \
     -fPIC -shared -fvisibility=hidden -Wl,-z,defs -Wl,-soname,hwcomposer.container.so \
-    guest/composer.c guest/client_target.c guest/frame_protocol.c -o out/hwcomposer.container.so
+    guest/composer.c guest/client_target.c guest/frame_protocol.c -o out/hwcomposer.hidl.so
+"$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
+    "${flags[@]}" -isystem "$inc/generated-headers/frameworks/native/libs/binder/libbinder/android_vendor.33_arm64_armv8-a_shared/gen/aidl" \
+    tests/local_sf/registry.cpp -L"$root/system/lib64" -lbinder -lutils -lc++ -o out/sf-registry
 for client in hidl_client sf_scene; do
 "$cc++" -include ui/FatVector.h -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     -isystem "$inc/system/libfmq/base" "${flags[@]}" "tests/$client.cpp" \

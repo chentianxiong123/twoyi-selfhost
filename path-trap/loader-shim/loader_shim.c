@@ -409,6 +409,16 @@ static size_t root_prefix_len;
 static char guest_cwd[PATH_MAX] = ".";
 static int guest_cwd_mode = 0;
 static char shim_statfs_path[PATH_MAX];
+#ifdef SHIM_PRIVATE_DEV
+/* Guest init owns just this immutable property snapshot. The backing file
+ * stays owned by the application. Never change process or host credentials. */
+static struct stat guest_properties;
+static void property_metadata(struct stat *st) {
+    if (guest_properties.st_ino && st->st_ino == guest_properties.st_ino &&
+        st->st_dev == guest_properties.st_dev && st->st_uid == guest_properties.st_uid &&
+        S_ISREG(st->st_mode) && !(st->st_mode & 0222)) st->st_uid = st->st_gid = 0;
+}
+#endif
 /* Translated xattr path. The filter only skips the trap when arg0 is exactly
    this pointer, so the shim's own call cannot re-enter the handler. */
 static char shim_xattr_path[PATH_MAX];
@@ -537,9 +547,22 @@ static long path_base(int mode) {
 }
 
 static int is_host_prefix(const char *p, size_t n) {
-    if (n >= 5 && sl_memcmp(p, "/proc", 5) == 0 && (n == 5 || p[5] == '/')) return 1;
+#ifdef SHIM_PRIVATE_DEV
+    /* The app's service tree has no host device mounts. Retain procfs for
+       process state and fd resolution, not the host mount inventory. */
+    if ((n == 17 && !sl_memcmp(p, "/proc/filesystems", 17)) ||
+        (n == 12 && !sl_memcmp(p, "/proc/mounts", 12)) ||
+        (n >= 16 && !sl_memcmp(p, "/proc/self/mount", 16))) return 0;
+    /* App-local services own their sockets, properties and device namespace.
+       Only exact paths to ordinary character streams use the host. */
+    if ((n == 9 && (!sl_memcmp(p, "/dev/null", 9) || !sl_memcmp(p, "/dev/zero", 9))) ||
+        (n == 11 && !sl_memcmp(p, "/dev/random", 11)) ||
+        (n == 12 && !sl_memcmp(p, "/dev/urandom", 12))) return 1;
+#else
     if (n >= 4 && sl_memcmp(p, "/dev", 4) == 0 && (n == 4 || p[4] == '/')) return 1;
     if (n >= 4 && sl_memcmp(p, "/sys", 4) == 0 && (n == 4 || p[4] == '/')) return 1;
+#endif
+    if (n >= 5 && sl_memcmp(p, "/proc", 5) == 0 && (n == 5 || p[5] == '/')) return 1;
     if (root_prefix_len && n >= root_prefix_len &&
         sl_memcmp(p, root_prefix, root_prefix_len) == 0 &&
         (n == root_prefix_len || p[root_prefix_len] == '/')) return 1;
@@ -936,6 +959,13 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
             if (rc < 0) ret = rc;
             else ret = raw6(SYS_openat, path_base(mode), (long)rel, flags, mb, 0, 0);
         }
+#ifdef SHIM_PRIVATE_DEV
+    } else if (nr == SYS_fstat) {
+        int fd = (int)uc->uc_mcontext.regs[0];
+        struct stat *st = (struct stat *)uc->uc_mcontext.regs[1];
+        ret = fd < 0 ? -EBADF : raw6(SYS_newfstatat, fd, (long)"", (long)st, AT_EMPTY_PATH, 0, 0);
+        if (!ret) property_metadata(st);
+#endif
     } else if (nr == SYS_newfstatat) {
         const char *path = (const char *)uc->uc_mcontext.regs[1];
         void *st = (void *)uc->uc_mcontext.regs[2];
@@ -943,6 +973,9 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
         rc = resolve_path(path, rel, sizeof(rel), &mode);
         if (rc < 0) ret = rc;
         else ret = raw6(SYS_newfstatat, path_base(mode), (long)rel, (long)st, flags, 0, 0);
+#ifdef SHIM_PRIVATE_DEV
+        if (!ret) property_metadata(st);
+#endif
     } else if (nr == SYS_faccessat) {
         const char *path = (const char *)uc->uc_mcontext.regs[1];
         int fmode = (int)uc->uc_mcontext.regs[2];
@@ -1040,9 +1073,14 @@ static void sigsys_handler(int signo, siginfo_t *info, void *opaque) {
         size_t sz = (size_t)uc->uc_mcontext.regs[3];
         if (path && sl_strnlen(path, PATH_MAX) == 14 &&
             sl_memcmp(path, "/proc/self/exe", 14) == 0) {
+#ifdef SHIM_PRIVATE_DEV
+            /* Bionic selects the vendor or system namespace from this path. */
+            const char *fake = guest_exe_path;
+#else
             int bionic = guest_linker && guest_linker_len > 12 &&
                          sl_memcmp(guest_linker, "/system/bin/", 12) == 0;
             const char *fake = bionic ? guest_linker : guest_exe_path;
+#endif
             size_t flen = sl_strnlen(fake, sizeof(guest_exe_path));
             if (sz > flen) {
                 sl_memcpy(buf, fake, flen);
@@ -1488,6 +1526,9 @@ static void install_trap(void) {
     }
     struct sock_filter code[] = {
         F_AT(SYS_openat),
+#ifdef SHIM_PRIVATE_DEV
+        F_ANY(SYS_fstat),
+#endif
         F_AT(SYS_newfstatat),
         F_AT(SYS_faccessat),
         F_AT(SYS_faccessat2),
@@ -1620,6 +1661,11 @@ int shim_run_root(const char *root, const char *exe_rel_in,
         fprintf(stderr, "open roots: %s\n", strerror(errno));
         return -1;
     }
+#ifdef SHIM_PRIVATE_DEV
+    if (fstatat(guest_root_fd, "dev/__properties__", &guest_properties, AT_SYMLINK_NOFOLLOW) ||
+        guest_properties.st_uid != getuid() || !S_ISREG(guest_properties.st_mode) ||
+        (guest_properties.st_mode & 0222)) return -1;
+#endif
     guest_root_fd = move_fd_high(guest_root_fd);
     host_root_fd = move_fd_high(host_root_fd);
     /* Start the guest at its own "/" so relative paths and getcwd() agree. */

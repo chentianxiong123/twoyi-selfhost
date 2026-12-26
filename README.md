@@ -11,7 +11,7 @@
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。沿安卓容器（原 Twoyi）的启动机制自研 loader 和运行层。唯一在用的 Android 13 样本来自 Debian 上两仪 iOS 1.5.1 的解包树 `~/twoyi-work/extract/ios/erofs_out/`。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
-- **当前阶段：M5 图形桥接（Android 13 真机）。** 不带两仪镜像库的测试 APK 已在普通应用域完成双图层提交、上层移除和分层释放等待。底图由 guest CPU 写入，上层由 guest 发指令、宿主 Adreno 725 绘制并返回真实 acquire fence，宿主 SurfaceFlinger 合成，尚未运行 guest SurfaceFlinger 或完整桌面。详见[真机证据与边界](docs/android-container/2026-12-26-m5-gpu-acquire.md)。
+- **当前阶段：M5 图形桥接（Android 13 真机）。** 普通 APK 内已运行真实 guest SurfaceFlinger，自研图形注册表、gralloc、GLES 和 HWC 在 Adreno 725 上完成两轮各 180 帧双层合成。此兼容版仍依赖镜像虚拟 Binder 和部分系统组件，尚无完整桌面。另有不带镜像库的独立图形测试。详见[复现步骤与边界](gfxprobe/README.md)和[真机记录](gfxprobe/evidence/2026-12-26-marble-local-sf.txt)。
 - 项目目标与硬约束：[交接书](docs/01-交接书-Agent原生OS.md)。资产位置：[资产索引](docs/00-资产位置索引.md)。
 
 > 目录说明：本仓库是唯一聚合目录。原桌面路径
@@ -98,4 +98,4 @@ adb -s 192.168.31.124:5555 shell cat /data/data/com.twoyi.sandboxprobe/files/use
 
 [M5 Debian/QEMU](docs/2026-12-15-m5-system-server.md) 已推进到 gralloc backing 与 Vulkan image 的桥接诊断：原版 guest 创建了 1×1 和两个 480×800 backing；1×1 backing 的 Vulkan 导入、绑定及 color-buffer 注册成功，独立测试从另一进程读回 17×3 个 RGBA 像素全部一致。480×800 backing 已创建注册，后续 image 导入及 present 链路还需追踪。guest 还发出一个 4 EiB 的 `vkCreateBuffer` 请求并收到 OOM；采集超时会终止 QEMU，因此 EOF 不能归因于该错误。该请求的 ANGLE 调用点仍待定位，system_server provider 崩溃与它的关系也未确定。
 
-这些是 Debian/QEMU/Lavapipe 诊断结果，不是手机产品验收。首帧、SurfaceFlinger 实际呈现、HWC/fence、完整可交互桌面和手机 M5 均未完成。手机实验始终只允许写入 `/data`，绝不触碰 system 分区。
+这些是 Debian/QEMU/Lavapipe 诊断结果，不是手机产品验收。真机现已通过上述 GLES 路径实现 guest SF 连续呈现，完整可交互桌面仍未完成。手机实验始终只允许写入 `/data`，绝不触碰 system 分区。

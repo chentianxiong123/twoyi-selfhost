@@ -6,7 +6,7 @@
 
 2026-12-26，marble / Android 13 / Adreno 725，默认静态 APK [真机输出](evidence/2026-12-26-marble-guest-fbo.txt)：宿主与 guest 均在 `untrusted_app`，180 帧 DEVICE、260 次 GLES 绘制、260 次原生 fence 提交，屏幕第 42、60、179 帧通过，guest 正常退出。静态版和可选的动态兼容版均通过电脑 Mesa 对 180 张底图、80 张上层的逐像素校验和双 fence 顺序检查。此前[仅上层 GLES 版](evidence/2026-12-26-marble-direct-gles.txt)已由双层版替代。
 
-手机本地模式与下文的 SurfaceFlinger 兼容测试共用 `guest/render_driver.c` 的 GLES 编码和 `jni/render_executor.c` 的执行器。本地 guest 用 gralloc 句柄指定槽位并发回对应的 FD，自行创建纹理和 FBO。宿主先核对 FD 的设备号、inode 和缓冲布局，再把同一块 AHB 作为 EGLImage 导入纹理。绘制前和封存时都要检查实际 FBO、颜色附件和完整性。两条路径共用 AHB 导入和附件检查；本机仍使用直接调用 HAL 的测试生产者，尚未在手机内启动 guest SurfaceFlinger 或桌面。
+手机本地模式与下文的 SurfaceFlinger 兼容测试共用 `guest/render_driver.c` 的 GLES 编码和 `jni/render_executor.c` 的执行器。本地 guest 用 gralloc 句柄指定槽位并发回对应的 FD，自行创建纹理和 FBO。宿主先核对 FD 的设备号、inode 和缓冲布局，再把同一块 AHB 作为 EGLImage 导入纹理。绘制前和封存时都要检查实际 FBO、颜色附件和完整性。两条路径共用 AHB 导入和附件检查；默认静态版使用直接调用 HAL 的测试生产者。下方 `localsf` 兼容版在手机内运行真实 guest SurfaceFlinger。
 
 此前矩形命令版的 `verify_display.py` 真机结果：
 
@@ -19,6 +19,28 @@
 `direct` 统计 HWC2 选择 DEVICE 的帧数，不代表手机物理显示控制器的硬件叠加层分配。
 
 [GPU 实测与限制](../docs/android-container/2026-12-26-m5-gpu-acquire.md) · [真机报告](evidence/2026-12-26-marble-gpu-acquire.txt) · [双层 CPU 基线](../docs/android-container/2026-12-26-m5-dual-layer.md)。
+
+## 真机本地 Android 13 SurfaceFlinger（兼容镜像）
+
+2026-12-26，marble 普通应用域两次冷启动各通过 180 帧。第二次[运行输出](evidence/2026-12-26-marble-local-sf.txt)：7 个 guest 子进程和 APK 同属 `untrusted_app`，9,807 条渲染指令，480×800 双槽交替呈现，首末 latch 相隔 7.80 秒。结束时父进程已回收全部子进程。ADB 只安装、投放私有文件、启动和读结果，不转发图形指令。手机不需要 root，测试只写 `/data`。
+
+在 `gfxprobe/` 下，使用下节构建环境、Android SDK 35 / build-tools 35.0.1 和已解锁的 ARM64 测试手机：
+
+```sh
+root=~/android-container-reference/guest13/erofs_out
+bash tests/build_hidl.sh "$root"
+python3 tests/local_sf/pack.py "$root"
+bash tests/local_sf/build.sh
+python3 tests/local_sf/run.py "$serial"
+```
+
+`pack.py` 从只读镜像和自研产物生成 `out/local-sf.zip`，不入库。`run.py` 安装独立调试包 `io.androidcontainer.localsf`，用 `run-as` 投放到 `files/`，每次启动只重建该包的 `files/r/`，完成后停止该包。角色 0–6 的 stderr 和 guest 日志在 `files/r/data/{0..6}.log`、`guest.log`。只用于这组可信的测试程序，路径翻译不是安全隔离边界。
+
+- 启动器接收两个管理器的 ready 消息后，给后续进程换上已就绪的属性快照。`SHIM_PRIVATE_DEV` 只用于该构建：guest 的设备树、属性、日志套接字和挂载信息落在私有目录，vendor 服务按真实 guest 可执行路径选库。只有已核对设备号、inode、属主和只读模式的属性文件在 guest 内显示为 init 所有。宿主 UID、SELinux 和属性不变。
+- `system/bin/servicemanager` 是自研 `sf-registry`，仅接受启动器指定的 SF 发布 `SurfaceFlinger` 和 `SurfaceFlingerAIDL`。私有 `permission` 服务只对 SF 查询本次场景 PID 的 `ACCESS_SURFACE_FLINGER` 返回允许；`INTERNAL_SYSTEM_WINDOW` 实测拒绝。仍使用镜像 `libbinder` 的 `virtual_binder_driver_main`、虚拟硬件 Binder、hwservicemanager、Allocator、Composer、ConfigStore、Mapper 与原生 SF。
+- `sf-scene` 通过真实 Binder 事务移动 64×64 绿块。SF 的 GLES RenderEngine 走自研驱动，宿主 Adreno 直接绘制到 AHB。memfd 只标识输出槽。只有独立 HWC 提交通过序号、布局和 inode 检查，宿主才将已封存的同槽 AHB 交给 SurfaceControl；等 present 和可用的 release fence，核对有效像素的 64 位校验值后再放行下一帧。验证需要 CPU 读 AHB，不等同于整屏截图或性能基准。
+
+当前是受控的双层场景，仍受下文 GLES2 子集和同步封存限制。未启动 zygote、system_server、桌面或普通 APK 窗口。
 
 ## Android 13 图形服务联调（电脑）
 

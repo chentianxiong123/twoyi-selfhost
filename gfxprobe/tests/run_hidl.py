@@ -95,7 +95,7 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None, frames=1, 
         name = 'vulkan.' + values[b'ro.hardware.vulkan'].decode() + '.so'
         cmd += ['--ro-bind', driver.resolve(strict=True), hw + name]
     cmd += ['--ro-bind', OUT / 'gralloc.offline.so', hw + 'gralloc.default.so',
-            '--ro-bind', OUT / 'hwcomposer.container.so', hw + 'hwcomposer.default.so',
+            '--ro-bind', OUT / 'hwcomposer.hidl.so', hw + 'hwcomposer.default.so',
             '--ro-bind', '/bin/dash', '/dash']
     for path in ('/lib/x86_64-linux-gnu/libc.so.6', '/lib64/ld-linux-x86-64.so.2'):
         cmd += ['--ro-bind', path, path]

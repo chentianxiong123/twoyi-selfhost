@@ -83,6 +83,23 @@ int main(int argc, char **argv) {
     }
 }
 #else
+#ifdef AC_LOCAL_SF
+#include "local_sf/endpoint.h"
+bool local_render(DirectDisplay *direct, RenderMessage *m) {
+    if (m->op == BIND_TARGET || m->op == SEAL_TARGET)
+        return context && direct_command(direct, m);
+    return m->op != READ_PIXELS && m->op != POST_TARGET && call(m);
+}
+void local_render_close(void) {
+    if (display) {
+        eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        if (surface) eglDestroySurface(display, surface);
+        if (context) eglDestroyContext(display, context);
+        eglReleaseThread();
+    }
+    context = EGL_NO_CONTEXT; surface = EGL_NO_SURFACE; display = EGL_NO_DISPLAY;
+}
+#else
 // Only the explicit phone-render test build includes this endpoint. ADB
 // transports a byte stream; unlike the local socket it does not preserve packets.
 static bool transfer(int fd, void *data, size_t size, bool sending) {
@@ -159,4 +176,6 @@ JNIEXPORT jboolean JNICALL Java_com_twoyi_gfxprobe_MainActivity_renderScene(
     pthread_mutex_unlock(&session);
     return posted;
 }
+#endif
+
 #endif

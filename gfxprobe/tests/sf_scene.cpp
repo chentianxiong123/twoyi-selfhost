@@ -10,7 +10,8 @@
 using namespace android;
 int main(int argc, char **argv) {
     int frames = argc == 2 ? atoi(argv[1]) : 1;
-    int step = frames > 1 ? open("/data/next", O_RDONLY | O_CLOEXEC) : -1;
+    const char *channel = getenv("AC_STEP_FD");
+    int step = frames > 1 ? (channel ? atoi(channel) : open("/data/next", O_RDONLY | O_CLOEXEC)) : -1;
     if (frames > 1 && step < 0) { perror("Scene: open next"); return 1; }
     ProcessState::self()->startThreadPool();
     auto client = sp<SurfaceComposerClient>::make();
