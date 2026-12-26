@@ -22,6 +22,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private volatile boolean closed;
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
     private SurfaceView view;
+    private android.widget.TextView loading;
+    private boolean firstFrame;
     private boolean verifyTouch;
     private int pointer = -1;
 
@@ -54,6 +56,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     // deterministic scenes. Never block the UI
     // waiting for the guest. The optional fixture only dispatches to our view.
     private synchronized int[] pollTouch() {
+        // The native Activity loop only polls after its first successful present.
+        if (activity && !firstFrame) {
+            firstFrame = true;
+            view.post(() -> loading.setVisibility(View.GONE));
+        }
         if (verifyTouch) {
             verifyTouch = false;
             view.post(() -> {
@@ -102,6 +109,15 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         FrameLayout frame = new FrameLayout(this);
         frame.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        if (activity) {
+            loading = new android.widget.TextView(this);
+            loading.setGravity(Gravity.CENTER);
+            loading.setTextSize(18);
+            loading.setTextColor(0xffa1dece);
+            loading.setBackgroundColor(0xff10242b);
+            loading.setClickable(true);
+            frame.addView(loading, -1, -1);
+        }
         view.getHolder().addCallback(this);
         setContentView(frame);
     }
@@ -177,6 +193,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         }
         started = true;
         closed = false;
+        firstFrame = false;
+        if (activity) {
+            loading.setText("正在启动应用…");
+            loading.setVisibility(View.VISIBLE);
+        }
         Surface surface = holder.getSurface();
         int[] location = new int[2];
         view.getLocationOnScreen(location);
@@ -189,8 +210,13 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                     out.println(viewport);
                 }
                 Log.i("ACLocal", "root=" + root + " uid=" + android.os.Process.myUid());
-                Log.i("ACLocal", run(surface, root.getPath(), sketch, live, activity) ? "PASS local SF" : "FAIL local SF");
-            } catch (Exception e) { Log.e("ACLocal", "FAIL prepare", e); }
+                boolean ok = run(surface, root.getPath(), sketch, live, activity);
+                Log.i("ACLocal", ok ? "PASS local SF" : "FAIL local SF");
+                if (!ok) showFailure();
+            } catch (Exception e) {
+                Log.e("ACLocal", "FAIL prepare", e);
+                showFailure();
+            }
             finally {
                 running.set(false);
                 runOnUiThread(() -> {
@@ -200,6 +226,13 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 });
             }
         }, "LocalSF").start();
+    }
+    private void showFailure() {
+        if (activity) runOnUiThread(() -> {
+            if (closed || isFinishing() || isDestroyed()) return;
+            loading.setText("应用启动或运行失败\n请返回并选择其他 Android 13 单 APK");
+            loading.setVisibility(View.VISIBLE);
+        });
     }
     @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int height) {}
     @Override public synchronized void surfaceDestroyed(SurfaceHolder h) {

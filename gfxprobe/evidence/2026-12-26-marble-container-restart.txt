@@ -18,3 +18,10 @@ HWC frame=4 slot=1 latch=207374265116724 hash=ac88443da07a6d2e
 activity closed frames=5 inputs=0 destroyed=1
 
 This checks the embedded, independently signed calculator, not a third-party app.
+
+Phone library check (bundled sample input stream, not the system picker):
+HomeActivity -> tap 计算器 · 导入并打开示例 -> MainActivity
+files/apps/io.androidcontainer.calculator.apk 16882 bytes, mode 0400
+HWC frame=4 slot=1 latch=207841865728316 hash=ac88443da07a6d2e
+BACK -> activity closed frames=5 inputs=0 destroyed=1
+HomeActivity: 已导入 io.androidcontainer.calculator / 我的应用 / 计算器

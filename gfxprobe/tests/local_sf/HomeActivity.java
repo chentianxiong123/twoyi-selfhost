@@ -17,10 +17,12 @@ import java.util.concurrent.Executors;
 /** Phone library. Only files copied into the host's private directory are launched. */
 public final class HomeActivity extends Activity {
     private static final int PICK = 1;
+    private static final String SAMPLE = "io.androidcontainer.calculator";
     private static final java.util.concurrent.ExecutorService imports = Executors.newSingleThreadExecutor();
     private LinearLayout list;
     private TextView status;
     private Button picker;
+    private boolean importing;
     private File library;
 
     static PackageInfo inspect(PackageManager pm, File apk) throws IOException {
@@ -80,14 +82,18 @@ public final class HomeActivity extends Activity {
     @Override protected void onResume() { super.onResume(); refresh(); }
     private void refresh() {
         list.removeAllViews();
-        if (bundled()) button(list, "计算器", v -> launch(null));
-        else if (new File(getFilesDir(), "target.apk").isFile()) button(list, "运行已部署的 APK", v -> launch(null));
+        if (bundled()) {
+            if (!new File(library, SAMPLE + ".apk").isFile())
+                button(list, "计算器 · 导入并打开示例", v -> enqueue(null)).setEnabled(!importing);
+        } else if (new File(getFilesDir(), "target.apk").isFile()) {
+            button(list, "运行已部署的 APK", v -> launch(null));
+        }
         File[] apps = library.listFiles((dir, name) -> name.endsWith(".apk"));
         if (apps == null) return;
         Arrays.sort(apps);
         for (File f : apps) {
             String pkg = f.getName().substring(0, f.getName().length()-4);
-            button(list, pkg, v -> launch(pkg));
+            button(list, SAMPLE.equals(pkg) ? "计算器" : pkg, v -> launch(pkg));
         }
     }
     private boolean bundled() {
@@ -103,15 +109,24 @@ public final class HomeActivity extends Activity {
         if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (!"content".equals(uri.getScheme())) return;
+        enqueue(uri);
+    }
+    private void enqueue(Uri uri) {
+        if (importing) return;
+        importing = true;
         picker.setEnabled(false); status.setText("正在导入…");
         imports.execute(() -> {
-            String message;
-            try { message = "已导入 " + importApk(uri); }
-            catch (Exception e) { message = "导入失败：" + e.getMessage(); }
-            String label = message;
+            String message, imported = null;
+            try {
+                imported = importApk(uri);
+                message = "已导入 " + imported;
+            } catch (Exception e) { message = "导入失败：" + e.getMessage(); }
+            String label = message, pkg = imported;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
+                importing = false;
                 picker.setEnabled(true); status.setText(label); refresh();
+                if (uri == null && pkg != null && hasWindowFocus()) launch(pkg);
             });
         });
     }
@@ -119,7 +134,8 @@ public final class HomeActivity extends Activity {
         Files.createDirectories(library.toPath());
         File tmp = File.createTempFile("import-", ".apk", getCacheDir());
         try {
-            try (InputStream in = getContentResolver().openInputStream(uri); FileOutputStream out = new FileOutputStream(tmp)) {
+            try (InputStream in = uri == null ? getAssets().open("calculator.apk") : getContentResolver().openInputStream(uri);
+                 FileOutputStream out = new FileOutputStream(tmp)) {
                 if (in == null) throw new IOException("无法读取文件");
                 byte[] buf = new byte[65536]; long size = 0;
                 for (int n; (n = in.read(buf)) != -1;) {
