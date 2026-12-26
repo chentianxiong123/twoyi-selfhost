@@ -1,13 +1,15 @@
 # 安卓容器 · 显示（gfxprobe）
 
 自研 loader 启动独立 Bionic guest。宿主在 fork 后分配 AHB，通过 SCM_RIGHTS 借给
-自研 gralloc。guest 用 `alloc/lock/unlock` 写 480×800 底图，另发矩形命令让宿主
-Adreno GLES 绘制 256×128 上层，再把 GPU fence 和上层缓冲一起交给自研 HWC2。
+自研 gralloc。guest 用 `alloc/lock/unlock` 写 480×800 底图，上层由 guest 发送着色器、顶点、uniform 和绘制命令，
+宿主 Adreno 直接绘制到 256×128 AHB，再把 GPU fence 和上层缓冲一起交给自研 HWC2。
 两层都走 `setLayerBuffer → validateDisplay → presentDisplay`，宿主用同一笔
 SurfaceControl 事务上屏。测试程序不调用 `setClientTarget`。只有不透明、原尺寸、
 无变换的全屏底层和可选的独立上层能走这条路径；其他布局仍可协商 CLIENT。
 
-2026-12-26，marble / Android 13 / 普通应用域，`verify_display.py` 真机结果：
+2026-12-26，marble / Android 13 / 普通应用域，默认静态 APK 通过 180 帧，80 次 GLES 绘制和原生 fence 提交，屏幕第 49、68、179 帧通过。[真机输出](evidence/2026-12-26-marble-direct-gles.txt)。普通 APK 通过本地 socketpair 运行，不含镜像动态库，不走虚拟 Binder、网络或电脑中继。和下文的 SF 兼容测试共用 `guest/render_driver.c` 的 GLES 编码以及 `jni/render_executor.c` 的执行器；本地模式由宿主选择 AHB 目标，`glFlush` 结束本次子流并导出 native fence，不读回像素。
+
+此前矩形命令版的 `verify_display.py` 真机结果：
 
 | APK | HWC2 全屏 DEVICE | 上层 GPU acquire | 屏幕校验帧号 | 底层 / 上层 release 等待 |
 |---|---:|---:|---|---:|
@@ -90,11 +92,11 @@ python3 verify_display.py -s SERIAL --crops /tmp/guest-crops
 只在 Linux 电脑跑 APK 内的 ARM64 生产者时，先构建所需版本，再执行：
 
 ```sh
-cc -std=c11 -Wall -Wextra -Werror -Iguest tests/composer_peer.c guest/frame_protocol.c -o out/composer-peer
+cc -std=c11 -Wall -Wextra -Werror -Iguest tests/composer_peer.c guest/frame_protocol.c jni/render_executor.c -lEGL -lGLESv2 -o out/composer-peer
 timeout 25 out/composer-peer "$PWD/out/stage/assets/guest13"
 ```
 
-需要 `qemu-aarch64`。对端用 memfd/eventfd 检查 180 帧底图像素、图层更新和 FD 生命周期，不测手机 GPU、物理显示或 guest SurfaceFlinger。
+需要 `qemu-aarch64`、Mesa llvmpipe 和 EGL/GLESv2 开发库。对端用 memfd/eventfd 检查 180 帧底图像素、图层更新和 FD 生命周期，另用 Mesa 校验 80 次上层绘制的全部像素，不测手机 GPU、物理显示或 guest SurfaceFlinger。
 
 真机命令中替换 `SERIAL`。手机亮屏、解锁，保持测试区域无遮挡。脚本需要 Python 3 + Pillow，
 按 marble 的 `dumpsys SurfaceFlinger` 输出解析图层位置；只保存通过图案校验的裁剪图。

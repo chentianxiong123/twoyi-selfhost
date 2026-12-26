@@ -25,7 +25,8 @@ guest_cc() {
   "$CLANG" -std=c11 -O2 -Wall -Wextra -Werror -Wl,--build-id=none \
     -I"$APP/guest/platform" -isystem "$HWC_INCLUDE" "$@"
 }
-guest_cc -o "$GUEST/bin/frame_guest" "$APP/guest/frame_guest.c" "$APP/guest/frame_protocol.c" "$@"
+guest_cc -o "$GUEST/bin/frame_guest" "$APP/guest/frame_guest.c" "$APP/guest/frame_protocol.c" \
+    -DAC_DIRECT_GLES "$APP/guest/render_driver.c" "$@"
 guest_cc -fPIC -shared -fvisibility=hidden -Wl,-z,defs -Wl,-soname,hwcomposer.container.so \
     -o "$OUT/hwcomposer.container.so" "$APP/guest/composer.c" \
     "$APP/guest/client_target.c" "$APP/guest/frame_protocol.c"
@@ -47,7 +48,7 @@ fi
   -I"$SYSROOT/usr/include" \
   -o "$OUT/stage/lib/arm64-v8a/libgfxprobe.so" \
   "$APP/jni/linear_buffer.c" "$APP/guest/frame_protocol.c" \
-  "$APP/jni/guest_display.c" "$APP/jni/overlay_gpu.c" \
+  "$APP/jni/guest_display.c" "$APP/jni/overlay_gpu.c" "$APP/jni/render_executor.c" \
   "$APP/jni/gfx_probe.c" \
   "$APP/../path-trap/loader-shim/loader_shim.c" \
   -DSHIM_LIB \

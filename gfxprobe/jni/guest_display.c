@@ -133,7 +133,7 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
     RegisteredBuffer slots[POOL_SIZE] = {0};
     AHardwareBuffer *buffers[POOL_SIZE] = {0};
     OverlayGpu *gpu = NULL;
-    unsigned draws = 0, pending_export = 0, pending_submit = 0;
+    unsigned gl_draws = 0, draws = 0, pending_export = 0, pending_submit = 0;
     int active = -1;
     unsigned updates = 0, holds = 0, removals = 0, overlay_releases = 0;
     Display *d = NULL;
@@ -196,7 +196,7 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
             CHECK(!nfds && frame.sequence == n && id >= SLOT_COUNT && id < POOL_SIZE &&
                   (int)id != active && !memcmp(&frame.overlay, &slots[id].info, sizeof(BufferInfo)),
                   "invalid draw seq=%u slot=%u", n, id);
-            int fd = draw_gpu(gpu, id - SLOT_COUNT, &frame.batch);
+            int fd = draw_gpu(gpu, id - SLOT_COUNT, sockets[0], &gl_draws);
             CHECK(fd >= 0, "GPU draw/export seq=%u", n);
             Packet reply = {.type = DRAW_FENCE, .sequence = n, .overlay.slot = id};
             bool sent = check_sync(fd, &pending_export) && send_packet(sockets[0], &reply, &fd, 1);
@@ -301,6 +301,7 @@ JNIEXPORT jstring JNICALL Java_com_twoyi_gfxprobe_MainActivity_runGuestFrame(
           "guest fence accounting");
     LOG("HWC2 frames=%u direct=%u release_waits=%u destroyed_layer_waits=%u",
         count, direct, done.overlay_releases, retired);
+    LOG("GLES draw_calls=%u direct_ahb_frames=%u", gl_draws, draws);
     LOG("GPU draws=%u sync_exports=%u sync_submits=%u pending_export=%u pending_submit=%u",
         draws, draws, acquires, pending_export, pending_submit);
     LOG("OVERLAY size=%dx%d updates=%u holds=%u removals=%u release_waits=%u",

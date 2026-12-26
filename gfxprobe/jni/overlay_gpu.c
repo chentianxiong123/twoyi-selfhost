@@ -1,4 +1,5 @@
 #include "overlay_gpu.h"
+#include "render_executor.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES2/gl2.h>
@@ -74,26 +75,18 @@ OverlayGpu *open_gpu(AHardwareBuffer *const buffers[SLOT_COUNT]) {
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, g->colors[i]);
         REQUIRE(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && !glGetError());
     }
-    glEnable(GL_SCISSOR_TEST);
+    render_reset();
     __android_log_print(ANDROID_LOG_INFO, "GUESTFRAME", "GPU renderer=%s targets=%d",
                         glGetString(GL_RENDERER), SLOT_COUNT);
     return g;
 }
 
-int draw_gpu(OverlayGpu *g, unsigned slot, const FillBatch *batch) {
-    if (slot >= SLOT_COUNT || !batch->count || batch->count > MAX_FILLS) return -1;
-    for (unsigned i = 0; i < batch->count; ++i)
-        if (!fits(batch->fills[i].rect, OVERLAY_W, OVERLAY_H)) return -1;
+int draw_gpu(OverlayGpu *g, unsigned slot, int channel, unsigned *draws) {
+    if (slot >= SLOT_COUNT) return -1;
     glBindFramebuffer(GL_FRAMEBUFFER, g->framebuffers[slot]);
-    for (unsigned i = 0; i < batch->count; ++i) {
-        Rect r = batch->fills[i].rect;
-        uint32_t c = batch->fills[i].rgba;
-        glScissor(r.left, r.top, r.right - r.left, r.bottom - r.top);
-        glClearColor((c & 255) / 255.f, ((c >> 8) & 255) / 255.f,
-                     ((c >> 16) & 255) / 255.f, (c >> 24) / 255.f);
-        glClear(GL_COLOR_BUFFER_BIT);
-    }
-    if (glGetError()) return -1;
+    int count = render_into_current(channel);
+    if (count < 1) return -1;
+    *draws += count;
     EGLSyncKHR fence = g->create_sync(g->dpy, EGL_SYNC_NATIVE_FENCE_ANDROID, NULL);
     if (!fence) return -1;
     glFlush();

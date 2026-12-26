@@ -20,9 +20,6 @@ typedef struct {
 } ClientHandle;
 typedef struct { int32_t left, top, right, bottom; } Rect;
 bool fits(Rect r, int width, int height);
-enum { MAX_FILLS = 16 };
-typedef struct { Rect rect; uint32_t rgba; } Fill;
-typedef struct { uint32_t count; Fill fills[MAX_FILLS]; } FillBatch;
 typedef struct {
     uint32_t type, sequence;
     BufferInfo info;
@@ -31,7 +28,6 @@ typedef struct {
     Rect crop, dest;
     uint32_t fences, presents, releases, overlay_releases;
     uint32_t direct_frames; // COMPOSER_CLOSED: fullscreen DEVICE presents
-    FillBatch batch; // DRAW only
 } Packet;
 
 // PRESENT: target backing, optional overlay backing, then optional acquires

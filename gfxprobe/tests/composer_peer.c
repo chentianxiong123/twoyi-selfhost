@@ -1,7 +1,10 @@
 // Offline transport peer. Runs the APK's actual ARM64 guest under qemu-user.
-// memfd/eventfd test sequencing and lifetime only; no physical display or GPU.
+// Mesa checks the shader output. memfd/eventfd test sequencing, not physical sync.
 #define _GNU_SOURCE
 #include "frame_protocol.h"
+#include "../jni/render_executor.h"
+#include <EGL/egl.h>
+#include <GLES2/gl2.h>
 #include <assert.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -42,6 +45,21 @@ int main(int argc, char **argv) {
     }
     close(pair[1]);
     int channel = pair[0];
+    assert(!setenv("EGL_PLATFORM", "surfaceless", 1));
+    assert(!setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1));
+    assert(!setenv("GALLIUM_DRIVER", "llvmpipe", 1));
+    EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    EGLint attrs[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+                      EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
+    EGLConfig cfg;
+    EGLint num;
+    assert(eglInitialize(dpy, NULL, NULL) && eglChooseConfig(dpy, attrs, &cfg, 1, &num) && num);
+    EGLint version[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+    EGLint dims[] = {EGL_WIDTH, OVERLAY_W, EGL_HEIGHT, OVERLAY_H, EGL_NONE};
+    EGLContext ctx = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, version);
+    EGLSurface surface = eglCreatePbufferSurface(dpy, cfg, dims);
+    assert(ctx && surface && eglMakeCurrent(dpy, surface, surface, ctx));
+    render_reset();
     RegisteredBuffer pool[POOL_SIZE];
     const uint32_t *maps[SLOT_COUNT];
     for (unsigned i = 0; i < POOL_SIZE; ++i) {
@@ -66,7 +84,17 @@ int main(int argc, char **argv) {
         Packet p = read_message(channel, fds, &count, pid);
         bool update = n < 160 && !(n % 2);
         if (update) {
-            assert(p.type == DRAW && !count && p.sequence == n && p.batch.count == 9);
+            assert(p.type == DRAW && !count && p.sequence == n);
+            assert(render_into_current(channel) == 1);
+            uint32_t pixels[OVERLAY_H][OVERLAY_W];
+            glReadPixels(0, 0, OVERLAY_W, OVERLAY_H, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+            assert(!glGetError());
+            for (int y = 0; y < OVERLAY_H; ++y) for (int x = 0; x < OVERLAY_W; ++x) {
+                uint32_t expected = 0xff00ff00;
+                if (x >= 32 && x < 224 && y >= 16 && y < 112)
+                    expected = ((n/2) >> ((x-32)/24)) & 1 ? 0xff32dcf0 : 0xffb432d2;
+                assert(pixels[y][x] == expected);
+            }
             int acquire = eventfd(n + 1, EFD_CLOEXEC | EFD_NONBLOCK);
             Packet fence = {.type = DRAW_FENCE, .sequence = n, .overlay.slot = p.overlay.slot};
             assert(send_packet(channel, &fence, &acquire, 1));
@@ -108,5 +136,9 @@ int main(int argc, char **argv) {
     close(channel);
     int status;
     assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
-    puts("PASS ARM64 HWC2: gralloc, 180 direct frames, 80 overlay updates, 79 release FDs + 1 retired");
+    eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    eglDestroySurface(dpy, surface);
+    eglDestroyContext(dpy, ctx);
+    eglTerminate(dpy);
+    puts("PASS ARM64 HWC2: gralloc, 180 direct frames, 80 GLES overlays pixel checked, 79 release FDs + 1 retired");
 }

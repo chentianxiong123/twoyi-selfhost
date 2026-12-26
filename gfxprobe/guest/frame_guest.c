@@ -2,6 +2,7 @@
 #include "frame_protocol.h"
 #include "composer.h"
 #include <dlfcn.h>
+#include <GLES2/gl2.h>
 #include <string.h>
 #include <hardware/gralloc.h>
 #include <stdlib.h>
@@ -30,18 +31,54 @@ static void paint(uint32_t *pixels, size_t stride, unsigned frame) {
     }
 }
 
-// The green border is outside the source crop. Eight cells encode a separate
-// counter so a stale overlay cannot pass by matching the base frame alone.
+void ac_render_channel(int fd);
+
+static GLuint compile(GLenum type, const char *source) {
+    GLuint shader = glCreateShader(type);
+    glShaderSource(shader, 1, &source, NULL);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    return ok ? shader : 0;
+}
+
+// The shader and geometry originate in the independent guest. Only GLES calls
+// cross the socket. The host does not know the pattern, colors or frame number
+// used by the shader. The green border must disappear after HWC cropping.
 static int render_overlay(int socket, BufferInfo info, unsigned sequence, unsigned tick) {
     Packet draw = {.type = DRAW, .sequence = sequence, .overlay = info};
-    FillBatch *batch = &draw.batch;
-    batch->fills[batch->count++] = (Fill){{0, 0, OVERLAY_W, OVERLAY_H}, 0xff00ff00};
-    for (int bit = 0; bit < 8; ++bit) {
-        int x = 32 + bit * 24;
-        uint32_t color = (tick >> bit) & 1 ? 0xff32dcf0 : 0xffb432d2;
-        batch->fills[batch->count++] = (Fill){{x, 16, x + 24, 112}, color};
-    }
     if (!send_packet(socket, &draw, NULL, 0)) return -1;
+    static GLint counter;
+    if (!tick) {
+        ac_render_channel(socket);
+        GLuint vs = compile(GL_VERTEX_SHADER,
+            "attribute vec2 position; void main(){ gl_Position=vec4(position,0.,1.); }");
+        GLuint fs = compile(GL_FRAGMENT_SHADER,
+            "precision highp float; uniform float counter; void main(){"
+            "float cell=floor((gl_FragCoord.x-32.)/24.);"
+            "float bit=mod(floor(counter/exp2(cell)),2.);"
+            "gl_FragColor=vec4(mix(vec3(210.,50.,180.),vec3(240.,220.,50.),bit)/255.,1.); }");
+        if (!vs || !fs) return -1;
+        GLuint program = glCreateProgram();
+        glAttachShader(program, vs); glAttachShader(program, fs);
+        glBindAttribLocation(program, 0, "position");
+        glLinkProgram(program);
+        GLint ok = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &ok);
+        if (!ok) return -1;
+        glDeleteShader(vs); glDeleteShader(fs);
+        glUseProgram(program);
+        counter = glGetUniformLocation(program, "counter");
+        if (counter < 0) return -1;
+        glViewport(0, 0, OVERLAY_W, OVERLAY_H);
+        glEnableVertexAttribArray(0);
+    }
+    const GLfloat quad[] = {-.75f,-.75f, .75f,-.75f, -.75f,.75f, .75f,.75f};
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, quad);
+    glClearColor(0, 1, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
+    glUniform1f(counter, (GLfloat)tick);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glFlush();
     Packet reply;
     int fds[MAX_FDS];
     int n = receive_packet(socket, &reply, fds);

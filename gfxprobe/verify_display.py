@@ -103,7 +103,8 @@ def main():
                 break
             time.sleep(0.5)
         print(log.strip())
-        if ('GPU draws=80 sync_exports=80 sync_submits=80 ' not in log or
+        if ('GLES draw_calls=80 direct_ahb_frames=80' not in log or
+                'GPU draws=80 sync_exports=80 sync_submits=80 ' not in log or
                 'acquire_fds=80 ' not in log or 'GPU renderer=' not in log):
             raise RuntimeError('missing GPU draw or acquire fence evidence')
         layer_ack = re.search(r'OVERLAY size=256x128 updates=80 holds=80 removals=1 release_waits=(\d+)', log)

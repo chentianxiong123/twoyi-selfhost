@@ -8,7 +8,9 @@
 #include <EGL/eglext.h>
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
+#ifndef AC_DIRECT_GLES
 #include <nativebase/nativebase.h>
+#endif
 #include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -21,7 +23,7 @@
 #include "render_wire.h"
 
 static _Thread_local RenderMessage reply;
-static _Thread_local EGLint error = EGL_SUCCESS;
+
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static int channel = -1;
 static void fail(const char *what) {
@@ -45,6 +47,11 @@ static uint32_t payload(unsigned op, unsigned a, unsigned b, const void *data, s
     m.size = bytes; memcpy(m.data, data, bytes); return rpc(&m);
 }
 static uint32_t bits(float f) { uint32_t v; memcpy(&v, &f, 4); return v; }
+#ifdef AC_DIRECT_GLES
+// The APK binds a validated AHB slot before consuming this GL substream.
+void ac_render_channel(int fd) { channel = fd; }
+#else
+static _Thread_local EGLint error = EGL_SUCCESS;
 static char display, config, ctx, pbuffer;
 static _Thread_local EGLContext current;
 static EGLBoolean bad(EGLint why) { error = why; return EGL_FALSE; }
@@ -149,9 +156,13 @@ __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *name) {
     return NULL;
 }
 
+#endif
 static GLuint texture, framebuffer, output_tex, output_fbo;
-static ClientHandle output = {.fd = -1};
 static bool dirty;
+#ifdef AC_DIRECT_GLES
+static void writeback(void) {}
+#else
+static ClientHandle output = {.fd = -1};
 static void writeback(void) {
     if (!dirty || output.fd < 0 || !output_fbo || output_fbo != framebuffer) return;
     BufferInfo b = output.info;
@@ -213,6 +224,7 @@ void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image) {
     output_tex = texture;
     CALL(TEX_ALLOC, output.info.width, output.info.height);
 }
+#endif
 const GLubyte *glGetString(GLenum key) {
     static GLubyte *strings[3];
     if (key == GL_EXTENSIONS) return (const GLubyte *)"GL_OES_EGL_image GL_OES_EGL_image_external";
@@ -332,6 +344,7 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *ptr) {
     vertices(0,max+1); payload(DRAW_ELEMENTS,mode,count,ptr,count*2); dirty = true;
 }
 
+#ifndef AC_DIRECT_GLES
 // The readback transport is synchronous. Complete the host commands and copy
 // the rendered pixels before publishing a signaled KHR fence, never a sync fd.
 EGLSyncKHR eglCreateSyncKHR(EGLDisplay d, EGLenum type, const EGLint *attrs) {
@@ -362,3 +375,4 @@ EGLBoolean eglGetSyncAttribKHR(EGLDisplay d, EGLSyncKHR sync, EGLint key, EGLint
     }
     return EGL_TRUE;
 }
+#endif
