@@ -1,0 +1,20 @@
+2026-12-26 · marble / Android 13 · io.androidcontainer.localsf
+adb install --no-incremental -r out/local/container.apk
+python3 tests/local_sf/activity.py SERIAL --bundled --reuse-runtime --verify
+
+First launch: COLD, u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 processes: 8
+Launcher: MAIN io.androidcontainer.calculator/io.androidcontainer.calculator.CalculatorActivity
+Launcher: resumed state=3
+Launcher: attached com.android.internal.policy.DecorView root=android.view.ViewRootImpl
+7 + 8 = 15, first and last presents: ('0', '1', '207363453430738', '796ee48c8041eda4') ('60', '1', '207366596058185', 'ac88443da07a6d2e')
+activity closed frames=61 inputs=8 destroyed=1
+
+Second launch: am start -S, COLD. No input. Restored via guest SharedPreferences.
+HWC frame=0 slot=1 latch=207374130489797 hash=7ea82cecf7b87436
+HWC frame=1 slot=0 latch=207374164311047 hash=7ea82cecf7b87436
+HWC frame=2 slot=1 latch=207374197776047 hash=5b002f72699c1257
+HWC frame=3 slot=0 latch=207374231645682 hash=18a39ee18ac929d2
+HWC frame=4 slot=1 latch=207374265116724 hash=ac88443da07a6d2e
+activity closed frames=5 inputs=0 destroyed=1
+
+This checks the embedded, independently signed calculator, not a third-party app.

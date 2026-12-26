@@ -24,7 +24,24 @@
 
 [标准 Activity 里程碑](../docs/2026-12-26-m5-standard-activity.md) · 手机主线只安装 `io.androidcontainer.localsf`。本页其他 APK 为历史验证工具。
 
-### 当前入口：独立 APK 的启动 Activity
+### 手机主入口：一个 APK 与应用列表
+
+在 `gfxprobe/` 执行下列命令。`--bundle` 将本机已有的兼容切片、启动器和示例 APK 放进 `out/local/container.apk`。只供本机开发验证，镜像和 APK 不入 Git。
+
+```sh
+root=~/android-container-reference/guest13/erofs_out
+bash tests/build_hidl.sh "$root"
+bash tests/local_sf/build.sh
+python3 tests/local_sf/pack.py "$root" --activity
+bash tests/local_sf/build.sh --bundle
+python3 tests/local_sf/activity.py "$serial" --bundled --verify
+```
+
+打开「安卓容器 · 本机合成」，点击计算器，或点「导入 APK」从系统文件选择器选取可信单 APK（最大 512 MiB），再点击应用列表中的包名。导入文件存放在宿主私有 `files/apps`，不向手机安装目标。导入时检查包信息、签名和 Activity，同包异签不覆盖；能否解析启动页、运行依赖仍取决于客体。应用和宿主共用 UID，目录分开不构成安全隔离。
+
+客体 `ApplicationInfo.dataDir` 指向 `/data/user/0/<签名摘要>/<包名>`。重建客体运行文件时保留整个 `data/user`。卸载宿主或清除宿主数据会移除它。`--bundled --verify` 还会强制冷启动，检查零触摸恢复 `7 + 8 = 15` 的稳定画面。[真机记录](evidence/2026-12-26-marble-container-restart.txt)。
+
+### 开发模式：分开部署运行包与目标 APK
 
 [真机记录](evidence/2026-12-26-marble-local-activity.txt) · [客体启动器](tests/local_sf/activity/Launcher.java) · [标准计算器 APK](tests/local_sf/calculator/CalculatorActivity.java)。在 `gfxprobe/` 运行：
 
@@ -40,7 +57,7 @@ python3 tests/local_sf/activity.py "$serial" --reuse-runtime --apk ./example.apk
 python3 tests/local_sf/activity.py "$serial" --reuse-runtime
 ```
 
-`--verify` 在确认前台焦点后按宿主视图位置点击 `7 + 8 =`，比较合成画面的初始、最终 RGBA 哈希，验证空闲停帧、返回销毁和子进程回收。哈希绑定此样本、资源与字体。运行包和两个独立签名 APK 留在宿主应用私有目录，桌面启动无需电脑。`--reuse-runtime` 仅换目标 APK，更新宿主、启动器或镜像后须重新部署。`apksigner verify` 只验证签名完整性；目标与宿主共享 UID，限可信程序。每次冷启动重建临时根，应用数据不持久化。
+`--verify` 在确认前台焦点后按宿主视图位置点击 `7 + 8 =`，比较合成画面的初始、最终 RGBA 哈希，验证空闲停帧、返回销毁和子进程回收。哈希绑定此样本、资源与字体。运行包和两个独立签名 APK 留在宿主应用私有目录，桌面启动无需电脑。`--reuse-runtime` 仅换目标 APK，更新宿主、启动器或镜像后须重新部署。`apksigner verify` 只验证签名完整性；目标与宿主共享 UID，限可信程序。冷启动保留按签名和包名划分的应用数据。
 
 客体 `app_process64` 的 CLASSPATH 只含 `/data/runner.apk`。`PackageParser` 从 `/data/target.apk` 找到导出的 MAIN/LAUNCHER，`LoadedApk`、`Application`、`ActivityThread.performLaunchActivity`、`handleStartActivity` 和 `performResumeActivity` 运行在客体 ART。窗口通过 `WindowlessWindowManager`、`ViewRootImpl` 和 `Looper` 自行布局并软件绘制，客体 SF 经自研图形桥在 Adreno 上合成。输入线程独立接收单指事件，主线程分发到 `Activity.dispatchTouchEvent`，无须每次触摸恰好对应一帧。宿主 Surface 销毁时请求 `performDestroyActivity`，收到 DESTROYED 确认后回收客体。
 

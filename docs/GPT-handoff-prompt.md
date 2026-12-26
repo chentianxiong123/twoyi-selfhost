@@ -2,7 +2,7 @@
 
 > 用法：整段（从下面分隔线开始到文件末尾）复制给强模型。之后由它做技术决策，我（本地执行者）负责动手执行并回报原始数据。
 
-> **2026-12-26 主线（优先于旧快照）**：[标准 Activity 里程碑](2026-12-26-m5-standard-activity.md)。真机普通应用域中独立计算器 APK 已通过 `7 + 8 = 15`、停刷与销毁回收。仅推进 `io.androidcontainer.localsf`，先做选包与数据持久化。只允许操作手机 `/data`，不碰 system 分区。
+> **2026-12-26 主线（优先于旧快照）**：[标准 Activity 里程碑](2026-12-26-m5-standard-activity.md)。真机普通应用域中独立计算器 APK 已通过 `7 + 8 = 15`、停刷与销毁回收。仅推进 `io.androidcontainer.localsf`，[单包版](../gfxprobe/README.md#手机主入口一个-apk-与应用列表)已有应用列表与选包入口，计算器已验证冷启动恢复结果；仍待真实第三方 APK 验证。只允许操作手机 `/data`，不碰 system 分区。
 
 > **状态更新（2026-12-17，优先于下文旧进度快照）**：工作已推进到 M5 图形桥接；M3 的“唯一 blocker”及“Debian 不可达”是旧记录，不能作为当前状态。Debian/QEMU 上，原版 guest 的 gralloc 已分配并注册 1×1 和两个 480×800 backing；1×1 backing 已用 `VK_EXT_external_memory_host` 导入、绑定 Vulkan image 并通过 `vkRegisterImageColorBufferGOOGLE`。独立 17×3 实测中 Vulkan 清屏后，子进程从同一 memfd 读到全部 51 个 RGBA 像素。首帧、present/fence 和手机验证仍未完成。guest 发出 `vkCreateBuffer(size=1<<62, usage=0x19ff)` 并收到诊断端 `VK_ERROR_OUT_OF_DEVICE_MEMORY`；静态反汇编确认该 size 字段由 guest `VkBufferCreateInfo` 序列化而来。ANGLE 随后记录 OOM 警告但继续打印 OpenGL ES 3.1 初始化信息。旧文档把 capture teardown 的 EOF 误写成该错误导致连接关闭，已更正；10 秒 timeout 会终止 QEMU 采集组。ANGLE 为什么构造 4 EiB size 仍未知。system_server `ActivityThread.acquireProvider+364` 崩溃与该事件的因果也未确认。完整状态见 [M5 gralloc/image 导入记录](2026-12-16-m5-gralloc-image-import.md)。手机本轮未操作；设备写入纪律仍为只允许 `/data`，绝不触碰 system 分区。
 

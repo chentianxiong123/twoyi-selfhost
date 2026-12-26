@@ -132,8 +132,12 @@ public final class Launcher {
         if (info == null || !info.applicationInfo.enabled) throw new IllegalArgumentException("No launcher activity");
         app = info.applicationInfo;
         app.uid = android.os.Process.myUid(); app.sourceDir = app.publicSourceDir = APK;
-        app.dataDir = "/data/app-home"; app.nativeLibraryDir = "/data/lib";
-        new File(app.dataDir).mkdirs();
+        String profile = new String(java.nio.file.Files.readAllBytes(new File("/data/profile").toPath()),
+                java.nio.charset.StandardCharsets.US_ASCII);
+        if (!profile.matches("[a-f0-9]{64}")) throw new IllegalArgumentException("Invalid profile");
+        app.dataDir = "/data/user/0/" + profile + "/" + app.packageName;
+        app.nativeLibraryDir = "/data/lib";
+        if (!new File(app.dataDir).isDirectory()) throw new IllegalStateException(app.dataDir);
         System.err.println("Launcher: MAIN " + app.packageName + "/" + info.name);
         Configuration cfg = new Configuration(); cfg.setToDefaults(); cfg.setLocale(Locale.US);
         cfg.densityDpi=200; cfg.screenWidthDp=384; cfg.screenHeightDp=640; cfg.smallestScreenWidthDp=384;

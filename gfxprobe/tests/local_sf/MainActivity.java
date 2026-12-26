@@ -9,6 +9,8 @@ import android.view.*;
 import android.widget.FrameLayout;
 import java.io.*;
 import java.util.zip.*;
+import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
 
 public final class MainActivity extends Activity implements SurfaceHolder.Callback {
     static { System.loadLibrary("localsf"); }
@@ -16,7 +18,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private native boolean run(Surface window, String root, boolean sketch, boolean live, boolean activity);
     private static final java.util.concurrent.atomic.AtomicBoolean running =
             new java.util.concurrent.atomic.AtomicBoolean();
-    private boolean started, live, sketch, activity;
+    private boolean started, live, sketch, activity, bundled;
     private volatile boolean closed;
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
     private SurfaceView view;
@@ -75,7 +77,9 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         if (android.content.Intent.ACTION_MAIN.equals(getIntent().getAction())) {
-            try (ZipFile archive = new ZipFile(new File(getFilesDir(), "local-sf.zip"))) {
+            bundled = getIntent().getBooleanExtra("bundled", false);
+            if (bundled) activity = live = true;
+            else try (ZipFile archive = new ZipFile(new File(getFilesDir(), "local-sf.zip"))) {
                 live = archive.getEntry("data/sketch.apk") != null;
                 activity = archive.getEntry("system/framework/framework-res.apk") != null;
             } catch (IOException e) {
@@ -103,18 +107,28 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
     private File prepare() throws IOException {
         File root = new File(getFilesDir(), "r");
-        if (root.exists()) {
-            try (java.util.stream.Stream<java.nio.file.Path> paths = java.nio.file.Files.walk(root.toPath())) {
-                for (java.nio.file.Path path : paths.sorted(java.util.Comparator.reverseOrder()).toArray(java.nio.file.Path[]::new))
-                    java.nio.file.Files.delete(path);
+        // Preserve app files in place, even if the process dies mid-extraction.
+        // Do not follow links or walk the retained application trees.
+        Path homes = new File(root, "data/user").toPath();
+        if (root.exists()) Files.walkFileTree(root.toPath(), new SimpleFileVisitor<Path>() {
+            @Override public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                return dir.equals(homes) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
             }
-        }
+            @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                Files.delete(file); return FileVisitResult.CONTINUE;
+            }
+            @Override public FileVisitResult postVisitDirectory(Path dir, IOException error) throws IOException {
+                if (error != null) throw error;
+                if (!homes.startsWith(dir)) Files.delete(dir);
+                return FileVisitResult.CONTINUE;
+            }
+        });
         for (String dir : new String[]{"dev/socket", "dev/vbinder", "dev/hwbinder", "tmp", "data/anr", "data/dalvik-cache/arm64", "data/misc/apexdata/com.android.art/dalvik-cache/arm64"})
             if (!new File(root, dir).mkdirs()) throw new IOException(dir);
         // The debug runner stages this archive once via run-as. No arbitrary
         // root or executable name is accepted from an activity intent.
         try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(
-                openFileInput("local-sf.zip")))) {
+                bundled ? getAssets().open("local-sf.zip") : openFileInput("local-sf.zip")))) {
             byte[] block = new byte[65536];
             ZipEntry item;
             while ((item = zip.getNextEntry()) != null) {
@@ -132,9 +146,21 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         if (activity) {
             for (String file : new String[]{"runner.apk", "target.apk"}) {
                 File dest = new File(root, "data/" + file);
-                java.nio.file.Files.copy(new File(getFilesDir(), file).toPath(), dest.toPath());
+                String pkg = getIntent().getStringExtra("package");
+                if (file.equals("target.apk") && pkg != null) {
+                    if (!pkg.matches("[a-zA-Z0-9_.]+")) throw new IOException("bad package");
+                    Files.copy(new File(getFilesDir(), "apps/" + pkg + ".apk").toPath(), dest.toPath());
+                } else if (bundled) {
+                    try (InputStream in = getAssets().open(file.equals("target.apk") ? "calculator.apk" : file)) {
+                        Files.copy(in, dest.toPath());
+                    }
+                } else Files.copy(new File(getFilesDir(), file).toPath(), dest.toPath());
                 if (!dest.setReadOnly()) throw new IOException(file);
             }
+            android.content.pm.PackageInfo target = HomeActivity.inspect(getPackageManager(), new File(root, "data/target.apk"));
+            String profile = HomeActivity.profile(target);
+            Files.createDirectories(homes.resolve("0").resolve(profile).resolve(target.packageName));
+            Files.write(new File(root, "data/profile").toPath(), profile.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         }
         return root;
     }

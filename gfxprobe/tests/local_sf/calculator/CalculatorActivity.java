@@ -17,6 +17,9 @@ public final class CalculatorActivity extends Activity {
         setContentView(R.layout.calculator);
         result = findViewById(R.id.result);
         expression = findViewById(R.id.expression);
+        android.content.SharedPreferences history = getSharedPreferences("history", MODE_PRIVATE);
+        result.setText(history.getString("result", "0"));
+        expression.setText(history.getString("expression", ""));
         LinearLayout layout = (LinearLayout) result.getParent();
         for (String keys : new String[]{"C±⌫÷", "789×", "456−", "123+", "0.="}) {
             LinearLayout row = new LinearLayout(this);
@@ -36,6 +39,15 @@ public final class CalculatorActivity extends Activity {
     }
 
     private void press(String key) {
+        update(key);
+        if (key.equals("=") || key.equals("C")) {
+            getSharedPreferences("history", MODE_PRIVATE).edit()
+                    .putString("result", result.getText().toString())
+                    .putString("expression", expression.getText().toString()).apply();
+        }
+    }
+
+    private void update(String key) {
         String value = result.getText().toString();
         if (key.equals("C") || value.equals("Error")) {
             op = ""; replace = true; result.setText("0"); expression.setText("");
