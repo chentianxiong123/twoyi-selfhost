@@ -8,7 +8,7 @@ jar=$sdk/platforms/android-35/android.jar
 out=$PWD/out/phone
 mkdir -p "$out"/{classes,lib/arm64-v8a}
 "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang" \
-    -std=c11 -O2 -Wall -Wextra -Werror -Iguest -fPIC -shared -Wl,-z,defs tests/render_host.c jni/render_executor.c \
+    -std=c11 -O2 -Wall -Wextra -Werror -Iguest -fPIC -shared -Wl,-z,defs tests/render_host.c tests/phone/direct.c guest/frame_protocol.c jni/render_executor.c \
     -landroid -llog -lEGL -lGLESv2 -o "$out/lib/arm64-v8a/librender.so"
 "$bt/aapt2" link -o "$out/base.apk" --manifest tests/phone/AndroidManifest.xml -I "$jar"
 javac -source 8 -target 8 -classpath "$jar" -d "$out/classes" tests/phone/MainActivity.java

@@ -1,5 +1,5 @@
 // Android vendor EGL driver for the single-context GLES RenderEngine slice.
-// Only client-target images are supported: read back the host FBO into gralloc
+// Seal a direct display target or read back the host FBO into guest gralloc
 // before returning from finish or detaching the output texture.
 #define _GNU_SOURCE
 #define EGL_EGLEXT_PROTOTYPES 1
@@ -52,6 +52,7 @@ static uint32_t bits(float f) { uint32_t v; memcpy(&v, &f, 4); return v; }
 void ac_render_channel(int fd) { channel = fd; }
 #else
 static _Thread_local EGLint error = EGL_SUCCESS;
+static bool direct_targets;
 static char display, config, ctx, pbuffer;
 static _Thread_local EGLContext current;
 static EGLBoolean bad(EGLint why) { error = why; return EGL_FALSE; }
@@ -61,6 +62,7 @@ EGLBoolean eglInitialize(EGLDisplay d, EGLint *major, EGLint *minor) {
     const char *fd = getenv("AC_RENDER_FD");
     if (d != &display || !fd) return bad(EGL_BAD_DISPLAY);
     channel = atoi(fd);
+    direct_targets = getenv("AC_RENDER_DIRECT") != NULL;
     if (!CALL(INIT, 0)) return bad(EGL_NOT_INITIALIZED);
     if (major) *major = 1;
     if (minor) *minor = 4;
@@ -166,6 +168,11 @@ static ClientHandle output = {.fd = -1};
 static void writeback(void) {
     if (!dirty || output.fd < 0 || !output_fbo || output_fbo != framebuffer) return;
     BufferInfo b = output.info;
+    if (direct_targets && b.slot < SLOT_COUNT) {
+        CALL(SEAL_TARGET, b.slot, output_fbo, output_tex);
+        dirty = false;
+        return;
+    }
     size_t bytes = b.stride * b.height * 4;
     uint32_t *dst = mmap(NULL, bytes, PROT_WRITE, MAP_SHARED, output.fd, 0);
     if (dst == MAP_FAILED) fail("map target");
@@ -222,7 +229,9 @@ void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image) {
     output = *(ClientHandle *)image;
     output.fd = dup(output.fd); if (output.fd < 0) fail("retain image");
     output_tex = texture;
-    CALL(TEX_ALLOC, output.info.width, output.info.height);
+    if (direct_targets && output.info.slot < SLOT_COUNT)
+        CALL(BIND_TARGET, output.info.slot, texture);
+    else CALL(TEX_ALLOC, output.info.width, output.info.height);
 }
 #endif
 const GLubyte *glGetString(GLenum key) {

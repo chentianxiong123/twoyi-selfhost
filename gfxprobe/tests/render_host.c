@@ -18,6 +18,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include "frame_protocol.h"
+#include "phone/direct.h"
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "ACRender", __VA_ARGS__)
 #else
 #define LOG(...) fprintf(stderr, __VA_ARGS__)
@@ -112,7 +113,8 @@ JNIEXPORT jboolean JNICALL Java_com_twoyi_gfxprobe_MainActivity_renderScene(
     static pthread_mutex_t session = PTHREAD_MUTEX_INITIALIZER;
     if (pthread_mutex_trylock(&session)) return JNI_FALSE;
     ANativeWindow *window = ANativeWindow_fromSurface(env, surface_obj);
-    uint32_t *pixels = malloc(WIDTH*HEIGHT*4);
+    uint32_t *pixels = NULL;
+    DirectDisplay *direct = NULL;
     RenderMessage m = {0};
     unsigned lines = 0, commands = 0;
     bool posted = false;
@@ -120,11 +122,18 @@ JNIEXPORT jboolean JNICALL Java_com_twoyi_gfxprobe_MainActivity_renderScene(
     struct timeval limit = {.tv_sec = 12};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof(limit));
-    while (window && pixels && commands < 8192 && transfer(fd, &m, header, false)) {
+    while (window && commands < 32768 && transfer(fd, &m, header, false)) {
         ++commands;
-        if (m.size > RENDER_BYTES || !transfer(fd, m.data, m.size, false) || !call(&m)) break;
+        if (m.size > RENDER_BYTES || !transfer(fd, m.data, m.size, false)) break;
+        if (m.op == BIND_TARGET || m.op == SEAL_TARGET || m.op == POST_TARGET) {
+            if (!context || pixels) break;
+            if (!direct && m.op == BIND_TARGET) direct = direct_open(window);
+            if (!direct_command(direct, &m)) break;
+            if (m.op == POST_TARGET) posted = true;
+        } else if ((direct && m.op == READ_PIXELS) || !call(&m)) break;
         if (m.op == READ_PIXELS && m.a[1] == WIDTH) {
-            if (m.a[0] != lines || m.a[2] > HEIGHT-lines) break;
+            if (!pixels) pixels = malloc(WIDTH*HEIGHT*4);
+            if (!pixels || m.a[0] != lines || m.a[2] > HEIGHT-lines) break;
             memcpy(pixels + lines*WIDTH, m.data, m.size);
             lines += m.a[2];
             if (lines == HEIGHT) {
@@ -137,6 +146,7 @@ JNIEXPORT jboolean JNICALL Java_com_twoyi_gfxprobe_MainActivity_renderScene(
     }
     LOG("commands=%u last=%u lines=%u posted=%d gl=%#x", commands, m.op, lines, posted,
         context ? glGetError() : 0);
+    direct_close(direct);
     free(pixels);
     if (window) ANativeWindow_release(window);
     if (display) {

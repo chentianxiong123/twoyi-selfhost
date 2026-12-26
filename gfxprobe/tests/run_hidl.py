@@ -45,7 +45,7 @@ def property_area(values):
     return data
 
 
-def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None):
+def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None, frames=1, direct=False):
     sf = mode == "--surfaceflinger"
     prop = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     prop.bind(str(tmp / 'property_service'))
@@ -56,7 +56,7 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None):
         values.update({b'ro.hardware.egl': b'container' if render else b'angle', b'ro.opengles.version': b'196609',
                        b'ro.sf.lcd_density': b'200', b'debug.renderengine.backend': b'gles',
                        b'ro.hardware.vulkan': b'container' if render or vulkan else b'twoyi'})
-    if phone:
+    if phone or frames > 1:
         # Avoid thousands of serialized ADB round trips for unused shader variants.
         values[b'service.sf.prime_shader_cache'] = b'0'
     publisher = props.open("w+b", buffering=0)
@@ -69,6 +69,10 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None):
            '--dev', '/dev', '--ro-bind', tmp / 'property_service', '/dev/socket/property_service',
            '--ro-bind', props, '/dev/__properties__', '--dir', '/dev/hwbinder', '--dir', '/dev/vbinder',
            '--tmpfs', '/data', '--tmpfs', '/tmp', '--dir', '/sys', '--chdir', '/']
+    step_fd = -1
+    if frames > 1:
+        os.mkfifo(tmp / 'next')
+        cmd += ['--ro-bind', tmp / 'next', '/data/next']
     if not sf:
         cmd += ['--ro-bind', OUT / 'hidl-client', '/data/hidl-client']
     for part in ('system', 'vendor', 'product', 'system_ext', 'apex', 'linkerconfig'):
@@ -109,7 +113,7 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None):
         if fd > 9:
             raise RuntimeError('launch this test without extra inherited descriptors')
         extra_close = f'{fd}>&-'
-        render_env = f'AC_RENDER_FD={fd}'
+        render_env = f'AC_RENDER_FD={fd}' + (' AC_RENDER_DIRECT=1' if direct else '')
         channels += (fd,)
 
     # Wait for both manager property writes before launching the HALs. getService
@@ -123,18 +127,26 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None):
         exec {close_channels}
         {"/qemu /data/hidl-client --painter &" if mode == "--remote" else ""}
         {f"/qemu /vendor/bin/hw/android.hardware.configstore@1.1-service {extra_close} &" if sf else ""}
-        {f"/qemu /data/sf-scene {extra_close} &" if render else ""}
+        {f"/qemu /data/sf-scene {frames} {extra_close} &" if render else ""}
         {render_env} exec /qemu {"/system/bin/surfaceflinger" if sf else "/data/hidl-client " + mode}
     ''']
     with subprocess.Popen(cmd, pass_fds=channels, stdin=subprocess.PIPE) as guest:
+        if frames > 1:
+            step_fd = os.open(tmp / 'next', os.O_RDWR | os.O_NONBLOCK)
+        if direct:
+            control, submit = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         if render:
             client.close()
             endpoint = ([sys.executable, Path(__file__).parent / 'phone/relay.py',
                          str(server.fileno()), phone] if phone else [OUT / 'render-host', str(server.fileno())])
+            if direct:
+                endpoint.extend([str(control.fileno()), str(frames)])
             renderer = subprocess.Popen(endpoint,
-                pass_fds=(server.fileno(),), env=dict(os.environ, EGL_PLATFORM='surfaceless',
+                pass_fds=(server.fileno(),) + ((control.fileno(),) if direct else ()), env=dict(os.environ, EGL_PLATFORM='surfaceless',
                     LIBGL_ALWAYS_SOFTWARE='1', GALLIUM_DRIVER='llvmpipe', LP_NUM_THREADS='2'))
             server.close()
+            if direct:
+                control.close()
         alloc_fd.close()
         hwc_fd.close()
         try:
@@ -168,19 +180,21 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None):
                         return
             if sf:
                 threading.Thread(target=drain, daemon=True).start()
+            submit_fd = submit.fileno() if direct else -1
             with subprocess.Popen([OUT / 'hidl-peer', str(allocator.fileno()), str(composer.fileno()),
-                                   "--render" if render else mode],
-                                  pass_fds=(allocator.fileno(), composer.fileno())) as peer:
+                                   "--render" if render else mode, str(frames), str(step_fd), str(submit_fd)],
+                                  pass_fds=tuple(fd for fd in (allocator.fileno(), composer.fileno(),
+                                                               step_fd, submit_fd) if fd >= 0)) as peer:
+                if direct:
+                    submit.close()
                 allocator.close()
                 composer.close()
                 try:
                     guest.stdin.write(b'ready\n')
                     guest.stdin.close()
                     if sf:
-                        # SF is a daemon. A successful probe ends at the first
-                        # validated post, rather than waiting for the daemon to exit.
-                        if peer.wait(timeout=25):
-                            raise SystemExit('SurfaceFlinger failed before first valid present')
+                        if peer.wait(timeout=25 + (frames - 1) * (6 if phone else 1)):
+                            raise SystemExit('SurfaceFlinger did not complete the requested presents')
                         return
                     status = guest.wait(timeout=25)
                     if status or peer.wait(timeout=2):
@@ -189,6 +203,8 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None):
                     if peer.poll() is None:
                         peer.kill()
         finally:
+            if step_fd >= 0:
+                os.close(step_fd)
             if guest.poll() is None:
                 guest.kill()
             if render:
@@ -216,9 +232,17 @@ if __name__ == '__main__':
     parser.add_argument('--render', action='store_true',
                         help='use the container GLES driver and check a two-layer SF scene')
     parser.add_argument('--phone', metavar='SERIAL', help='execute --render on the installed test APK')
+    parser.add_argument('--frames', type=int, default=1, help='number of paced SurfaceFlinger transactions')
+    parser.add_argument('--direct', action='store_true', help='submit phone AHBs only on matching HWC presents')
     parser.add_argument('--vulkan-hal', type=Path, help='Android arm64 Vulkan HAL for --surfaceflinger')
     parser.add_argument('--qemu', type=Path, default=Path('/usr/bin/qemu-aarch64'))
     args = parser.parse_args()
+    if not 1 <= args.frames <= 180 or (args.frames > 1 and not args.render):
+        parser.error('--frames must be 1..180 and requires --render for multiple frames')
+    if args.direct and not args.phone:
+        parser.error('--direct requires --phone')
+    if args.phone and not args.direct and args.frames > 1:
+        parser.error('multiple phone frames require --direct')
     if args.phone and not args.render:
         parser.error('--phone requires --render')
     if args.render and (args.vulkan_hal or args.mode != '--surfaceflinger'):
@@ -227,4 +251,4 @@ if __name__ == '__main__':
         parser.error('--vulkan-hal requires --surfaceflinger')
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     with tempfile.TemporaryDirectory() as work:
-        run(args.root.resolve(strict=True), args.qemu, Path(work), args.mode, args.vulkan_hal, args.render, args.phone)
+        run(args.root.resolve(strict=True), args.qemu, Path(work), args.mode, args.vulkan_hal, args.render, args.phone, args.frames, args.direct)

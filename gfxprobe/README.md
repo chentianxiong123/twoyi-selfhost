@@ -32,15 +32,15 @@ python3 tests/run_hidl.py "$root" --remote
 
 只读挂载兼容镜像，使用其中的虚拟 Binder、服务管理器、Allocator 2.0、Mapper 2.0 和 Composer 2.1；隔离目录只加载自研 gralloc 和 HWC。`--remote` 把 `IGraphicBufferProducer` 通过 Binder 交给独立绘制进程。该进程在 `ANativeWindow` 写入 180 帧，另一进程从 `AImageReader` 取出 BufferQueue 图像，经 FMQ 仅提交全屏 DEVICE 层，不传 client target。宿主检查两个原始文件、整帧像素、行尾填充，回传 eventfd。`--window` 在同进程生产和取帧；无参数时直接用 Mapper 写入，均走 CLIENT 回退并跑四帧。仅支持一次借出两块 480×800 RGBA 缓冲，后续重复使用缓存槽。`gralloc.offline.so` 只用 memfd，`gralloc.container.so` 要求 dma-buf 同步。此项不运行 SurfaceFlinger，不使用手机或 GPU。
 
-### 真实 guest SurfaceFlinger 首帧（电脑，已通过）
+### 真实 guest SurfaceFlinger 连续合成（电脑）
 
 需要宿主 EGL、GLESv2 开发库和 Mesa llvmpipe。构建脚本还会校验并缓存 VNDK 缺少的 Android 13 FTL 头。
 
 ```sh
-python3 tests/run_hidl.py "$root" --surfaceflinger --render
+python3 tests/run_hidl.py "$root" --surfaceflinger --render --frames 180
 ```
 
-`sf-scene` 通过 Binder 给镜像原生 SurfaceFlinger 同时提交红色背景和位于 (100,200) 的 64×64 绿色 GraphicBuffer。必须有实际缓冲被 latch，Android 13 才会从 BOOTLOADER 进入 BOOTANIMATION 并开始合成。该客户端不持有渲染、分配或 HWC 通道。自研 `libGLES_container.so` 通过私有 socket 把 GLES RenderEngine 的着色器、顶点、纹理和绘制指令交给宿主 EGL/GLES；在宿主使用 EGLImage 采样外部纹理，完成绘制后同步读回到 guest gralloc。经 FramebufferSurface、Composer 2.1 和自研 HWC2 收到首帧，按实际出队槽校验 inode、480×800 全部像素和 stride=512 的填充。两块槽的首次出队顺序不固定。自研 gralloc 的离线构建另为 1×1 占位和小图层分配不参与显示池的 memfd。
+`sf-scene` 通过 Binder 给镜像原生 SurfaceFlinger 同时提交红色背景和位于 (100,200) 的 64×64 绿色 GraphicBuffer。必须有实际缓冲被 latch，Android 13 才会从 BOOTLOADER 进入 BOOTANIMATION 并开始合成。该客户端不持有渲染、分配或 HWC 通道。自研 `libGLES_container.so` 通过私有 socket 把 GLES RenderEngine 的着色器、顶点、纹理和绘制指令交给宿主 EGL/GLES；在宿主使用 EGLImage 采样外部纹理，完成绘制后同步读回到 guest gralloc。经 FramebufferSurface、Composer 2.1 和自研 HWC2 收到每一帧，按实际出队槽校验 inode、480×800 全部像素和 stride=512 的填充。`--frames` 默认 1，最多 180。只在上一帧通过 HWC 校验后才通知客户端移动绿图，避免事务合并。两块槽的首次出队顺序不固定，电脑 Mesa 已通过 180 帧双槽校验。自研 gralloc 的离线构建另为 1×1 占位和小图层分配不参与显示池的 memfd。
 
 这是单上下文、单输出 FBO、受限 GLES2 子集和同步 KHR fence；只支持当前场景的 RGBA 输入（至多 64×64），不提供通用 Android EGL 驱动、零拷贝或桌面。此模式无须镜像 ANGLE 或私有 gfxstream 服务。
 
@@ -49,10 +49,14 @@ python3 tests/run_hidl.py "$root" --surfaceflinger --render
 ```sh
 bash tests/phone/build.sh
 adb -s "$serial" install --no-incremental -r out/phone/render.apk
-python3 tests/run_hidl.py "$root" --surfaceflinger --render --phone "$serial"
+python3 tests/run_hidl.py "$root" --surfaceflinger --render --phone "$serial" --direct --frames 24
 ```
 
-在亮屏、已解锁手机上运行。独立测试包 `io.androidcontainer.render` 无网络权限，连接本次临时 `adb reverse` 的本地套接字，退出时脚本移除映射并停止该包。2026-12-26，marble 普通应用域 Adreno 725 实时执行 186 条命令，输入经 AHB/EGLImage 采样，800 行读回并提交 SurfaceView，GL 错误为 0，电脑端 HWC 收到的红底、绿图、填充及 backing 全通过。未预热无关 shader。手机仅执行图形命令，SurfaceFlinger、服务管理器及镜像的虚拟 Binder 仍在电脑；不需要两仪私有图形服务。
+在亮屏、已解锁手机上运行。独立测试包 `io.androidcontainer.render` 无网络权限，连接本次临时 `adb reverse` 的本地套接字，退出时脚本移除映射并停止该包。
+
+`--direct` 在手机把两块 AHB 绑定到 RenderEngine 输出纹理。GL 通道只能绘制、封存；独立 HWC 通道核对提交的 backing 后才允许同槽 AHB 经 SurfaceControl 显示，等待 present 及可用的上一帧 release fence。2026-12-26，marble 普通应用域完成 24 次双槽交替提交，1383 条命令，`lines=0 posted=1 gl=0`。逐帧对比手机 AHB 有效像素校验值和电脑端预期，并检查电脑输出 memfd 保持全零。跨机只对应槽号，不共享物理内存；输入纹理仍需传输，验证时 CPU 读 AHB，但最终画面无需传回电脑。兼容镜像的 libEGL 仍报告未实现的 GLES 调用，已验证范围仅限此场景。
+
+去掉 `--direct --frames 24` 可运行首帧读回对照：marble 普通应用域 Adreno 725 实时执行 186 条命令，输入经 AHB/EGLImage 采样，800 行读回并提交 SurfaceView，GL 错误为 0，电脑端 HWC 收到的红底、绿图、填充及 backing 全通过。未预热无关 shader。手机仅执行图形命令，SurfaceFlinger、服务管理器及镜像的虚拟 Binder 仍在电脑；不需要两仪私有图形服务。
 
 ### ANGLE / Vulkan 对照入口（电脑，默认镜像失败）
 

@@ -4,9 +4,14 @@
 #include <gui/SurfaceControl.h>
 #include <gui/ISurfaceComposerClient.h>
 #include <cstdio>
+#include <cstdlib>
+#include <fcntl.h>
 #include <unistd.h>
 using namespace android;
-int main() {
+int main(int argc, char **argv) {
+    int frames = argc == 2 ? atoi(argv[1]) : 1;
+    int step = frames > 1 ? open("/data/next", O_RDONLY | O_CLOEXEC) : -1;
+    if (frames > 1 && step < 0) { perror("Scene: open next"); return 1; }
     ProcessState::self()->startThreadPool();
     auto client = sp<SurfaceComposerClient>::make();
     if (client->initCheck()) { fprintf(stderr, "Scene: no SurfaceFlinger\n"); return 1; }
@@ -29,5 +34,14 @@ int main() {
         .setCrop(layer, Rect(480, 800)).setColor(layer, half3{1.f, 0.f, 0.f}).show(layer).apply();
     fprintf(stderr, "Scene: submitted red background + green buffer, status=%d\n", status);
     if (status) return 1;
+    // Pace transactions by completed presents, not wall time. This client can
+    // only read a next-frame token; it cannot access rendering or HWC channels.
+    for (int n = 1; n < frames; ++n) {
+        char token;
+        if (read(step, &token, 1) != 1 || token != 'N') return 1;
+        auto rc = SurfaceComposerClient::Transaction()
+            .setPosition(image, 100 + (n * 37) % 300, 200 + (n * 53) % 500).apply();
+        if (rc) { fprintf(stderr, "Scene: move %d failed: %d\n", n, rc); return 1; }
+    }
     pause();
 }
