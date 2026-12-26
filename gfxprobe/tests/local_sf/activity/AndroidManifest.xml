@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.androidcontainer.runtime">
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="33" />
+    <application android:hasCode="true" />
+</manifest>

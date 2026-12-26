@@ -1,0 +1,241 @@
+package io.androidcontainer.runtime;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.*;
+import android.content.res.*;
+import android.graphics.*;
+import android.os.*;
+import android.system.Os;
+import android.view.*;
+import dalvik.system.PathClassLoader;
+import java.io.File;
+import java.lang.reflect.*;
+import java.nio.*;
+import java.util.*;
+
+// Android 13 only. Everything here, including ActivityThread, is in guest ART.
+public final class Launcher {
+    static final String APK = "/data/target.apk";
+    static Class<?> type(String name) throws Exception { return Class.forName("android." + name); }
+    static Class<?> owner(Object o) { return o instanceof Class ? (Class<?>)o : o.getClass(); }
+    static Field field(Object o, String name) throws Exception {
+        for (Class<?> c = owner(o); c != null; c = c.getSuperclass()) {
+            try { Field f = c.getDeclaredField(name); f.setAccessible(true); return f; }
+            catch (NoSuchFieldException e) { /* inherited */ }
+        }
+        throw new NoSuchFieldException(name);
+    }
+    static Object get(Object o, String key) throws Exception { return field(o,key).get(o); }
+    static void set(Object o, String key, Object v) throws Exception { field(o,key).set(o,v); }
+    static Object create(String name, Object... args) throws Exception {
+        for (Constructor<?> c : type(name).getDeclaredConstructors()) if (matches(c,args)) {
+            c.setAccessible(true); return c.newInstance(args);
+        }
+        throw new NoSuchMethodException(name);
+    }
+    static boolean matches(Executable member, Object[] args) {
+        Class<?>[] params = member.getParameterTypes();
+        if (params.length != args.length) return false;
+        for (int i=0; i<args.length; ++i) {
+            Class<?> t = params[i];
+            if (args[i] == null) { if (t.isPrimitive()) return false; continue; }
+            if (t.isPrimitive()) t = Array.get(Array.newInstance(t,1),0).getClass();
+            if (!t.isInstance(args[i])) return false;
+        }
+        return true;
+    }
+    static Object call(Object o, String name, Object... args) throws Exception {
+        for (Method m : owner(o).getDeclaredMethods()) if (m.getName().equals(name) && matches(m,args)) {
+            m.setAccessible(true); return m.invoke(o,args);
+        }
+        throw new NoSuchMethodException(name);
+    }
+    static Object display;
+    private final SurfaceControl layer;
+    private static Object thread, record;
+    static ApplicationInfo app;
+    static ActivityInfo info;
+    // Local adapters for the single display and one parsed application. No
+    // forwarding to Android services on the phone. Fail on unknown operations.
+    static Object service(String name) throws Exception {
+        Class<?> iface = type(name);
+        Binder binder = new Binder();
+        Object proxy = Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[]{iface}, (p,m,a) -> {
+            switch (m.getName()) {
+                case "call": return Bundle.EMPTY;
+                case "asBinder": return binder;
+                case "getSplitPermissions": return Collections.emptyList();
+                case "getInputDeviceIds": return new int[0];
+                case "getDisplayInfo": return display;
+                case "getDisplayIds": return new int[]{0};
+                case "hashCode": return System.identityHashCode(p);
+                case "equals": return p == a[0];
+                case "toString": return "Local " + name;
+                case "getApplicationInfo": return app.packageName.equals(a[0]) ? app : null;
+                case "getActivityInfo": return new ComponentName(app.packageName, info.name).equals(a[0]) ? info : null;
+                case "getPackageInfo":
+                    if (!app.packageName.equals(a[0])) return null;
+                    PackageInfo pi = new PackageInfo(); pi.applicationInfo=app; pi.packageName=app.packageName; return pi;
+                case "getPackagesForUid": return Integer.valueOf(app.uid).equals(a[0]) ? new String[]{app.packageName} : null;
+                case "checkPermission": case "checkUidPermission": return PackageManager.PERMISSION_DENIED;
+                case "getPreferredWideGamutColorSpaceId": case "getDisplayId": return 0;
+                case "hasSystemFeature": case "hasNavigationBar": case "getInTouchMode":
+                case "areNavigationRepeatSoundEffectsEnabled": return false;
+                case "queryProperty": case "setTaskDescription": case "playSoundEffect":
+                case "registerCallbackWithEventMask": case "activityDestroyed": return null;
+                default: throw new UnsupportedOperationException(name + "." + m.getName());
+            }
+        });
+        binder.attachInterface((IInterface)proxy,iface.getName());
+        return proxy;
+    }
+    static void services() throws Exception {
+        display = create("view.DisplayInfo");
+        set(display,"name","Local display"); set(display,"uniqueId","local:0");
+        for (String f : new String[]{"appWidth","logicalWidth","smallestNominalAppWidth","largestNominalAppWidth"}) set(display,f,480);
+        for (String f : new String[]{"appHeight","logicalHeight","smallestNominalAppHeight","largestNominalAppHeight"}) set(display,f,800);
+        set(display,"logicalDensityDpi",200); set(display,"physicalXDpi",200f); set(display,"physicalYDpi",200f);
+        set(display,"state",Display.STATE_ON); set(display,"modeId",1); set(display,"defaultModeId",1);
+        set(display,"supportedModes",new Display.Mode[]{(Display.Mode)create("view.Display$Mode",1,480,800,60f,new float[0])});
+        set(type("hardware.display.DisplayManagerGlobal"),"sInstance", create("hardware.display.DisplayManagerGlobal",service("hardware.display.IDisplayManager")));
+        call(type("hardware.input.InputManager"),"resetInstance", service("hardware.input.IInputManager"));
+        set(type("view.WindowManagerGlobal"),"sWindowSession",service("view.IWindowSession"));
+        set(type("view.WindowManagerGlobal"),"sWindowManagerService",service("view.IWindowManager"));
+        set(type("app.ActivityThread"),"sPackageManager",service("content.pm.IPackageManager"));
+        set(type("app.ActivityThread"),"sPermissionManager",service("permission.IPermissionManager"));
+        call(type("app.ActivityClient"),"setActivityClientController",service("app.IActivityClientController"));
+        set(get(ActivityManager.class,"IActivityManagerSingleton"),"mInstance",service("app.IActivityManager"));
+        set(get(type("app.ActivityTaskManager"),"IActivityTaskManagerSingleton"),"mInstance",service("app.IActivityTaskManager"));
+    }
+    static Activity start() throws Exception {
+        thread = create("app.ActivityThread");
+        set(thread,"sCurrentActivityThread",thread);
+        services();
+        call(Typeface.class,"loadPreinstalledSystemFontMap");
+        Object settings = service("content.IContentProvider");
+        for (String table : new String[]{"Global", "Secure", "System"}) {
+            Object cache = get(type("provider.Settings$" + table),"sNameValueCache");
+            set(get(cache,"mProviderHolder"),"mContentProvider",settings);
+        }
+        Object pkg = call(create("content.pm.PackageParser"),"parsePackage",new File(APK),0);
+        for (Object entry : (List<?>)get(pkg,"activities")) {
+            for (Object raw : (List<?>)get(entry,"intents")) {
+                IntentFilter filter = (IntentFilter)raw;
+                ActivityInfo candidate = (ActivityInfo)get(entry,"info");
+                if (filter.hasAction(Intent.ACTION_MAIN) && filter.hasCategory(Intent.CATEGORY_LAUNCHER) && candidate.enabled && candidate.exported) {
+                    info = candidate; break;
+                }
+            }
+            if (info != null) break;
+        }
+        if (info == null || !info.applicationInfo.enabled) throw new IllegalArgumentException("No launcher activity");
+        app = info.applicationInfo;
+        app.uid = android.os.Process.myUid(); app.sourceDir = app.publicSourceDir = APK;
+        app.dataDir = "/data/app-home"; app.nativeLibraryDir = "/data/lib";
+        new File(app.dataDir).mkdirs();
+        System.err.println("Launcher: MAIN " + app.packageName + "/" + info.name);
+        Configuration cfg = new Configuration(); cfg.setToDefaults(); cfg.setLocale(Locale.US);
+        cfg.densityDpi=200; cfg.screenWidthDp=384; cfg.screenHeightDp=640; cfg.smallestScreenWidthDp=384;
+        cfg.orientation=Configuration.ORIENTATION_PORTRAIT; cfg.screenLayout=Configuration.SCREENLAYOUT_SIZE_NORMAL;
+        Object wc = get(cfg,"windowConfiguration");
+        call(wc,"setBounds",new Rect(0,0,480,800)); call(wc,"setAppBounds",new Rect(0,0,480,800));
+        call(wc,"setMaxBounds",new Rect(0,0,480,800)); call(wc,"setWindowingMode",1);
+        Object config = create("app.ConfigurationController",thread);
+        set(thread,"mConfigurationController",config);
+        call(config,"setConfiguration",cfg); call(config,"setCompatConfiguration",cfg);
+        Object compat = get(type("content.res.CompatibilityInfo"),"DEFAULT_COMPATIBILITY_INFO");
+        call(get(thread,"mResourcesManager"),"applyConfigurationToResources",cfg,compat);
+        Object bind = create("app.ActivityThread$AppBindData");
+        set(bind,"appInfo",app); set(bind,"processName",app.packageName); set(thread,"mBoundApplication",bind);
+        Instrumentation inst = new Instrumentation(); set(thread,"mInstrumentation",inst); set(inst,"mThread",thread);
+        Object loaded = call(thread,"getPackageInfoNoCheck",app,compat);
+        set(bind,"info",loaded);
+        PathClassLoader loader = new PathClassLoader(APK,ClassLoader.getSystemClassLoader().getParent());
+        set(loaded,"mDefaultClassLoader",loader); set(loaded,"mClassLoader",loader);
+        Thread.currentThread().setContextClassLoader(loader);
+        Application application = (Application)call(loaded,"makeApplication",false,null);
+        set(thread,"mInitialApplication",application); inst.callApplicationOnCreate(application);
+        record = create("app.ActivityThread$ActivityClientRecord");
+        set(record,"token",new Binder()); set(record,"activityInfo",info); set(record,"packageInfo",loaded);
+        set(record,"intent",Intent.makeMainActivity(new ComponentName(app.packageName,info.name)));
+        set(record,"compatInfo",compat); set(record,"overrideConfig",new Configuration());
+        Activity a = (Activity)call(thread,"performLaunchActivity",record,null);
+        System.err.println("Launcher: created " + a + " loader=" + a.getClassLoader());
+        call(thread,"handleStartActivity",record,create("app.servertransaction.PendingTransactionActions"),null);
+        call(thread,"performResumeActivity",record,true,"local");
+        System.err.println("Launcher: resumed state=" + call(record,"getLifecycleState"));
+        return a;
+    }
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Activity activity;
+    private final View decor;
+    private final Object root;
+    private final ParcelFileDescriptor step;
+    private long down;
+    private Launcher(Activity a) throws Exception {
+        activity = a;
+        decor = a.getWindow().getDecorView();
+        SurfaceControl.Builder builder = new SurfaceControl.Builder().setName(a.getPackageName());
+        call(builder,"setContainerLayer");
+        layer = builder.build();
+        try (SurfaceControl.Transaction tx = new SurfaceControl.Transaction()) { tx.setLayer(layer,5).setVisibility(layer,true).apply(); }
+        set(type("media.AudioManager"),"sService",service("media.IAudioService"));
+        Class<?> imm = type("view.inputmethod.InputMethodManager");
+        Object noIme = call(imm,"createStubInstance",0,Looper.getMainLooper());
+        set(imm,"sInstance",noIme);
+        call(get(imm,"sInstanceMap"),"put",0,noIme);
+        Object wm = create("view.WindowlessWindowManager", a.getResources().getConfiguration(), layer, null);
+        root = create("view.ViewRootImpl",a,a.getDisplay(),wm,create("view.WindowlessWindowLayout"));
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(480,800,WindowManager.LayoutParams.TYPE_APPLICATION,0,PixelFormat.RGBA_8888);
+        // No guest InputFlinger: dispatch the private stream on this ART main Looper.
+        set(lp,"inputFeatures",get(WindowManager.LayoutParams.class,"INPUT_FEATURE_NO_INPUT_CHANNEL"));
+        lp.setTitle(a.getPackageName());
+        decor.setLayoutParams(lp);
+        decor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View v) {
+                System.err.println("Launcher: attached " + v.getClass().getName() + " root=" + root.getClass().getName());
+            }
+            public void onViewDetachedFromWindow(View v) {}
+        });
+        call(root,"setView",decor,lp,null);
+        step = ParcelFileDescriptor.adoptFd(Integer.parseInt(System.getenv("AC_STEP_FD")));
+    }
+    private void touch(int action,int x,int y) {
+        long now=SystemClock.uptimeMillis();
+        if (action==0) down=now;
+        MotionEvent e=MotionEvent.obtain(down,now,action,x,y,0);
+        e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try { activity.dispatchTouchEvent(e); } finally { e.recycle(); }
+    }
+    private void close() {
+        try {
+            // ActivityThread performs pause and stop before destroy.
+            call(thread,"performDestroyActivity",record,true,0,false,"surface destroyed");
+            int state = (int)call(record,"getLifecycleState");
+            System.err.println("Launcher: destroyed state=" + state);
+            if (state != 6 || !activity.isDestroyed()) throw new IllegalStateException("destroy");
+            Os.write(step.getFileDescriptor(),new byte[]{6},0,1);
+        } catch (Exception ex) { ex.printStackTrace(); }
+    }
+    private void readInput() {
+        try {
+            ByteBuffer msg = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN);
+            for (int n=1;;n++) {
+                msg.clear();
+                if (Os.read(step.getFileDescriptor(),msg)!=16 || msg.getInt(0)!=n) throw new IllegalStateException("sequence");
+                int action=msg.getInt(4)-1, x=msg.getInt(8), y=msg.getInt(12);
+                if (action == -1) { ui.post(this::close); return; }
+                ui.post(() -> touch(action,x,y));
+            }
+        } catch (Exception ex) { ex.printStackTrace(); System.exit(1); }
+    }
+    public static void main(String[] args) {
+        try {
+            Looper.prepareMainLooper();
+            Launcher session = new Launcher(start());
+            new Thread(session::readInput,"LocalInput").start();
+            Looper.loop();
+        } catch (Throwable t) { t.printStackTrace(); System.exit(1); }
+    }
+}

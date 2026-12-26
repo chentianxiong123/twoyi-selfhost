@@ -35,3 +35,4 @@ javac --release 11 -classpath "$jar" -d "$sketch/classes" tests/local_sf/sketch/
 "$bt/apksigner" sign --ks out/debug.keystore --ks-pass pass:android --key-pass pass:android \
     --out "$out/sketch.apk" "$sketch/aligned.apk"
 "$bt/apksigner" verify "$out/sketch.apk"
+bash tests/local_sf/build_activity.sh

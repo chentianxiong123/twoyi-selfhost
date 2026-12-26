@@ -11,9 +11,10 @@ sys.path[:0] = [str(APP.parent / 'path-trap/tools'), str(APP / 'tests')]
 from make_guest13_min import resolve_guest
 from run_hidl import property_area
 
-sketch = sys.argv[2:] == ['--sketch']
+activity = sys.argv[2:] == ['--activity']
+sketch = activity or sys.argv[2:] == ['--sketch']
 if len(sys.argv) != 2 and not sketch:
-    raise SystemExit('usage: pack.py ROOT [--sketch]')
+    raise SystemExit('usage: pack.py ROOT [--sketch|--activity]')
 ROOT = Path(sys.argv[1]).resolve(strict=True)
 SEEDS = ['system/bin/' + name for name in ('linker64', 'hwservicemanager', 'surfaceflinger')]
 SEEDS += ['vendor/bin/hw/android.hardware.' + name + '-service' for name in
@@ -58,6 +59,11 @@ if sketch:
     SEEDS += ['apex/com.android.art/lib64/lib' + name + '.so' for name in
               ('art', 'javacore', 'openjdk', 'openjdkjvm', 'androidio', 'nativehelper', 'sigchain')]
 
+if activity:
+    LIBS.append('apex/com.android.conscrypt/lib64/')
+    SEEDS.append('apex/com.android.conscrypt/lib64/libjavacrypto.so')
+    SEEDS.append('apex/com.android.os.statsd/lib64/libstats_jni.so')
+
 for path in SEEDS:
     if not include(path) and not (path.startswith('system/lib64/') and
                                   any(include(d + Path(path).name) for d in LIBS)):
@@ -88,6 +94,8 @@ if sketch:
     data = [jar[1:].decode() for jar in jars]
     data += ['apex/com.android.i18n/etc/icu/icudt70l.dat', 'apex/com.android.tzdata/etc/tz/tzdata',
              'system/etc/fonts.xml', 'system/fonts/Roboto-Regular.ttf']
+    if activity:
+        data += ['system/framework/framework-res.apk', 'system/fonts/NotoSansCJK-Regular.ttc']
     for path in data:
         if not include(path):
             raise SystemExit('missing ' + path)
@@ -111,7 +119,7 @@ if sketch:
         key, sep, value = line.partition(b'=')
         if sep and (key.startswith(b'ro.build.version.') or key in (b'ro.build.id', b'ro.build.type', b'ro.build.tags')) and len(value) < 92:
             values[key] = value
-archive = OUT / ('local-sketch.zip' if sketch else 'local-sf.zip')
+archive = OUT / ('local-activity.zip' if activity else 'local-sketch.zip' if sketch else 'local-sf.zip')
 with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=2) as z:
     if sketch:
         z.writestr('data/bootclasspath', boot)

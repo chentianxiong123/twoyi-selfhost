@@ -22,7 +22,31 @@
 
 ## 真机本地 Android 13 SurfaceFlinger（兼容镜像）
 
-**当前可直接使用：客体 ART 画板。** [真机记录](evidence/2026-12-26-marble-local-sketch.txt) · [客体 Java 源码](tests/local_sf/sketch/Sketch.java)。`app_process64` 在第 5 号子进程从 `CLASSPATH=/data/sketch.apk` 执行 `Sketch.main()`。宿主 APK 不含该 DEX。画板在客体内用 Android `SurfaceControl` 建窗口，`Bitmap` 保存笔迹，`Surface.lockCanvas()` 绘制，`unlockCanvasAndPost()` 交给同一客体 SurfaceFlinger。宿主只负责输入转发、缓冲与渲染桥接、呈现和校验。当前是独立签名 APK 的 Java 入口，未走包管理安装、ActivityThread 或 WMS。
+### 当前入口：独立 APK 的启动 Activity
+
+[真机记录](evidence/2026-12-26-marble-local-activity.txt) · [客体启动器](tests/local_sf/activity/Launcher.java) · [标准计算器 APK](tests/local_sf/calculator/CalculatorActivity.java)。在 `gfxprobe/` 运行：
+
+```sh
+root=~/android-container-reference/guest13/erofs_out
+bash tests/build_hidl.sh "$root"
+bash tests/local_sf/build.sh
+python3 tests/local_sf/pack.py "$root" --activity
+python3 tests/local_sf/activity.py "$serial" --verify
+# 之后从桌面打开「安卓容器 · 本机合成」，或替换为自己的可信单 APK：
+python3 tests/local_sf/activity.py "$serial" --reuse-runtime --apk ./example.apk
+# 只换回默认计算器并启动：
+python3 tests/local_sf/activity.py "$serial" --reuse-runtime
+```
+
+`--verify` 在确认前台焦点后按宿主视图位置点击 `7 + 8 =`，比较合成画面的初始、最终 RGBA 哈希，验证空闲停帧、返回销毁和子进程回收。哈希绑定此样本、资源与字体。运行包和两个独立签名 APK 留在宿主应用私有目录，桌面启动无需电脑。`--reuse-runtime` 仅换目标 APK，更新宿主、启动器或镜像后须重新部署。`apksigner verify` 只验证签名完整性；目标与宿主共享 UID，限可信程序。每次冷启动重建临时根，应用数据不持久化。
+
+客体 `app_process64` 的 CLASSPATH 只含 `/data/runner.apk`。`PackageParser` 从 `/data/target.apk` 找到导出的 MAIN/LAUNCHER，`LoadedApk`、`Application`、`ActivityThread.performLaunchActivity`、`handleStartActivity` 和 `performResumeActivity` 运行在客体 ART。窗口通过 `WindowlessWindowManager`、`ViewRootImpl` 和 `Looper` 自行布局并软件绘制，客体 SF 经自研图形桥在 Adreno 上合成。输入线程独立接收单指事件，主线程分发到 `Activity.dispatchTouchEvent`，无须每次触摸恰好对应一帧。宿主 Surface 销毁时请求 `performDestroyActivity`，收到 DESTROYED 确认后回收客体。
+
+当前只验证了一个标准 Java/XML 计算器 APK，无容器入口、无自定义绘图。启动器使用这版 Android 13 的内部接口和进程内服务适配，未启动 zygote、system_server、完整 AMS/PMS/WMS 或 InputFlinger。未支持分包、JNI 应用库安装、多 Activity、输入法和后台服务；未实现的服务请求会报错。客体仍依赖兼容镜像的 Binder 和框架，未证明任意 APK 兼容。
+
+### 对照：客体 ART 画板
+
+[真机记录](evidence/2026-12-26-marble-local-sketch.txt) · [客体 Java 源码](tests/local_sf/sketch/Sketch.java)。`app_process64` 在第 5 号子进程从 `CLASSPATH=/data/sketch.apk` 执行 `Sketch.main()`。宿主 APK 不含该 DEX。画板在客体内用 Android `SurfaceControl` 建窗口，`Bitmap` 保存笔迹，`Surface.lockCanvas()` 绘制，`unlockCanvasAndPost()` 交给同一客体 SurfaceFlinger。宿主只负责输入转发、缓冲与渲染桥接、呈现和校验。当前是独立签名 APK 的 Java 入口，未走包管理安装、ActivityThread 或 WMS。
 
 ```sh
 # 在 gfxprobe/ 下。先构建两个 APK，再打入客体所需文件。

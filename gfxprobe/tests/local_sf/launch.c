@@ -61,8 +61,8 @@ typedef struct {
     JNIEnv *env;
     jobject activity;
     jmethodID poll_touch;
-    bool pressed, sketch, live, stopped, touched;
-    unsigned sampled;
+    bool pressed, sketch, live, apk, stopped, touched;
+    unsigned sampled, input_seq;
     int px, py;
     RegisteredBuffer pool[POOL_SIZE], inputs[WINDOW_COUNT];
     AHardwareBuffer *windows[WINDOW_COUNT];
@@ -79,12 +79,12 @@ static bool spawn(Run *r, int role) {
     bool java = role == SCENE && r->sketch;
     const char *program = java ? "system/bin/app_process64" : exe[role];
     char *java_args[] = {"-Xusejit:false", "-Xuseprofiledjit:false", "-Xnoimage-dex2oat", "-Xms8m", "-Xmx96m",
-                         "/system/bin", "io.androidcontainer.sketch.Sketch", frames, NULL};
+                         "/system/bin", r->apk ? "io.androidcontainer.runtime.Launcher" : "io.androidcontainer.sketch.Sketch", frames, NULL};
     char *env[] = {"ANDROID_ROOT=/system", "ANDROID_DATA=/data", "ANDROID_RUNTIME_ROOT=/apex/com.android.runtime",
                    "ANDROID_I18N_ROOT=/apex/com.android.i18n", "ANDROID_ART_ROOT=/apex/com.android.art",
                    "ANDROID_TZDATA_ROOT=/apex/com.android.tzdata", "ANDROID_SYSTEM_EXT_ROOT=/system_ext",
                    "TMPDIR=/data", "AC_RENDER_DIRECT=1", "AC_WINDOW=1", channel[role] ? fd : NULL,
-                   java ? "CLASSPATH=/data/sketch.apk" : NULL,
+                   java && r->apk ? "CLASSPATH=/data/runner.apk" : java ? "CLASSPATH=/data/sketch.apk" : NULL,
                    r->boot, NULL};
     pid_t parent = getpid(), pid = fork();
     if (!pid) {
@@ -239,6 +239,7 @@ static bool next_frame(Run *r, unsigned frame) {
     do {
         event = (*env)->CallObjectMethod(env,r->activity,r->poll_touch);
         if ((*env)->ExceptionCheck(env)) return false;
+        if (!event && r->apk) return true;
         if (!event && r->live) {
             logs(r);
             if (!alive(r)) return false;
@@ -263,7 +264,8 @@ static bool next_frame(Run *r, unsigned frame) {
         r->py = step.y = fields[2];
         r->pressed = step.action == TOUCH_DOWN || step.action == TOUCH_MOVE;
     }
-    return send(r->pair[SCENE][0],&step,sizeof(step),MSG_NOSIGNAL) == sizeof(step);
+    if (r->apk) step.frame = ++r->input_seq;
+    return send(r->pair[SCENE][0],&step,sizeof(step),MSG_NOSIGNAL | MSG_DONTWAIT) == sizeof(step);
 }
 
 static bool present(Run *r,DirectDisplay *display, unsigned frame) {
@@ -286,8 +288,8 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     uint64_t hash, expected=14695981039346656037ull;
     memcpy(&hash,post.a+2,sizeof(hash));
     if (r->sketch) {
-        // Producer waits for our step: the sampled buffer cannot be rewritten
-        // between guest SF import, GPU completion and the input/output check.
+        // SF holds the sampled buffer through this synchronous HWC present.
+        // Activity frames have an independent input sequence and may repeat.
         AHardwareBuffer *input = r->windows[r->sampled];
         if (!direct_checksum(input, &expected)) return false;
         if (!r->live && (!frame || r->touched || frame+1 == FRAME_COUNT)) {
@@ -313,7 +315,7 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
         }
     }
     if (hash!=expected) LOG("mismatch frame=%u slot=%u hash=%llx want=%llx",frame,p.info.slot,(unsigned long long)hash,(unsigned long long)expected);
-    if (!r->live || !frame) dprintf(r->journal,"HWC frame=%u slot=%u latch=%lld hash=%llx\n",
+    if (!r->live || !frame || (r->apk && frame<128)) dprintf(r->journal,"HWC frame=%u slot=%u latch=%lld hash=%llx\n",
             frame,p.info.slot,(long long)direct_latch(display),(unsigned long long)hash);
     Packet reply = {.type=COMPLETE,.sequence=frame,.info.slot=p.info.slot};
     return hash==expected && send_packet(hwc,&reply,NULL,0);
@@ -329,8 +331,23 @@ static bool render(Run *r,DirectDisplay *display) {
     unsigned last_commands=0;
     while (commands-last_commands<65536) {
         clock_gettime(CLOCK_MONOTONIC,&now);
-        if (now.tv_sec-start.tv_sec > 25) break;
-        if (!alive(r) || TEMP_FAILURE_RETRY(poll(p,5,100))<0) return false;
+        if ((!r->apk || !frame) && now.tv_sec-start.tv_sec > 25) break;
+        // Choreographer can schedule zero or many frames for a touch. Keep
+        // servicing GPU and HWC traffic even when there is no new input.
+        if (!alive(r) || TEMP_FAILURE_RETRY(poll(p,5,r->apk ? 16 : 100))<0) return false;
+        if (r->apk && frame) {
+            if (!next_frame(r,frame)) return false;
+            if (r->stopped) {
+                int fd = r->pair[SCENE][0];
+                WindowStep close_step = {.frame=r->input_seq+1,.action=TOUCH_NONE};
+                struct pollfd ack = {.fd=fd,.events=POLLIN};
+                uint8_t state = 0;
+                bool destroyed = send(fd,&close_step,sizeof(close_step),MSG_NOSIGNAL|MSG_DONTWAIT)==sizeof(close_step)
+                    && TEMP_FAILURE_RETRY(poll(&ack,1,800))>0 && recv(fd,&state,1,MSG_DONTWAIT)==1 && state==6;
+                dprintf(r->journal,"activity closed frames=%u inputs=%u destroyed=%d\n",frame,r->input_seq,destroyed);
+                return destroyed;
+            }
+        }
         if (p[4].revents && !loan(r)) return false;
         if (p[3].revents) logs(r);
         if (p[2].revents && !property(r,&ready)) return false;
@@ -344,7 +361,7 @@ static bool render(Run *r,DirectDisplay *display) {
                 LOG("verified frames=%u commands=%u",frame,commands);
                 return true;
             }
-            if (!next_frame(r,frame)) return false;
+            if (!r->apk && !next_frame(r,frame)) return false;
             if (r->stopped) {
                 LOG("interactive closed frames=%u",frame);
                 return true;
@@ -363,8 +380,8 @@ static bool render(Run *r,DirectDisplay *display) {
 }
 
 JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_MainActivity_run(
-        JNIEnv *env,jobject self,jobject surface,jstring root,jboolean sketch,jboolean live) {
-    Run r = {.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
+        JNIEnv *env,jobject self,jobject surface,jstring root,jboolean sketch,jboolean live,jboolean apk) {
+    Run r = {.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
     memset(r.pair,-1,sizeof(r.pair));
     bool ok=false;
     ANativeWindow *window=ANativeWindow_fromSurface(env,surface);

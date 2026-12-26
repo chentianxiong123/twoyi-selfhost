@@ -13,10 +13,10 @@ import java.util.zip.*;
 public final class MainActivity extends Activity implements SurfaceHolder.Callback {
     static { System.loadLibrary("localsf"); }
     private static native boolean rememberMainStack();
-    private native boolean run(Surface window, String root, boolean sketch, boolean live);
+    private native boolean run(Surface window, String root, boolean sketch, boolean live, boolean activity);
     private static final java.util.concurrent.atomic.AtomicBoolean running =
             new java.util.concurrent.atomic.AtomicBoolean();
-    private boolean started, live, sketch;
+    private boolean started, live, sketch, activity;
     private volatile boolean closed;
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
     private SurfaceView view;
@@ -48,7 +48,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         return true;
     }
 
-    // JNI calls this from the render thread once per present. Never block the UI
+    // The render thread polls independently for Activity, once per present for
+    // deterministic scenes. Never block the UI
     // waiting for the guest. The optional fixture only dispatches to our view.
     private synchronized int[] pollTouch() {
         if (verifyTouch) {
@@ -62,7 +63,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 }
             });
         }
-        if (live && !closed && touches.isEmpty()) {
+        if (live && !activity && !closed && touches.isEmpty()) {
             try { wait(200); } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 closed = true;
@@ -76,12 +77,14 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         if (android.content.Intent.ACTION_MAIN.equals(getIntent().getAction())) {
             try (ZipFile archive = new ZipFile(new File(getFilesDir(), "local-sf.zip"))) {
                 live = archive.getEntry("data/sketch.apk") != null;
+                activity = archive.getEntry("system/framework/framework-res.apk") != null;
             } catch (IOException e) {
                 android.widget.Toast.makeText(this, "请先准备客体运行文件", android.widget.Toast.LENGTH_LONG).show();
                 finish();
                 return;
             }
         } else live = getIntent().getBooleanExtra("live", false);
+        if (getIntent().getBooleanExtra("activity", false)) activity = live = true;
         sketch = live || getIntent().getBooleanExtra("sketch", false);
         if (!live) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         verifyTouch = getIntent().getBooleanExtra("verifyTouch", false);
@@ -126,6 +129,13 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 if (!file.setReadOnly()) throw new IOException("chmod " + file);
             }
         }
+        if (activity) {
+            for (String file : new String[]{"runner.apk", "target.apk"}) {
+                File dest = new File(root, "data/" + file);
+                java.nio.file.Files.copy(new File(getFilesDir(), file).toPath(), dest.toPath());
+                if (!dest.setReadOnly()) throw new IOException(file);
+            }
+        }
         return root;
     }
     @Override public void surfaceCreated(SurfaceHolder holder) {
@@ -142,12 +152,18 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         started = true;
         closed = false;
         Surface surface = holder.getSurface();
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        String viewport = "viewport=" + location[0] + "," + location[1] + "," + view.getWidth() + "," + view.getHeight();
         new Thread(() -> {
             try {
                 File root = prepare();
                 if (closed) return;
+                if (activity) try (PrintWriter out = new PrintWriter(new File(root, "data/viewport.log"))) {
+                    out.println(viewport);
+                }
                 Log.i("ACLocal", "root=" + root + " uid=" + android.os.Process.myUid());
-                Log.i("ACLocal", run(surface, root.getPath(), sketch, live) ? "PASS local SF" : "FAIL local SF");
+                Log.i("ACLocal", run(surface, root.getPath(), sketch, live, activity) ? "PASS local SF" : "FAIL local SF");
             } catch (Exception e) { Log.e("ACLocal", "FAIL prepare", e); }
             finally {
                 running.set(false);

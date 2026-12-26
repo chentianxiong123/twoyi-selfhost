@@ -1,0 +1,33 @@
+2026-12-26 · marble / Android 13 / Adreno 725 · io.androidcontainer.localsf
+python3 tests/local_sf/activity.py SERIAL --verify
+Host + 7 children: u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233
+Separate APK, Android 13 guest app_process64, private single-window adapters.
+No system_server, no host installation of the calculator, no guest IME.
+
+3 AndroidRuntime: Calling main entry io.androidcontainer.runtime.Launcher
+Launcher: MAIN io.androidcontainer.calculator/io.androidcontainer.calculator.CalculatorActivity
+Launcher: created io.androidcontainer.calculator.CalculatorActivity@2e66a95 loader=dalvik.system.PathClassLoader[DexPathList[[zip file "/data/target.apk"],nativeLibraryDirectories=[/system/lib64]]]
+Launcher: resumed state=3
+Launcher: attached com.android.internal.policy.DecorView root=android.view.ViewRootImpl
+Launcher: destroyed state=6
+
+role=0 pid=2075 system/bin/servicemanager
+role=1 pid=2077 system/bin/hwservicemanager
+role=2 pid=2092 vendor/bin/hw/android.hardware.graphics.allocator@2.0-service
+role=3 pid=2093 vendor/bin/hw/android.hardware.graphics.composer@2.1-service
+role=4 pid=2096 vendor/bin/hw/android.hardware.configstore@1.1-service
+role=5 pid=2174 system/bin/app_process64
+role=6 pid=2197 system/bin/surfaceflinger
+HWC frame=0 slot=1 latch=203323846731029 hash=796ee48c8041eda4
+HWC frame=1 slot=0 latch=203323878664935 hash=796ee48c8041eda4
+...
+HWC frame=48 slot=1 latch=203326618887122 hash=ac88443da07a6d2e
+HWC frame=49 slot=0 latch=203326651771497 hash=ac88443da07a6d2e
+activity closed frames=50 inputs=8 destroyed=1
+
+Host input tap: 7, +, 8, = (8 events). Observed on screen: 7 + 8 = 15.
+Final hash ac88443da07a6d2e matched the visually checked image. No new
+presents during the 600 ms idle check. BACK -> destroyed state 6; no
+remaining guest children. Frame count depends on animation timing.
+Regression with same staged archive: --staged --sketch --touch passed,
+180 window imports, 3 input buffers, 180 distinct output hashes.
