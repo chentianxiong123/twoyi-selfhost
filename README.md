@@ -11,7 +11,7 @@
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。沿安卓容器（原 Twoyi）的启动机制自研 loader 和运行层。唯一在用的 Android 13 样本来自 Debian 上两仪 iOS 1.5.1 的解包树 `~/twoyi-work/extract/ios/erofs_out/`。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
-- **当前阶段：M5 图形桥接（Android 13 真机）。** 普通 APK 内已运行真实 guest SurfaceFlinger，自研图形注册表、gralloc、GLES 和 HWC 在 Adreno 725 上完成两轮各 180 帧双层合成。此兼容版仍依赖镜像虚拟 Binder 和部分系统组件，尚无完整桌面。另有不带镜像库的独立图形测试。详见[复现步骤与边界](gfxprobe/README.md)和[真机记录](gfxprobe/evidence/2026-12-26-marble-local-sf.txt)。
+- **当前阶段：M5 图形桥接（Android 13 真机）。** 普通 APK 内已运行真实 guest SurfaceFlinger，guest 原生窗口经自研 gralloc、GLES 和 HWC 在 Adreno 725 上连续提交 180 帧 480×800 动态画面，逐帧校验通过。此兼容版仍依赖镜像虚拟 Binder 和部分系统组件，尚无完整桌面。另有不带镜像库的独立图形测试。详见[复现步骤与边界](gfxprobe/README.md)和[真机记录](gfxprobe/evidence/2026-12-26-marble-local-window.txt)。
 - 项目目标与硬约束：[交接书](docs/01-交接书-Agent原生OS.md)。资产位置：[资产索引](docs/00-资产位置索引.md)。
 
 > 目录说明：本仓库是唯一聚合目录。原桌面路径
@@ -49,7 +49,7 @@
 
 ## 未验证（不要写成已证）
 
-真实 Android 13 guest 冷启、完整 Bionic 路径/exec、标准 Binder UAPI、图形/输入、APK 安装与使用、首帧与速度；Android 12 设备、SELinux Enforcing、多线程树/取消竞态。详见交接书第 1.2 节与各专题文档的【未验证】段。
+真实 Android 13 guest 冷启、完整 Bionic 路径/exec、标准 Binder UAPI、完整系统图形/输入、APK 安装与使用、桌面首帧与速度；Android 12 设备、SELinux Enforcing、多线程树/取消竞态。详见交接书第 1.2 节与各专题文档的【未验证】段。
 
 ## 硬约束（不可动摇）
 

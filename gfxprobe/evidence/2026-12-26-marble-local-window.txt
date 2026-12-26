@@ -1,0 +1,48 @@
+Stopping: io.androidcontainer.localsf
+Starting: Intent { cmp=io.androidcontainer.localsf/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: io.androidcontainer.localsf/.MainActivity
+TotalTime: 175
+WaitTime: 180
+Complete
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 25252 29006 17517960 45124 do_sys_poll 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 25253 29006 17499076 47632 do_epoll_wait 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 25261 29006 17227460 46364 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 25262 29006 17310624 48164 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 25263 29006 17261468 46436 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 25264 29006 17555460 67604 __skb_wait_for_more_packets 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 25266 29006 17618284 60116 do_epoll_wait 0 S io.androidcontainer.localsf
+u:r:untrusted_app:s0:c233,c256,c512,c768 u0_a233 29006 1202 6553296 139088 do_epoll_wait 0 S io.androidcontainer.localsf
+root=/data/user/0/io.androidcontainer.localsf/files/r uid=10233
+12-26 14:47:55.355 29006 25228 I ACLocal : role=0 pid=25252 system/bin/servicemanager
+12-26 14:47:55.359 29006 25228 I ACLocal : role=1 pid=25253 system/bin/hwservicemanager
+12-26 14:47:55.367 29006 25228 I ACLocal : manager ready mask=3
+12-26 14:47:55.373 29006 25228 I ACLocal : role=2 pid=25261 vendor/bin/hw/android.hardware.graphics.allocator@2.0-service
+12-26 14:47:55.378 29006 25228 I ACLocal : role=3 pid=25262 vendor/bin/hw/android.hardware.graphics.composer@2.1-service
+12-26 14:47:55.382 29006 25228 I ACLocal : role=4 pid=25263 vendor/bin/hw/android.hardware.configstore@1.1-service
+12-26 14:47:55.386 29006 25228 I ACLocal : role=5 pid=25264 data/sf-scene
+12-26 14:47:55.390 29006 25228 I ACLocal : role=6 pid=25266 system/bin/surfaceflinger
+12-26 14:47:55.426 29006 25228 I ACRender: Render host: Adreno (TM) 725 / OpenGL ES 3.2 V@0615.50 (GIT@5e81ec0141, Icc5bd9b9d5, 1667818169) (Date:11/07/22)
+12-26 14:47:55.440 29006 25228 I ACLocal : loan slot=0 stride=512 inode=673671
+12-26 14:47:55.440 29006 25228 I ACLocal : loan slot=1 stride=512 inode=673672
+12-26 14:47:55.460 29006 25228 I ACLocal : loan slot=4 stride=768 inode=252708
+12-26 14:47:55.519 29006 25228 I ACRender: HWC frame=0 slot=1 latch=199285250882674 hash=5968679254512325
+12-26 14:47:55.520 29006 25228 I ACLocal : loan slot=5 stride=768 inode=252710
+12-26 14:47:55.552 29006 25228 I ACRender: HWC frame=1 slot=0 latch=199285284182361 hash=cfb6939f9133d525
+12-26 14:47:55.554 29006 25228 I ACLocal : loan slot=6 stride=768 inode=252712
+12-26 14:47:59.497 29006 25228 I ACRender: HWC frame=90 slot=1 latch=199289228508193 hash=a4a4d842611a2b25
+12-26 14:48:03.154 29006 25228 I ACRender: HWC frame=179 slot=0 latch=199292886124858 hash=1f5b24baca71e525
+12-26 14:48:03.156 29006 25228 I ACLocal : window inputs=3 used=0x7 imports=180
+12-26 14:48:03.156 29006 25228 I ACLocal : verified frames=180 commands=7976
+12-26 14:48:03.213 29006 25228 I ACLocal : PASS local SF
+Registry: add SurfaceFlinger pid=25266 expected=25266 uid=10233
+Registry: add SurfaceFlingerAIDL pid=25266 expected=25266 uid=10233
+GraphicsPolicy: android.permission.ACCESS_SURFACE_FLINGER pid=25264 uid=10233 allowed=1
+GraphicsPolicy: android.permission.INTERNAL_SYSTEM_WINDOW pid=0 uid=10233 allowed=0
+Window: ANativeWindow posted=1 size=480x800 stride=768
+Window: ANativeWindow posted=180 size=480x800 stride=768
+libEGL D 12-26 06:47:55 25266 25266] loaded /vendor/lib64/egl/libGLES_container.so
+RenderEngine I 12-26 06:47:55 25266 25266] renderer  : Adreno (TM) 725
+SurfaceFlinger I 12-26 06:47:55 25266 25266] Active display is 0
+PASS: 180 alternating presents, increasing latch times, seven guest children reaped

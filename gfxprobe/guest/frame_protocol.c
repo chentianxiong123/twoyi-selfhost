@@ -6,9 +6,9 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-bool send_packet(int socket, const Packet *p, const int *fds, unsigned count) {
-    if (count > MAX_FDS) return false;
-    struct iovec vec = {(void *)p, sizeof(*p)};
+bool send_rights(int socket, const void *data, size_t length, const int *fds, unsigned count) {
+    if (!data || !length || count > MAX_FDS || (count && !fds)) return false;
+    struct iovec vec = {(void *)data, length};
     struct msghdr msg = {.msg_iov = &vec, .msg_iovlen = 1};
     _Alignas(struct cmsghdr) char control[CMSG_SPACE(MAX_FDS * sizeof(int))] = {0};
     if (count) {
@@ -20,10 +20,14 @@ bool send_packet(int socket, const Packet *p, const int *fds, unsigned count) {
         cm->cmsg_len = CMSG_LEN(count * sizeof(int));
         memcpy(CMSG_DATA(cm), fds, count * sizeof(int));
     }
-    return TEMP_FAILURE_RETRY(sendmsg(socket, &msg, MSG_NOSIGNAL)) == sizeof(*p);
+    return TEMP_FAILURE_RETRY(sendmsg(socket, &msg, MSG_NOSIGNAL)) == (ssize_t)length;
 }
 
-int receive_rights(int socket, void *data, size_t capacity, size_t required, int *fds, unsigned limit) {
+bool send_packet(int socket, const Packet *p, const int *fds, unsigned count) {
+    return send_rights(socket, p, sizeof(*p), fds, count);
+}
+
+int receive_message(int socket, void *data, size_t capacity, size_t *length, int *fds, unsigned limit) {
     struct pollfd pfd = {.fd = socket, .events = POLLIN};
     int rc = TEMP_FAILURE_RETRY(poll(&pfd, 1, 5000));
     if (rc == 0) errno = ETIMEDOUT;
@@ -34,7 +38,8 @@ int receive_rights(int socket, void *data, size_t capacity, size_t required, int
                           .msg_control = control, .msg_controllen = sizeof(control)};
     ssize_t n = TEMP_FAILURE_RETRY(recvmsg(socket, &msg, MSG_CMSG_CLOEXEC));
     if (n < 0) return -1;
-    bool valid = n > 0 && (!required || (size_t)n == required) &&
+    *length = (size_t)n;
+    bool valid = n > 0 &&
                  !(msg.msg_flags & (MSG_TRUNC | MSG_CTRUNC));
     unsigned count = 0;
     for (struct cmsghdr *c = CMSG_FIRSTHDR(&msg); c; c = CMSG_NXTHDR(&msg, c)) {
@@ -52,6 +57,15 @@ int receive_rights(int socket, void *data, size_t capacity, size_t required, int
     if (valid) return (int)count;
     while (count) close(fds[--count]);
     errno = n ? EPROTO : EPIPE;
+    return -1;
+}
+
+int receive_rights(int socket, void *data, size_t capacity, size_t required, int *fds, unsigned limit) {
+    size_t length;
+    int count = receive_message(socket, data, capacity, &length, fds, limit);
+    if (count < 0 || !required || length == required) return count;
+    while (count) close(fds[--count]);
+    errno = EPROTO;
     return -1;
 }
 

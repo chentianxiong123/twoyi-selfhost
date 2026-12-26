@@ -2,12 +2,53 @@
 #include <binder/ProcessState.h>
 #include <gui/SurfaceComposerClient.h>
 #include <gui/SurfaceControl.h>
+#include <gui/Surface.h>
+#include <android/native_window.h>
 #include <gui/ISurfaceComposerClient.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
 #include <unistd.h>
 using namespace android;
+// Exercise the actual Android window producer. The only input from the
+// launcher is a one-byte pacing token after the preceding frame was shown.
+static int window_scene(const sp<SurfaceComposerClient>& client, int step, int frames) {
+    constexpr int w = 480, h = 800;
+    auto control = client->createSurface(String8("Container window"), w, h,
+            PIXEL_FORMAT_RGBA_8888, ISurfaceComposerClient::eFXSurfaceBufferQueue);
+    if (!control) { fprintf(stderr, "Window: createSurface failed\n"); return 1; }
+    auto surface = control->getSurface();
+    if (!surface || SurfaceComposerClient::Transaction().setLayer(control, 5).show(control).apply()) {
+        fprintf(stderr, "Window: show failed\n"); return 1;
+    }
+    ANativeWindow *window = surface.get();
+    for (int n = 0; n < frames; ++n) {
+        char token;
+        if (n && (read(step, &token, 1) != 1 || token != 'N')) return 1;
+        ANativeWindow_Buffer b{};
+        ARect dirty{0, 0, w, h};
+        int rc = ANativeWindow_lock(window, &b, &dirty);
+        if (rc || !b.bits || b.width != w || b.height != h || b.stride < w || b.format != PIXEL_FORMAT_RGBA_8888) {
+            fprintf(stderr, "Window: lock frame=%d rc=%d %dx%d stride=%d format=%d\n",
+                    n, rc, b.width, b.height, b.stride, b.format); return 1;
+        }
+        // Asymmetric rows expose a flipped EGL image. The top strip encodes
+        // the frame number so a stale or repeated buffer never validates.
+        int left = (n * 5) % (w - 80), top = 80 + (n * 7) % (h - 160);
+        for (int y = 0; y < h; ++y) {
+            uint32_t *row = static_cast<uint32_t *>(b.bits) + y * b.stride;
+            std::fill_n(row, w, y < 48 ? 0xffc06000u + n : 0xff302010u);
+            if (y >= top && y < top+80) std::fill_n(row + left, 80, 0xff60e040u);
+        }
+        rc = ANativeWindow_unlockAndPost(window);
+        if (rc) { fprintf(stderr, "Window: post frame=%d rc=%d\n", n, rc); return 1; }
+        if (!n || n+1 == frames) fprintf(stderr, "Window: ANativeWindow posted=%d size=%dx%d stride=%d\n", n+1, w, h, b.stride);
+    }
+    pause();
+    return 0;
+}
+
 int main(int argc, char **argv) {
     int frames = argc == 2 ? atoi(argv[1]) : 1;
     const char *channel = getenv("AC_STEP_FD");
@@ -16,6 +57,7 @@ int main(int argc, char **argv) {
     ProcessState::self()->startThreadPool();
     auto client = sp<SurfaceComposerClient>::make();
     if (client->initCheck()) { fprintf(stderr, "Scene: no SurfaceFlinger\n"); return 1; }
+    if (getenv("AC_WINDOW")) return window_scene(client, step, frames);
     auto layer = client->createSurface(String8("Container scene"), 0, 0, PIXEL_FORMAT_RGBA_8888,
                                        ISurfaceComposerClient::eFXSurfaceEffect);
     if (!layer) { fprintf(stderr, "Scene: createSurface failed\n"); return 1; }

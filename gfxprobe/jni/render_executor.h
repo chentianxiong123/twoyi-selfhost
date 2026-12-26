@@ -6,6 +6,7 @@ void render_reset(void);
 bool render_gles(RenderMessage *m);
 #ifdef __ANDROID__
 #include <android/hardware_buffer.h>
+bool render_sample_ahb(AHardwareBuffer *buffer);
 bool render_bind_ahb(AHardwareBuffer *buffer, unsigned texture);
 #endif
 bool render_attachment(unsigned fbo, unsigned texture);

@@ -6,8 +6,11 @@
 // Private transport between the test composer and the APK, not an HIDL wire format.
 enum { SLOT_COUNT = 2, WIDTH = 480, HEIGHT = 800, FRAME_COUNT = 180, FORMAT_RGBA8888 = 1 };
 enum { OVERLAY_W = 256, OVERLAY_H = 128, POOL_SIZE = 2 * SLOT_COUNT, MAX_FDS = 4 };
+// Local SF window inputs never overlap display targets or overlay slots.
+enum { WINDOW_FIRST = POOL_SIZE, WINDOW_COUNT = 4 };
+static inline bool window_slot(uint32_t slot) { return slot - WINDOW_FIRST < WINDOW_COUNT; }
 enum { KEEP, UPDATE, REMOVE, MOVE };
-enum { BUFFER = 1, PRESENT, COMPLETE, FINISHED, DRAW, DRAW_FENCE, COMPOSER_CLOSED, SHARED_MEMORY };
+enum { BUFFER = 1, PRESENT, COMPLETE, FINISHED, DRAW, DRAW_FENCE, COMPOSER_CLOSED, SHARED_MEMORY, ALLOC_TARGET, ALLOC_WINDOW };
 enum { PRESENT_FD = 1, RELEASE_FD = 2, OVERLAY_RELEASE_FD = 4 };
 typedef struct {
     uint32_t slot, width, height, stride, format;
@@ -34,6 +37,8 @@ typedef struct {
 // (bit 0 target, bit 1 overlay). COMPLETE: present, target release, overlay
 // release, omitting absent descriptors. Receiver owns every delivered FD.
 bool wait_and_close(int fd);
+bool send_rights(int socket, const void *data, size_t length, const int *fds, unsigned count);
+int receive_message(int socket, void *data, size_t capacity, size_t *length, int *fds, unsigned limit);
 bool send_packet(int socket, const Packet *p, const int *fds, unsigned count);
 int receive_packet(int socket, Packet *p, int fds[MAX_FDS]);
 int receive_rights(int socket, void *data, size_t capacity, size_t required, int *fds, unsigned limit);

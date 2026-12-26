@@ -22,7 +22,7 @@ SEEDS += ['system/lib64/' + name + '.so' for name in
 LIBS = ['system/lib64/', 'vendor/lib64/', 'apex/com.android.vndk.v33/lib64/',
         'apex/com.android.i18n/lib64/', 'apex/com.android.runtime/lib64/bionic/']
 files = {'system/bin/servicemanager': OUT / 'sf-registry',
-         'vendor/lib64/hw/gralloc.default.so': OUT / 'gralloc.offline.so',
+         'vendor/lib64/hw/gralloc.default.so': OUT / 'gralloc.window.so',
          'vendor/lib64/hw/hwcomposer.default.so': OUT / 'hwcomposer.hidl.so',
          'vendor/lib64/egl/libGLES_container.so': OUT / 'libGLES_container.so',
          'data/sf-scene': OUT / 'sf-scene'}

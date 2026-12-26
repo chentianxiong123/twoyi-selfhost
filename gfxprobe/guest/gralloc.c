@@ -25,7 +25,13 @@ static int decode(buffer_handle_t h, ClientHandle *out) {
         b.format == FORMAT_RGBA8888 && !fstat(out->fd, &st) && st.st_size == (off_t)b.width*b.height*4) return 0;
 #endif
     bool base = b.slot < SLOT_COUNT;
-    if (b.slot >= POOL_SIZE || b.width != (base ? WIDTH : OVERLAY_W) ||
+#ifdef AC_LOCAL_WINDOW
+    if (window_slot(b.slot)) base = true;
+    else if (!base) return -EINVAL;
+#else
+    if (b.slot >= POOL_SIZE) return -EINVAL;
+#endif
+    if (b.width != (base ? WIDTH : OVERLAY_W) ||
         b.height != (base ? HEIGHT : OVERLAY_H) || b.format != FORMAT_RGBA8888 ||
         b.stride < b.width || b.stride > 16384 || fstat(out->fd, &st) ||
         st.st_size < (off_t)b.stride * b.height * 4) return -EINVAL;
@@ -58,6 +64,7 @@ typedef struct Mapping {
     buffer_handle_t handle;
     void *address;
     size_t size;
+    unsigned slot;
     uint64_t access;
     struct Mapping *next;
 } Mapping;
@@ -75,8 +82,8 @@ static bool offline(void) {
 #endif
 }
 
-static int sync_buffer(int fd, uint64_t flags) {
-    if (offline()) return 0;
+static int sync_buffer(int fd, unsigned slot, uint64_t flags) {
+    if (offline() && !window_slot(slot)) return 0;
     struct dma_buf_sync sync = {.flags = flags};
     return TEMP_FAILURE_RETRY(ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync)) ? -errno : 0;
 }
@@ -95,11 +102,12 @@ static int lock_buffer(const gralloc_module_t *m, buffer_handle_t h, int usage,
     Mapping *map = calloc(1, sizeof(*map));
     if (!map) return -ENOMEM;
     map->handle = h;
+    map->slot = b.info.slot;
     map->size = b.info.stride * b.info.height * 4;
     map->access = access;
     map->address = mmap(NULL, map->size, prot, MAP_SHARED, b.fd, 0);
     if (map->address == MAP_FAILED) { int rc = -errno; free(map); return rc; }
-    int rc = sync_buffer(b.fd, DMA_BUF_SYNC_START | access);
+    int rc = sync_buffer(b.fd, b.info.slot, DMA_BUF_SYNC_START | access);
     if (rc) { munmap(map->address, map->size); free(map); return rc; }
     pthread_mutex_lock(&mutex);
     map->next = maps;
@@ -118,7 +126,7 @@ static int unlock_buffer(const gralloc_module_t *m, buffer_handle_t h) {
     if (map) *p = map->next;
     pthread_mutex_unlock(&mutex);
     if (!map) return -EINVAL;
-    int rc = sync_buffer(h->data[0], DMA_BUF_SYNC_END | map->access);
+    int rc = sync_buffer(h->data[0], map->slot, DMA_BUF_SYNC_END | map->access);
     munmap(map->address, map->size);
     free(map);
     return rc;
@@ -155,8 +163,23 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
     if (*end || fd < 0 || fd > INT_MAX) return -EINVAL;
     Packet p;
     int fds[MAX_FDS];
+#ifdef AC_LOCAL_WINDOW
+    // Consumer framebuffer targets and producer windows may have identical
+    // dimensions. A CPU-locked window needs a real, coherent sampled dma-buf.
+    bool window = (usage & GRALLOC_USAGE_SW_WRITE_MASK) && !(usage & GRALLOC_USAGE_HW_FB);
+    Packet request = {.type = window ? ALLOC_WINDOW : ALLOC_TARGET};
+    static pthread_mutex_t loans = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&loans);
+    int count = send_packet((int)fd, &request, NULL, 0) ? receive_packet((int)fd, &p, fds) : -1;
+    pthread_mutex_unlock(&loans);
+    unsigned type = window ? BUFFER : SHARED_MEMORY;
+    if (count == 1 && (window ? !window_slot(p.info.slot) : p.info.slot >= SLOT_COUNT)) {
+        close(fds[0]); return -EINVAL;
+    }
+#else
     int count = receive_packet((int)fd, &p, fds);
     unsigned type = offline() ? SHARED_MEMORY : BUFFER;
+#endif
     if (count != 1 || p.type != type || p.info.width != (unsigned)w ||
         p.info.height != (unsigned)height) {
         for (int i = 0; i < count; ++i) close(fds[i]);

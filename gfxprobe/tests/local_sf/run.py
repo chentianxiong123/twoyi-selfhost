@@ -24,6 +24,20 @@ def check(condition, reason):
         raise SystemExit(reason)
 
 
+def check_window(log, scene):
+    stats = re.search(r'window inputs=(\d+) used=(0x[0-9a-f]+) imports=(\d+)', log)
+    check(stats, 'Missing window imports')
+    inputs, used, imports = (int(value, 0) for value in stats.groups())
+    check(2 <= inputs <= 4 and used < (1 << inputs) and used.bit_count() >= 2 and imports >= 180,
+          'Window buffer reuse mismatch')
+    posted = re.findall(r'ANativeWindow posted=(\d+) size=480x800 stride=(\d+)', scene)
+    check([n for n, stride in posted] == ['1', '180'] and all(int(stride) >= 480 for n, stride in posted),
+          'Missing ANativeWindow posts')
+    hashes = re.findall(r'HWC frame=.*? hash=([0-9a-f]+)', log)
+    check(len(hashes) == len(set(hashes)) == 180, 'Missing or repeated output frame')
+    print(f'PASS: {imports} window imports, {used.bit_count()} inputs used, 180 distinct output hashes')
+
+
 def run():
     print(adb('shell', 'am', 'start', '-W', '-S', '-n', PACKAGE + '/.MainActivity').strip())
     deadline = time.monotonic() + 40
@@ -59,6 +73,8 @@ def run():
     check([row[2] for row in processes()] == [parent], 'Guest child still present after PASS')
     for role in ('0', '5', '6'):
         text = adb('shell', 'run-as', PACKAGE, 'cat', f'files/r/data/{role}.log')
+        if role == '5':
+            check_window(log, text)
         for line in text.splitlines():
             if role != '6' or any(word in line for word in ('libGLES_container', 'renderer  :', 'Active display is')):
                 print(line)

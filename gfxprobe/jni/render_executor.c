@@ -199,10 +199,7 @@ bool render_gles(RenderMessage *m) {
 }
 
 #ifdef __ANDROID__
-bool render_bind_ahb(AHardwareBuffer *buffer, unsigned texture) {
-    GLint bound;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
-    if (!texture || texture != (GLuint)bound) return false;
+static bool bind_image(AHardwareBuffer *buffer, GLenum target) {
     PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC client =
         (PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC)eglGetProcAddress("eglGetNativeClientBufferANDROID");
     PFNEGLCREATEIMAGEKHRPROC create = (PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
@@ -213,9 +210,21 @@ bool render_bind_ahb(AHardwareBuffer *buffer, unsigned texture) {
     EGLDisplay display = eglGetCurrentDisplay();
     EGLImageKHR image = create(display, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, client(buffer), NULL);
     if (!image) return false;
-    bind(GL_TEXTURE_2D, image);
+    bind(target, image);
     destroy(display, image);
     return glGetError() == GL_NO_ERROR;
+}
+
+bool render_bind_ahb(AHardwareBuffer *buffer, unsigned texture) {
+    GLint bound;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+    return texture && texture == (GLuint)bound && bind_image(buffer, GL_TEXTURE_2D);
+}
+
+bool render_sample_ahb(AHardwareBuffer *buffer) {
+    GLint bound = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_EXTERNAL_OES, &bound);
+    return bound && bind_image(buffer, GL_TEXTURE_EXTERNAL_OES);
 }
 #endif
 

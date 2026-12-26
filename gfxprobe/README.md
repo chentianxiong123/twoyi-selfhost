@@ -22,7 +22,7 @@
 
 ## 真机本地 Android 13 SurfaceFlinger（兼容镜像）
 
-2026-12-26，marble 普通应用域两次冷启动各通过 180 帧。第二次[运行输出](evidence/2026-12-26-marble-local-sf.txt)：7 个 guest 子进程和 APK 同属 `untrusted_app`，9,807 条渲染指令，480×800 双槽交替呈现，首末 latch 相隔 7.80 秒。结束时父进程已回收全部子进程。ADB 只安装、投放私有文件、启动和读结果，不转发图形指令。手机不需要 root，测试只写 `/data`。
+2026-12-26，marble 普通应用域已从[移动静态图层](evidence/2026-12-26-marble-local-sf.txt)推进到[原生窗口持续提交](evidence/2026-12-26-marble-local-window.txt)。guest `ANativeWindow` 每帧重写 480×800 RGBA 内容。实测 3 块输入缓冲（stride 768 像素），180 次导入、7,976 条渲染指令、180 帧输出逐一匹配，两个输出槽交替呈现，首末 latch 相隔 7.64 秒。7 个 guest 子进程与 APK 同属 `untrusted_app`，结束时由父进程全部回收。ADB 只安装、投放私有文件、启动和读结果，不转发图形指令。手机不需要 root，测试只写 `/data`。
 
 在 `gfxprobe/` 下，使用下节构建环境、Android SDK 35 / build-tools 35.0.1 和已解锁的 ARM64 测试手机：
 
@@ -38,9 +38,10 @@ python3 tests/local_sf/run.py "$serial"
 
 - 启动器接收两个管理器的 ready 消息后，给后续进程换上已就绪的属性快照。`SHIM_PRIVATE_DEV` 只用于该构建：guest 的设备树、属性、日志套接字和挂载信息落在私有目录，vendor 服务按真实 guest 可执行路径选库。只有已核对设备号、inode、属主和只读模式的属性文件在 guest 内显示为 init 所有。宿主 UID、SELinux 和属性不变。
 - `system/bin/servicemanager` 是自研 `sf-registry`，仅接受启动器指定的 SF 发布 `SurfaceFlinger` 和 `SurfaceFlingerAIDL`。私有 `permission` 服务只对 SF 查询本次场景 PID 的 `ACCESS_SURFACE_FLINGER` 返回允许；`INTERNAL_SYSTEM_WINDOW` 实测拒绝。仍使用镜像 `libbinder` 的 `virtual_binder_driver_main`、虚拟硬件 Binder、hwservicemanager、Allocator、Composer、ConfigStore、Mapper 与原生 SF。
-- `sf-scene` 通过真实 Binder 事务移动 64×64 绿块。SF 的 GLES RenderEngine 走自研驱动，宿主 Adreno 直接绘制到 AHB。memfd 只标识输出槽。只有独立 HWC 提交通过序号、布局和 inode 检查，宿主才将已封存的同槽 AHB 交给 SurfaceControl；等 present 和可用的 release fence，核对有效像素的 64 位校验值后再放行下一帧。验证需要 CPU 读 AHB，不等同于整屏截图或性能基准。
+- `sf-scene` 用 `SurfaceComposerClient` 创建 BufferQueue 窗口，`ANativeWindow_lock` 按行距写入带帧标记的画面，再 `unlockAndPost`。自研 gralloc 按需向宿主借用最多四块线性 AHB；仅在逐行验证唯一 dma-buf 与 NDK 视图一致后才交付 FD。guest CPU 映射读写使用 DMA_BUF 同步。SF 的 GLES RenderEngine 经自研驱动发送句柄与 FD，宿主核对设备号、inode 和布局，在 Adreno 上从同一 AHB 采样，窗口像素不经过指令通道。
+- 输出槽的 memfd 仅用于标识，实际合成写入另两块 AHB。只有独立 HWC 提交通过序号、布局和 inode 检查，宿主才将已封存的同槽 AHB 交给 SurfaceControl。逐帧读回有效像素计算校验值，并等待 present 和可用的 release fence，匹配后放行下一帧。验证含 CPU 写入、读回和同步等待，不等同于整屏截图或性能基准。
 
-当前是受控的双层场景，仍受下文 GLES2 子集和同步封存限制。未启动 zygote、system_server、桌面或普通 APK 窗口。
+当前是受控的原生窗口，仍受下文 GLES2 子集和同步封存限制。未启动 zygote、system_server、桌面或普通 APK 窗口。
 
 ## Android 13 图形服务联调（电脑）
 

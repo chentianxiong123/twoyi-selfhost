@@ -29,17 +29,18 @@ static int channel = -1;
 static void fail(const char *what) {
     fprintf(stderr, "Render driver: %s\n", what); abort();
 }
-static uint32_t rpc(RenderMessage *request) {
+static uint32_t rpc_fd(RenderMessage *request, int fd) {
     const ssize_t header = offsetof(RenderMessage, data);
     ssize_t size = header + request->size;
     pthread_mutex_lock(&mutex);
-    if (TEMP_FAILURE_RETRY(send(channel, request, size, MSG_NOSIGNAL)) != size) fail("send");
+    if (!send_rights(channel, request, size, &fd, fd >= 0)) fail("send");
     ssize_t got = TEMP_FAILURE_RETRY(recv(channel, &reply, sizeof(reply), MSG_TRUNC));
     pthread_mutex_unlock(&mutex);
     if (got < header || reply.op != request->op || reply.size > RENDER_BYTES || got != header + reply.size)
         fail("invalid reply");
     return reply.a[0];
 }
+static uint32_t rpc(RenderMessage *request) { return rpc_fd(request, -1); }
 #define CALL(code, ...) rpc(&(RenderMessage){.op = code, .a = {__VA_ARGS__}})
 static uint32_t payload(unsigned op, unsigned a, unsigned b, const void *data, size_t bytes) {
     RenderMessage m = {.op = op, .a = {a, b}};
@@ -224,6 +225,12 @@ void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image) {
     if (target == GL_TEXTURE_EXTERNAL_OES && image) {
         ClientHandle *h = image;
         BufferInfo b = h->info;
+        if (window_slot(b.slot)) {
+            if (!direct_targets || b.width != WIDTH || b.height != HEIGHT) fail("window layout");
+            RenderMessage m = {.op=IMPORT_WINDOW, .a={b.slot,b.width,b.height,b.stride,b.format}};
+            rpc_fd(&m,h->fd);
+            return;
+        }
         if (b.width > 64 || b.height > 64 || b.stride != b.width) fail("external layout");
         size_t bytes = b.width * b.height * 4;
         void *src = mmap(NULL, bytes, PROT_READ, MAP_SHARED, h->fd, 0);

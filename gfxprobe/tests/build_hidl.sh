@@ -43,14 +43,15 @@ for client in hidl_client sf_scene; do
     -l:android.hardware.graphics.allocator@2.0.so -l:android.hardware.graphics.mapper@2.0.so \
     -lgui -lbinder -lui -lmediandk -lnativewindow -lhidlbase -lfmq -lutils -lcutils -llog -lbase -lc++ -o "out/${client/_/-}"
 done
-for mode in container offline; do
+for mode in container offline window; do
     extra=()
     if [ "$mode" = offline ]; then extra=(-DAC_OFFLINE_SHM); fi
+    if [ "$mode" = window ]; then extra=(-DAC_OFFLINE_SHM -DAC_LOCAL_WINDOW); fi
     "$cc" -std=c11 "${flags[@]}" "${extra[@]}" -fvisibility=hidden -fPIC -shared -Wl,-z,defs \
         guest/gralloc.c guest/frame_protocol.c -L"$root/system/lib64" -lcutils -o "out/gralloc.$mode.so"
 done
 cc -std=c11 -Wall -Wextra -Werror -Iguest tests/hidl_peer.c guest/frame_protocol.c -o out/hidl-peer
 
 "$cc" -std=c11 "${flags[@]}" -fPIC -shared -Wl,-z,defs -Wl,-Bsymbolic \
-    guest/render_driver.c -o out/libGLES_container.so
+    guest/render_driver.c guest/frame_protocol.c -o out/libGLES_container.so
 cc -std=c11 -Wall -Wextra -Werror -Iguest tests/render_host.c jni/render_executor.c -lEGL -lGLESv2 -o out/render-host
