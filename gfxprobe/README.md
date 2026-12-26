@@ -37,7 +37,7 @@ bash tests/local_sf/build.sh --bundle
 python3 tests/local_sf/activity.py "$serial" --bundled --verify
 ```
 
-打开「安卓容器 · 本机合成」，首次点「计算器 · 导入并打开示例」，或点「导入 APK」从系统文件选择器选取可信单 APK（最大 512 MiB），再点击应用列表中的包名。导入文件存放在宿主私有 `files/apps`，不向手机安装目标。导入时检查包信息、签名和 Activity，同包异签不覆盖；能否解析启动页、运行依赖仍取决于客体。应用和宿主共用 UID，目录分开不构成安全隔离。真机验证了示例从首页导入、启动和返回列表；系统选择器读取外部 APK、第三方应用兼容性尚未验收。
+打开「安卓容器 · 本机合成」，首次点「计算器 · 导入并打开示例」，或点「导入 APK」从系统文件选择器选取可信单 APK（最大 512 MiB），再点击应用列表中的包名。导入文件存放在宿主私有 `files/apps`，不向手机安装目标。导入时检查包信息、签名和 Activity，同包异签不覆盖；能否解析启动页、运行依赖仍取决于客体。应用和宿主共用 UID，目录分开不构成安全隔离。真机验证了示例从首页导入、启动和返回列表；原版 [Fossify Calculator 1.4.0](evidence/2026-12-26-marble-fossify.txt) 在开发模式通过启动页、计算和退出，[真机截图](evidence/2026-12-26-marble-fossify.png)。系统选择器读取外部 APK 尚未验收。
 
 客体 `ApplicationInfo.dataDir` 指向 `/data/user/0/<签名摘要>/<包名>`。重建客体运行文件时保留整个 `data/user`。卸载宿主或清除宿主数据会移除它。`--bundled --verify` 还会强制冷启动，检查零触摸恢复 `7 + 8 = 15` 的稳定画面。[真机记录](evidence/2026-12-26-marble-container-restart.txt)。
 

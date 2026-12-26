@@ -1,0 +1,19 @@
+marble / Android 13 / io.androidcontainer.localsf — development runner
+https://github.com/FossifyOrg/Calculator/releases/download/1.4.0/calculator-10-foss-release.apk
+org.fossify.math 1.4.0 (10), minSdk 26, targetSdk 36
+APK SHA256 7c5443c22d6d62c67dfe80df33ea9161ff0fa440f92590bcb45d7008b57613ed
+Signer SHA256 affdb124d3f4720c2f98dbca9eacba0514fba4306e20a2786c861c3c0d6ff292
+Unmodified APK staged in host private files, not installed as a phone package.
+Guest taps (480x800): (60,455) (420,650) (180,455) (420,755)
+Visible result: 7+8 and 15 (2026-12-26-marble-fossify.png).
+
+Launcher: MAIN org.fossify.math/org.fossify.math.activities.SplashActivity.Green
+Launcher: created org.fossify.math.activities.SplashActivity@6c1656f loader=dalvik.system.PathClassLoader[DexPathList[[zip file "/data/target.apk"],nativeLibraryDirectories=[/system/lib64]]]
+Launcher: redirect to ComponentInfo{org.fossify.math/org.fossify.math.activities.MainActivity}
+Launcher: created org.fossify.math.activities.MainActivity@28adbe5 loader=dalvik.system.PathClassLoader[DexPathList[[zip file "/data/target.apk"],nativeLibraryDirectories=[/system/lib64]]]
+Launcher: resumed state=3
+Launcher: attached com.android.internal.policy.DecorView root=android.view.ViewRootImpl
+Launcher: destroyed state=6
+HWC frame=4 slot=1 latch=209329052287332 hash=96fa6348fd4512ec
+HWC frame=69 slot=0 latch=209331825184518 hash=2933ca067e3d2327
+activity closed frames=70 inputs=8 destroyed=1

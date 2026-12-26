@@ -56,6 +56,44 @@ public final class Launcher {
     private static Object thread, record;
     static ApplicationInfo app;
     static ActivityInfo info;
+    private static final Map<ComponentName, ActivityInfo> activities = new HashMap<>();
+    private static final Map<ComponentName, ServiceInfo> servicesByName = new HashMap<>();
+    private static Object parsed;
+    private static android.os.storage.StorageVolume volume;
+
+    @SuppressWarnings("unchecked")
+    private static void storage() throws Exception {
+        File external = new File(app.dataDir,"external");
+        if (!external.mkdirs() && !external.isDirectory()) throw new IllegalStateException("private volume");
+        volume = (android.os.storage.StorageVolume)create("os.storage.StorageVolume", "emulated;0",
+                external, external, "Local", true, false, true, false, false, 0L,
+                android.os.Process.myUserHandle(), android.os.storage.StorageManager.UUID_DEFAULT,
+                null, Environment.MEDIA_MOUNTED);
+        Map<String,IBinder> cache = (Map<String,IBinder>)get(type("os.ServiceManager"),"sCache");
+        cache.put("mount", ((IInterface)service("os.storage.IStorageManager")).asBinder());
+    }
+    private static Intent redirect;
+    private static boolean launching;
+    private static IBinder token;
+
+    private static <T extends ComponentInfo> void indexComponents(Object pkg, String key, Map<ComponentName,T> target, Class<T> cls) throws Exception {
+        for (Object entry : (List<?>)get(pkg,key)) {
+            T component = cls.cast(get(entry,"info"));
+            component.metaData = (Bundle)get(entry,"metaData");
+            target.put(new ComponentName(component.packageName, component.name), component);
+        }
+    }
+    private static int startLocal(Object[] args) {
+        if (!launching || redirect != null) throw new UnsupportedOperationException("Activity stack unavailable");
+        for (Object arg : args) if (arg instanceof Intent) {
+            Intent intent = (Intent)arg;
+            ActivityInfo target = activities.get(intent.getComponent());
+            if (target == null || !target.enabled) return -92; // START_CLASS_NOT_FOUND
+            redirect = new Intent(intent);
+            return 0;
+        }
+        throw new IllegalArgumentException("Missing intent");
+    }
     // Local adapters for the single display and one parsed application. No
     // forwarding to Android services on the phone. Fail on unknown operations.
     static Object service(String name) throws Exception {
@@ -63,7 +101,13 @@ public final class Launcher {
         Binder binder = new Binder();
         Object proxy = Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[]{iface}, (p,m,a) -> {
             switch (m.getName()) {
-                case "call": return Bundle.EMPTY;
+                case "call":
+                    if ("LIST_config".equals(a[2])) {
+                        Bundle values = new Bundle();
+                        values.putSerializable("value", new HashMap<String,String>());
+                        return values;
+                    }
+                    return Bundle.EMPTY;
                 case "asBinder": return binder;
                 case "getSplitPermissions": return Collections.emptyList();
                 case "getInputDeviceIds": return new int[0];
@@ -73,10 +117,22 @@ public final class Launcher {
                 case "equals": return p == a[0];
                 case "toString": return "Local " + name;
                 case "getApplicationInfo": return app.packageName.equals(a[0]) ? app : null;
-                case "getActivityInfo": return new ComponentName(app.packageName, info.name).equals(a[0]) ? info : null;
+                case "getActivityInfo": return activities.get(a[0]);
+                case "getVolumeList": return new android.os.storage.StorageVolume[]{volume};
+                case "getServiceInfo": return servicesByName.get(a[0]);
+                case "startActivity": return startLocal(a);
+                case "finishActivity": return launching && redirect != null && token == a[0];
+                case "getComponentEnabledSetting": return PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
+                case "getRequestedOrientation": return info.screenOrientation;
+                case "isTopOfTask": return token == a[0];
+                case "isInMultiWindowMode": case "isInPictureInPictureMode": return false;
                 case "getPackageInfo":
                     if (!app.packageName.equals(a[0])) return null;
-                    PackageInfo pi = new PackageInfo(); pi.applicationInfo=app; pi.packageName=app.packageName; return pi;
+                    PackageInfo pi = new PackageInfo(); pi.applicationInfo=app; pi.packageName=app.packageName;
+                    pi.versionName = (String)get(parsed,"mVersionName");
+                    pi.setLongVersionCode((Integer)get(parsed,"mVersionCode"));
+                    if ((((Number)a[1]).longValue() & PackageManager.GET_ACTIVITIES) != 0) pi.activities = activities.values().toArray(new ActivityInfo[0]);
+                    return pi;
                 case "getPackagesForUid": return Integer.valueOf(app.uid).equals(a[0]) ? new String[]{app.packageName} : null;
                 case "checkPermission": case "checkUidPermission": return PackageManager.PERMISSION_DENIED;
                 case "getPreferredWideGamutColorSpaceId": case "getDisplayId": return 0;
@@ -114,11 +170,14 @@ public final class Launcher {
         services();
         call(Typeface.class,"loadPreinstalledSystemFontMap");
         Object settings = service("content.IContentProvider");
-        for (String table : new String[]{"Global", "Secure", "System"}) {
+        for (String table : new String[]{"Global", "Secure", "System", "Config"}) {
             Object cache = get(type("provider.Settings$" + table),"sNameValueCache");
             set(get(cache,"mProviderHolder"),"mContentProvider",settings);
         }
         Object pkg = call(create("content.pm.PackageParser"),"parsePackage",new File(APK),0);
+        parsed = pkg;
+        indexComponents(pkg,"activities",activities,ActivityInfo.class);
+        indexComponents(pkg,"services",servicesByName,ServiceInfo.class);
         for (Object entry : (List<?>)get(pkg,"activities")) {
             for (Object raw : (List<?>)get(entry,"intents")) {
                 IntentFilter filter = (IntentFilter)raw;
@@ -131,6 +190,7 @@ public final class Launcher {
         }
         if (info == null || !info.applicationInfo.enabled) throw new IllegalArgumentException("No launcher activity");
         app = info.applicationInfo;
+        app.metaData = (Bundle)get(pkg,"mAppMetaData");
         app.uid = android.os.Process.myUid(); app.sourceDir = app.publicSourceDir = APK;
         String profile = new String(java.nio.file.Files.readAllBytes(new File("/data/profile").toPath()),
                 java.nio.charset.StandardCharsets.US_ASCII);
@@ -138,6 +198,7 @@ public final class Launcher {
         app.dataDir = "/data/user/0/" + profile + "/" + app.packageName;
         app.nativeLibraryDir = "/data/lib";
         if (!new File(app.dataDir).isDirectory()) throw new IllegalStateException(app.dataDir);
+        storage();
         System.err.println("Launcher: MAIN " + app.packageName + "/" + info.name);
         Configuration cfg = new Configuration(); cfg.setToDefaults(); cfg.setLocale(Locale.US);
         cfg.densityDpi=200; cfg.screenWidthDp=384; cfg.screenHeightDp=640; cfg.smallestScreenWidthDp=384;
@@ -160,16 +221,31 @@ public final class Launcher {
         Thread.currentThread().setContextClassLoader(loader);
         Application application = (Application)call(loaded,"makeApplication",false,null);
         set(thread,"mInitialApplication",application); inst.callApplicationOnCreate(application);
-        record = create("app.ActivityThread$ActivityClientRecord");
-        set(record,"token",new Binder()); set(record,"activityInfo",info); set(record,"packageInfo",loaded);
-        set(record,"intent",Intent.makeMainActivity(new ComponentName(app.packageName,info.name)));
-        set(record,"compatInfo",compat); set(record,"overrideConfig",new Configuration());
-        Activity a = (Activity)call(thread,"performLaunchActivity",record,null);
-        System.err.println("Launcher: created " + a + " loader=" + a.getClassLoader());
-        call(thread,"handleStartActivity",record,create("app.servertransaction.PendingTransactionActions"),null);
-        call(thread,"performResumeActivity",record,true,"local");
-        System.err.println("Launcher: resumed state=" + call(record,"getLifecycleState"));
-        return a;
+        Intent intent = Intent.makeMainActivity(new ComponentName(app.packageName,info.name));
+        for (int hop=0; hop<8; hop++) {
+            info = activities.get(intent.getComponent());
+            record = create("app.ActivityThread$ActivityClientRecord");
+            token = new Binder();
+            set(record,"token",token); set(record,"activityInfo",info); set(record,"packageInfo",loaded);
+            set(record,"intent",intent); set(record,"compatInfo",compat); set(record,"overrideConfig",new Configuration());
+            launching = true;
+            Activity a = (Activity)call(thread,"performLaunchActivity",record,null);
+            System.err.println("Launcher: created " + a + " loader=" + a.getClassLoader());
+            if (!a.isFinishing()) {
+                call(thread,"handleStartActivity",record,create("app.servertransaction.PendingTransactionActions"),null);
+                if (!a.isFinishing()) call(thread,"performResumeActivity",record,true,"local");
+            }
+            launching = false;
+            if (redirect == null) {
+                System.err.println("Launcher: resumed state=" + call(record,"getLifecycleState"));
+                return a;
+            }
+            if (!a.isFinishing()) throw new UnsupportedOperationException("Start without finish needs back stack");
+            call(thread,"performDestroyActivity",record,true,0,false,"startup redirect");
+            intent = redirect; redirect = null;
+            System.err.println("Launcher: redirect to " + intent.getComponent());
+        }
+        throw new IllegalStateException("Too many startup redirects");
     }
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Activity activity;
