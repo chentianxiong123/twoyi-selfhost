@@ -44,6 +44,16 @@ python3 tests/run_hidl.py "$root" --surfaceflinger --render
 
 这是单上下文、单输出 FBO、受限 GLES2 子集和同步 KHR fence；只支持当前场景的 RGBA 输入（至多 64×64），不提供通用 Android EGL 驱动、零拷贝或桌面。此模式无须镜像 ANGLE 或私有 gfxstream 服务。
 
+### 真机 Adreno 执行 guest RenderEngine 命令（跨机联调）
+
+```sh
+bash tests/phone/build.sh
+adb -s "$serial" install --no-incremental -r out/phone/render.apk
+python3 tests/run_hidl.py "$root" --surfaceflinger --render --phone "$serial"
+```
+
+在亮屏、已解锁手机上运行。独立测试包 `io.androidcontainer.render` 无网络权限，连接本次临时 `adb reverse` 的本地套接字，退出时脚本移除映射并停止该包。2026-12-26，marble 普通应用域 Adreno 725 实时执行 186 条命令，输入经 AHB/EGLImage 采样，800 行读回并提交 SurfaceView，GL 错误为 0，电脑端 HWC 收到的红底、绿图、填充及 backing 全通过。未预热无关 shader。手机仅执行图形命令，SurfaceFlinger、服务管理器及镜像的虚拟 Binder 仍在电脑；不需要两仪私有图形服务。
+
 ### ANGLE / Vulkan 对照入口（电脑，默认镜像失败）
 
 在前面的 `tests/build_hidl.sh` 后执行：

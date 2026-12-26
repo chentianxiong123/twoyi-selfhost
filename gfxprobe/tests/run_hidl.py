@@ -6,6 +6,7 @@ from pathlib import Path
 import resource
 import socket
 import struct
+import sys
 import subprocess
 import tempfile
 import time
@@ -44,7 +45,7 @@ def property_area(values):
     return data
 
 
-def run(root, qemu, tmp, mode, vulkan=None, render=False):
+def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None):
     sf = mode == "--surfaceflinger"
     prop = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     prop.bind(str(tmp / 'property_service'))
@@ -54,7 +55,10 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False):
     if sf:
         values.update({b'ro.hardware.egl': b'container' if render else b'angle', b'ro.opengles.version': b'196609',
                        b'ro.sf.lcd_density': b'200', b'debug.renderengine.backend': b'gles',
-                       b'ro.hardware.vulkan': b'container' if vulkan else b'twoyi'})
+                       b'ro.hardware.vulkan': b'container' if render or vulkan else b'twoyi'})
+    if phone:
+        # Avoid thousands of serialized ADB round trips for unused shader variants.
+        values[b'service.sf.prime_shader_cache'] = b'0'
     publisher = props.open("w+b", buffering=0)
     publisher.write(property_area(values))
     props.chmod(0o444)  # bionic checks permissions on the legacy property file
@@ -125,7 +129,9 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False):
     with subprocess.Popen(cmd, pass_fds=channels, stdin=subprocess.PIPE) as guest:
         if render:
             client.close()
-            renderer = subprocess.Popen([OUT / 'render-host', str(server.fileno())],
+            endpoint = ([sys.executable, Path(__file__).parent / 'phone/relay.py',
+                         str(server.fileno()), phone] if phone else [OUT / 'render-host', str(server.fileno())])
+            renderer = subprocess.Popen(endpoint,
                 pass_fds=(server.fileno(),), env=dict(os.environ, EGL_PLATFORM='surfaceless',
                     LIBGL_ALWAYS_SOFTWARE='1', GALLIUM_DRIVER='llvmpipe', LP_NUM_THREADS='2'))
             server.close()
@@ -186,10 +192,15 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False):
             if guest.poll() is None:
                 guest.kill()
             if render:
-                renderer.terminate()
-                renderer.wait()
+                try:
+                    renderer.wait(timeout=12 if phone else 2)
+                except subprocess.TimeoutExpired:
+                    renderer.kill()
+                    renderer.wait()
             prop.close()
             publisher.close()
+            if render and renderer.returncode and sys.exc_info()[0] is None:
+                raise SystemExit(f'render endpoint exited with {renderer.returncode}')
 
 
 if __name__ == '__main__':
@@ -204,13 +215,16 @@ if __name__ == '__main__':
                       help='start the guest SurfaceFlinger instead of the HIDL client')
     parser.add_argument('--render', action='store_true',
                         help='use the container GLES driver and check a two-layer SF scene')
+    parser.add_argument('--phone', metavar='SERIAL', help='execute --render on the installed test APK')
     parser.add_argument('--vulkan-hal', type=Path, help='Android arm64 Vulkan HAL for --surfaceflinger')
     parser.add_argument('--qemu', type=Path, default=Path('/usr/bin/qemu-aarch64'))
     args = parser.parse_args()
+    if args.phone and not args.render:
+        parser.error('--phone requires --render')
     if args.render and (args.vulkan_hal or args.mode != '--surfaceflinger'):
         parser.error('--render requires --surfaceflinger without --vulkan-hal')
     if args.vulkan_hal and args.mode != '--surfaceflinger':
         parser.error('--vulkan-hal requires --surfaceflinger')
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     with tempfile.TemporaryDirectory() as work:
-        run(args.root.resolve(strict=True), args.qemu, Path(work), args.mode, args.vulkan_hal, args.render)
+        run(args.root.resolve(strict=True), args.qemu, Path(work), args.mode, args.vulkan_hal, args.render, args.phone)

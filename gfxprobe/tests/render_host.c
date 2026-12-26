@@ -11,12 +11,30 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#ifdef __ANDROID__
+#include <android/hardware_buffer.h>
+#include <android/log.h>
+#include <android/native_window_jni.h>
+#include <errno.h>
+#include <pthread.h>
+#include "frame_protocol.h"
+#define LOG(...) __android_log_print(ANDROID_LOG_INFO, "ACRender", __VA_ARGS__)
+#else
+#define LOG(...) fprintf(stderr, __VA_ARGS__)
+#endif
 
 static EGLDisplay display;
 static EGLConfig config;
 static EGLContext context;
 static EGLSurface surface;
 static float attributes[8][256][4];
+static unsigned counts[8], enabled;
+
+static bool vertices_available(unsigned count) {
+    for (unsigned i = 0; i < 8; ++i)
+        if ((enabled & (1u << i)) && counts[i] < count) return false;
+    return true;
+}
 
 static bool init(void) {
     display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -29,10 +47,12 @@ static bool init(void) {
 static bool create_context(void) {
     const EGLint attrs[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
     const EGLint size[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
+    enabled = 0;
+    memset(counts, 0, sizeof(counts));
     context = eglCreateContext(display, config, EGL_NO_CONTEXT, attrs);
     surface = eglCreatePbufferSurface(display, config, size);
     if (!context || !surface || !eglMakeCurrent(display, surface, surface, context)) return false;
-    fprintf(stderr, "Render host: %s / %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+    LOG("Render host: %s / %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
     return true;
 }
 
@@ -44,6 +64,25 @@ static bool import_external(unsigned w, unsigned h, const void *pixels) {
     PFNGLEGLIMAGETARGETTEXTURE2DOESPROC bind =
         (PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress("glEGLImageTargetTexture2DOES");
     if (!create || !destroy || !bind) return false;
+#ifdef __ANDROID__
+    PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC client =
+        (PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC)eglGetProcAddress("eglGetNativeClientBufferANDROID");
+    AHardwareBuffer_Desc desc = {.width=w, .height=h, .layers=1, .format=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+        .usage=AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN};
+    AHardwareBuffer *ahb;
+    if (!client || AHardwareBuffer_allocate(&desc, &ahb)) return false;
+    AHardwareBuffer_describe(ahb, &desc);
+    void *dst;
+    EGLImageKHR img = EGL_NO_IMAGE_KHR;
+    if (!AHardwareBuffer_lock(ahb, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, &dst)) {
+        for (unsigned y = 0; y < h; ++y)
+            memcpy((uint8_t *)dst + y*desc.stride*4, (const uint8_t *)pixels + y*w*4, w*4);
+        if (!AHardwareBuffer_unlock(ahb, NULL))
+            img = create(display, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, client(ahb), NULL);
+    }
+    if (img) { bind(GL_TEXTURE_EXTERNAL_OES, img); destroy(display, img); }
+    AHardwareBuffer_release(ahb);
+#else
     GLuint source;
     GLint previous;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
@@ -57,6 +96,7 @@ static bool import_external(unsigned w, unsigned h, const void *pixels) {
     glBindTexture(GL_TEXTURE_2D, previous);
     if (img) { bind(GL_TEXTURE_EXTERNAL_OES, img); destroy(display, img); }
     glDeleteTextures(1, &source);
+#endif
     return img && glGetError() == GL_NO_ERROR;
 }
 
@@ -75,7 +115,7 @@ static bool call(RenderMessage *m) {
         case FINISH_CONTEXT:
             eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
             eglDestroyContext(display, context); eglDestroySurface(display, surface);
-            context = EGL_NO_CONTEXT; break;
+            context = EGL_NO_CONTEXT; surface = EGL_NO_SURFACE; break;
         case GL_STRING: {
             const char *text = (const char *)glGetString(a[0]);
             if (text) {
@@ -147,16 +187,25 @@ static bool call(RenderMessage *m) {
         }
         case ENABLE_ATTRIB: case DISABLE_ATTRIB:
             if (a[0] >= 8) return false;
-            if (m->op == ENABLE_ATTRIB) glEnableVertexAttribArray(a[0]); else glDisableVertexAttribArray(a[0]);
+            if (m->op == ENABLE_ATTRIB) {
+                enabled |= 1u << a[0]; glEnableVertexAttribArray(a[0]);
+            } else {
+                enabled &= ~(1u << a[0]); glDisableVertexAttribArray(a[0]);
+            }
             break;
         case VERTEX:
             if (a[0] >= 8 || a[1] < 1 || a[1] > 4 || n > sizeof(attributes[0])) return false;
+            unsigned stride = a[1] * sizeof(float);
+            if (n % stride || n / stride > 256) return false;
+            counts[a[0]] = n / stride;
             memcpy(attributes[a[0]], s, n);
             glVertexAttribPointer(a[0], a[1], GL_FLOAT, GL_FALSE, 0, attributes[a[0]]); break;
-        case DRAW_ARRAYS: if (a[1] > 256) return false; glDrawArrays(a[0], 0, a[1]); break;
+        case DRAW_ARRAYS:
+            if (a[1] > 256 || !vertices_available(a[1])) return false;
+            glDrawArrays(a[0], 0, a[1]); break;
         case DRAW_ELEMENTS:
             if (a[1] > 1024 || n != a[1] * 2) return false;
-            for (unsigned k = 0; k < n; k += 2) if (m->data[k+1]) return false;
+            for (unsigned k = 0; k < n; k += 2) if (m->data[k+1] || !vertices_available(m->data[k]+1)) return false;
             glDrawElements(a[0], a[1], GL_UNSIGNED_SHORT, s); break;
         case PIXEL_STORE:
             if ((a[0] != GL_PACK_ALIGNMENT && a[0] != GL_UNPACK_ALIGNMENT) || a[1] != 4) return false;
@@ -175,6 +224,7 @@ static bool call(RenderMessage *m) {
     return true;
 }
 
+#ifndef __ANDROID__
 int main(int argc, char **argv) {
     if (argc != 2) return 1;
     int fd = atoi(argv[1]);
@@ -190,3 +240,72 @@ int main(int argc, char **argv) {
         if (send(fd, &m, header + m.size, MSG_NOSIGNAL) != header + m.size) return 1;
     }
 }
+#else
+// Only the explicit phone-render test build includes this endpoint. ADB
+// transports a byte stream; unlike the local socket it does not preserve packets.
+static bool transfer(int fd, void *data, size_t size, bool sending) {
+    uint8_t *p = data;
+    while (size) {
+        ssize_t n = sending ? send(fd, p, size, MSG_NOSIGNAL) : recv(fd, p, size, 0);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return false;
+        p += n; size -= n;
+    }
+    return true;
+}
+
+static bool preview(ANativeWindow *window, const uint32_t *pixels) {
+    ANativeWindow_Buffer out;
+    if (ANativeWindow_setBuffersGeometry(window, WIDTH, HEIGHT, WINDOW_FORMAT_RGBA_8888) ||
+        ANativeWindow_lock(window, &out, NULL)) return false;
+    bool ok = out.width == WIDTH && out.height == HEIGHT && out.stride >= WIDTH &&
+              out.format == WINDOW_FORMAT_RGBA_8888;
+    if (ok) for (int y = 0; y < HEIGHT; ++y)
+        memcpy((uint32_t *)out.bits + y*out.stride, pixels + y*WIDTH, WIDTH*4);
+    return !ANativeWindow_unlockAndPost(window) && ok;
+}
+
+JNIEXPORT jboolean JNICALL Java_com_twoyi_gfxprobe_MainActivity_renderScene(
+        JNIEnv *env, jobject self, jobject surface_obj, jint fd) {
+    (void)self;
+    static pthread_mutex_t session = PTHREAD_MUTEX_INITIALIZER;
+    if (pthread_mutex_trylock(&session)) return JNI_FALSE;
+    ANativeWindow *window = ANativeWindow_fromSurface(env, surface_obj);
+    uint32_t *pixels = malloc(WIDTH*HEIGHT*4);
+    RenderMessage m = {0};
+    unsigned lines = 0, commands = 0;
+    bool posted = false;
+    const size_t header = offsetof(RenderMessage, data);
+    struct timeval limit = {.tv_sec = 12};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof(limit));
+    while (window && pixels && commands < 8192 && transfer(fd, &m, header, false)) {
+        ++commands;
+        if (m.size > RENDER_BYTES || !transfer(fd, m.data, m.size, false) || !call(&m)) break;
+        if (m.op == READ_PIXELS && m.a[1] == WIDTH) {
+            if (m.a[0] != lines || m.a[2] > HEIGHT-lines) break;
+            memcpy(pixels + lines*WIDTH, m.data, m.size);
+            lines += m.a[2];
+            if (lines == HEIGHT) {
+                posted = preview(window, pixels);
+                // Withhold the last readback reply if the phone could not post.
+                if (!posted) break;
+            }
+        }
+        if (!transfer(fd, &m, header + m.size, true)) break;
+    }
+    LOG("commands=%u last=%u lines=%u posted=%d gl=%#x", commands, m.op, lines, posted,
+        context ? glGetError() : 0);
+    free(pixels);
+    if (window) ANativeWindow_release(window);
+    if (display) {
+        eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        if (surface) eglDestroySurface(display, surface);
+        if (context) eglDestroyContext(display, context);
+        eglReleaseThread();
+    }
+    context = EGL_NO_CONTEXT; surface = EGL_NO_SURFACE; display = EGL_NO_DISPLAY;
+    pthread_mutex_unlock(&session);
+    return posted;
+}
+#endif
