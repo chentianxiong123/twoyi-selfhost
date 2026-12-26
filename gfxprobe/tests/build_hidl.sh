@@ -14,9 +14,10 @@ mkdir -p out
 mkdir -p out/compat/ui
 sed '/typedef T value_type;/a\    template<class U> struct rebind { using other = InlineStdAllocator<U, SIZE>; };' \
     "$inc/frameworks/native/libs/ui/include/ui/FatVector.h" > out/compat/ui/FatVector.h
-headers=(-isystem out/compat)
+headers=(-isystem out/compat -isystem "$cache/native13")
 for dir in "$inc"/{system/{core/{libutils,libcutils,libsystem},libbase,libhidl/{base,transport,transport/token/1.0/utils},libhwbinder,libfmq},hardware/libhardware,frameworks/native/libs/{nativebase,nativewindow,gui,ui,math,binder,arect}}/include \
     "$inc"/generated-headers/frameworks/native/libs/gui/libgui/android_vendor.33_arm64_armv8-a_shared/gen/aidl \
+    "$inc"/generated-headers/frameworks/native/libs/gui/libgui_window_info_static/android_vendor.33_arm64*/gen/aidl \
     "$inc"/generated-headers/frameworks/native/libs/gui/libgui_aidl_static/android_vendor.33_arm64_armv8-a_static/gen/aidl \
     "$inc"/generated-headers/hardware/interfaces/media/1.0/*/gen \
     "$inc"/generated-headers/hardware/interfaces/graphics/common/aidl/*-V3-ndk-source/gen/include \
@@ -32,11 +33,13 @@ flags=(-O2 -Wall -Wextra -Werror -Iguest "${headers[@]}")
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -Iguest/platform -isystem "$(sh hwc-headers.sh)" \
     -fPIC -shared -fvisibility=hidden -Wl,-z,defs -Wl,-soname,hwcomposer.container.so \
     guest/composer.c guest/client_target.c guest/frame_protocol.c -o out/hwcomposer.container.so
+for client in hidl_client sf_scene; do
 "$cc++" -include ui/FatVector.h -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
-    -isystem "$inc/system/libfmq/base" "${flags[@]}" tests/hidl_client.cpp \
+    -isystem "$inc/system/libfmq/base" "${flags[@]}" "tests/$client.cpp" \
     -L"$root/system/lib64" -l:android.hardware.graphics.composer@2.1.so \
     -l:android.hardware.graphics.allocator@2.0.so -l:android.hardware.graphics.mapper@2.0.so \
-    -lgui -lbinder -lui -lmediandk -lnativewindow -lhidlbase -lfmq -lutils -lcutils -llog -lbase -lc++ -o out/hidl-client
+    -lgui -lbinder -lui -lmediandk -lnativewindow -lhidlbase -lfmq -lutils -lcutils -llog -lbase -lc++ -o "out/${client/_/-}"
+done
 for mode in container offline; do
     extra=()
     if [ "$mode" = offline ]; then extra=(-DAC_OFFLINE_SHM); fi
@@ -44,3 +47,7 @@ for mode in container offline; do
         guest/gralloc.c guest/frame_protocol.c -L"$root/system/lib64" -lcutils -o "out/gralloc.$mode.so"
 done
 cc -std=c11 -Wall -Wextra -Werror -Iguest tests/hidl_peer.c guest/frame_protocol.c -o out/hidl-peer
+
+"$cc" -std=c11 "${flags[@]}" -fPIC -shared -Wl,-z,defs -Wl,-Bsymbolic \
+    guest/render_driver.c -o out/libGLES_container.so
+cc -std=c11 -Wall -Wextra -Werror -Iguest tests/render_host.c -lEGL -lGLESv2 -o out/render-host

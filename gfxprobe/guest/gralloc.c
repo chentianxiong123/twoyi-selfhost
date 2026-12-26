@@ -20,6 +20,10 @@ static int decode(buffer_handle_t h, ClientHandle *out) {
     memcpy(out, h, sizeof(*out));
     BufferInfo b = out->info;
     struct stat st;
+#ifdef AC_OFFLINE_SHM
+    if (b.slot == UINT32_MAX && b.width <= 64 && b.width && b.height <= 64 && b.height && b.stride == b.width &&
+        b.format == FORMAT_RGBA8888 && !fstat(out->fd, &st) && st.st_size == (off_t)b.width*b.height*4) return 0;
+#endif
     bool base = b.slot < SLOT_COUNT;
     if (b.slot >= POOL_SIZE || b.width != (base ? WIDTH : OVERLAY_W) ||
         b.height != (base ? HEIGHT : OVERLAY_H) || b.format != FORMAT_RGBA8888 ||
@@ -123,6 +127,21 @@ static int unlock_buffer(const gralloc_module_t *m, buffer_handle_t h) {
 static int allocate(alloc_device_t *dev, int w, int height, int format, int usage,
                     buffer_handle_t *out, int *stride) {
     (void)dev;
+#ifdef AC_OFFLINE_SHM
+    // RenderEngine placeholder and small scene inputs are private allocations.
+    // Never consume (or impersonate) a presentable slot for it.
+    if (w > 0 && w <= 64 && height > 0 && height <= 64 && format == FORMAT_RGBA8888 && out && stride &&
+        !(usage & GRALLOC_USAGE_PROTECTED)) {
+        int fd = memfd_create("re-private", MFD_CLOEXEC);
+        if (fd < 0) return -errno;
+        ClientHandle *h = malloc(sizeof(*h));
+        if (!h || ftruncate(fd, w*height*4)) { close(fd); free(h); return -ENOMEM; }
+        *h = (ClientHandle){sizeof(native_handle_t), 1, 5, fd, {UINT32_MAX, w, height, w, FORMAT_RGBA8888}};
+        *out = (buffer_handle_t)h;
+        *stride = w;
+        return 0;
+    }
+#endif
     bool supported = w == WIDTH && height == HEIGHT;
 #ifdef AC_FRAME_ALLOCATOR
     supported |= w == OVERLAY_W && height == OVERLAY_H;

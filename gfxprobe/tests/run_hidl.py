@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run Android 13's real allocator, mapper and composer in a disposable CPU-only namespace."""
 import argparse
+import os
 from pathlib import Path
 import resource
 import socket
@@ -8,6 +9,7 @@ import struct
 import subprocess
 import tempfile
 import time
+import threading
 
 OUT = Path(__file__).resolve().parents[1] / 'out'
 
@@ -42,7 +44,7 @@ def property_area(values):
     return data
 
 
-def run(root, qemu, tmp, mode, vulkan=None):
+def run(root, qemu, tmp, mode, vulkan=None, render=False):
     sf = mode == "--surfaceflinger"
     prop = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     prop.bind(str(tmp / 'property_service'))
@@ -50,7 +52,7 @@ def run(root, qemu, tmp, mode, vulkan=None):
     props = tmp / 'properties'
     values = {b'ro.vndk.version': b'33', b'sys.use_memfd': b'true'}
     if sf:
-        values.update({b'ro.hardware.egl': b'angle', b'ro.opengles.version': b'196609',
+        values.update({b'ro.hardware.egl': b'container' if render else b'angle', b'ro.opengles.version': b'196609',
                        b'ro.sf.lcd_density': b'200', b'debug.renderengine.backend': b'gles',
                        b'ro.hardware.vulkan': b'container' if vulkan else b'twoyi'})
     publisher = props.open("w+b", buffering=0)
@@ -76,7 +78,11 @@ def run(root, qemu, tmp, mode, vulkan=None):
     for lib in ('android.hardware.graphics.allocator@2.0-impl.so',
                 'android.hardware.graphics.mapper@2.0-impl-2.1.so'):
         cmd += ['--ro-bind', root / 'system/vendor/lib64/hw' / lib, hw + lib]
-    if sf:
+    if render:
+        cmd += ['--ro-bind', OUT / 'sf-scene', '/data/sf-scene']
+        cmd += ['--tmpfs', '/vendor/lib64/egl', '--ro-bind', OUT / 'libGLES_container.so',
+                '/vendor/lib64/egl/libGLES_container.so']
+    elif sf:
         driver = vulkan or root / 'system/vendor/lib64/hw/vulkan.twoyi.so'
         name = 'vulkan.' + values[b'ro.hardware.vulkan'].decode() + '.so'
         cmd += ['--ro-bind', driver.resolve(strict=True), hw + name]
@@ -91,20 +97,38 @@ def run(root, qemu, tmp, mode, vulkan=None):
     if max(alloc, hwc) > 9:
         raise RuntimeError('launch this test without extra inherited file descriptors')
     close_channels = f'{alloc}>&- {hwc}>&-'
+    channels = (alloc, hwc)
+    extra_close = render_env = ''
+    if render:
+        client, server = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        fd = client.fileno()
+        if fd > 9:
+            raise RuntimeError('launch this test without extra inherited descriptors')
+        extra_close = f'{fd}>&-'
+        render_env = f'AC_RENDER_FD={fd}'
+        channels += (fd,)
+
     # Wait for both manager property writes before launching the HALs. getService
     # in the client then blocks for registration, without a fixed startup delay.
     cmd += ['--', '/dash', '-ec', f'''
-        /qemu /system/bin/servicemanager /dev/vbinder {close_channels} &
-        /qemu /system/bin/hwservicemanager {close_channels} &
+        /qemu /system/bin/servicemanager /dev/vbinder {close_channels} {extra_close} &
+        /qemu /system/bin/hwservicemanager {close_channels} {extra_close} &
         read ready
-        AC_ALLOCATOR_FD={alloc} /qemu /vendor/bin/hw/android.hardware.graphics.allocator@2.0-service {hwc}>&- &
-        AC_COMPOSER_FD={hwc} /qemu /vendor/bin/hw/android.hardware.graphics.composer@2.1-service {alloc}>&- &
+        AC_ALLOCATOR_FD={alloc} /qemu /vendor/bin/hw/android.hardware.graphics.allocator@2.0-service {hwc}>&- {extra_close} &
+        AC_COMPOSER_FD={hwc} /qemu /vendor/bin/hw/android.hardware.graphics.composer@2.1-service {alloc}>&- {extra_close} &
         exec {close_channels}
         {"/qemu /data/hidl-client --painter &" if mode == "--remote" else ""}
-        {"/qemu /vendor/bin/hw/android.hardware.configstore@1.1-service &" if sf else ""}
-        exec /qemu {"/system/bin/surfaceflinger" if sf else "/data/hidl-client " + mode}
+        {f"/qemu /vendor/bin/hw/android.hardware.configstore@1.1-service {extra_close} &" if sf else ""}
+        {f"/qemu /data/sf-scene {extra_close} &" if render else ""}
+        {render_env} exec /qemu {"/system/bin/surfaceflinger" if sf else "/data/hidl-client " + mode}
     ''']
-    with subprocess.Popen(cmd, pass_fds=(alloc, hwc), stdin=subprocess.PIPE) as guest:
+    with subprocess.Popen(cmd, pass_fds=channels, stdin=subprocess.PIPE) as guest:
+        if render:
+            client.close()
+            renderer = subprocess.Popen([OUT / 'render-host', str(server.fileno())],
+                pass_fds=(server.fileno(),), env=dict(os.environ, EGL_PLATFORM='surfaceless',
+                    LIBGL_ALWAYS_SOFTWARE='1', GALLIUM_DRIVER='llvmpipe', LP_NUM_THREADS='2'))
+            server.close()
         alloc_fd.close()
         hwc_fd.close()
         try:
@@ -122,8 +146,24 @@ def run(root, qemu, tmp, mode, vulkan=None):
                         values[key] = b'true'
             publisher.seek(0)
             publisher.write(property_area(values))
+
+            # Acknowledge late legacy property connections. There is no init or
+            # bootanimation daemon; never execute control messages.
+            def drain():
+                prop.settimeout(0.2)
+                while guest.poll() is None:
+                    try:
+                        with prop.accept()[0] as conn:
+                            conn.settimeout(1)
+                            conn.recv(128, socket.MSG_WAITALL)
+                    except TimeoutError:
+                        continue
+                    except OSError:
+                        return
+            if sf:
+                threading.Thread(target=drain, daemon=True).start()
             with subprocess.Popen([OUT / 'hidl-peer', str(allocator.fileno()), str(composer.fileno()),
-                                   mode],
+                                   "--render" if render else mode],
                                   pass_fds=(allocator.fileno(), composer.fileno())) as peer:
                 allocator.close()
                 composer.close()
@@ -145,6 +185,9 @@ def run(root, qemu, tmp, mode, vulkan=None):
         finally:
             if guest.poll() is None:
                 guest.kill()
+            if render:
+                renderer.terminate()
+                renderer.wait()
             prop.close()
             publisher.close()
 
@@ -159,11 +202,15 @@ if __name__ == '__main__':
                       help='hand the BufferQueue producer to a separate Android process')
     mode.add_argument('--surfaceflinger', dest='mode', action='store_const', const='--surfaceflinger',
                       help='start the guest SurfaceFlinger instead of the HIDL client')
+    parser.add_argument('--render', action='store_true',
+                        help='use the container GLES driver and check a two-layer SF scene')
     parser.add_argument('--vulkan-hal', type=Path, help='Android arm64 Vulkan HAL for --surfaceflinger')
     parser.add_argument('--qemu', type=Path, default=Path('/usr/bin/qemu-aarch64'))
     args = parser.parse_args()
+    if args.render and (args.vulkan_hal or args.mode != '--surfaceflinger'):
+        parser.error('--render requires --surfaceflinger without --vulkan-hal')
     if args.vulkan_hal and args.mode != '--surfaceflinger':
         parser.error('--vulkan-hal requires --surfaceflinger')
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     with tempfile.TemporaryDirectory() as work:
-        run(args.root.resolve(strict=True), args.qemu, Path(work), args.mode, args.vulkan_hal)
+        run(args.root.resolve(strict=True), args.qemu, Path(work), args.mode, args.vulkan_hal, args.render)

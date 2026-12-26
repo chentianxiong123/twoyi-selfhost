@@ -32,7 +32,19 @@ python3 tests/run_hidl.py "$root" --remote
 
 只读挂载兼容镜像，使用其中的虚拟 Binder、服务管理器、Allocator 2.0、Mapper 2.0 和 Composer 2.1；隔离目录只加载自研 gralloc 和 HWC。`--remote` 把 `IGraphicBufferProducer` 通过 Binder 交给独立绘制进程。该进程在 `ANativeWindow` 写入 180 帧，另一进程从 `AImageReader` 取出 BufferQueue 图像，经 FMQ 仅提交全屏 DEVICE 层，不传 client target。宿主检查两个原始文件、整帧像素、行尾填充，回传 eventfd。`--window` 在同进程生产和取帧；无参数时直接用 Mapper 写入，均走 CLIENT 回退并跑四帧。仅支持一次借出两块 480×800 RGBA 缓冲，后续重复使用缓存槽。`gralloc.offline.so` 只用 memfd，`gralloc.container.so` 要求 dma-buf 同步。此项不运行 SurfaceFlinger，不使用手机或 GPU。
 
-### 启动 guest SurfaceFlinger（电脑，首帧未通）
+### 真实 guest SurfaceFlinger 首帧（电脑，已通过）
+
+需要宿主 EGL、GLESv2 开发库和 Mesa llvmpipe。构建脚本还会校验并缓存 VNDK 缺少的 Android 13 FTL 头。
+
+```sh
+python3 tests/run_hidl.py "$root" --surfaceflinger --render
+```
+
+`sf-scene` 通过 Binder 给镜像原生 SurfaceFlinger 同时提交红色背景和位于 (100,200) 的 64×64 绿色 GraphicBuffer。必须有实际缓冲被 latch，Android 13 才会从 BOOTLOADER 进入 BOOTANIMATION 并开始合成。该客户端不持有渲染、分配或 HWC 通道。自研 `libGLES_container.so` 通过私有 socket 把 GLES RenderEngine 的着色器、顶点、纹理和绘制指令交给宿主 EGL/GLES；在宿主使用 EGLImage 采样外部纹理，完成绘制后同步读回到 guest gralloc。经 FramebufferSurface、Composer 2.1 和自研 HWC2 收到首帧，按实际出队槽校验 inode、480×800 全部像素和 stride=512 的填充。两块槽的首次出队顺序不固定。自研 gralloc 的离线构建另为 1×1 占位和小图层分配不参与显示池的 memfd。
+
+这是单上下文、单输出 FBO、受限 GLES2 子集和同步 KHR fence；只支持当前场景的 RGBA 输入（至多 64×64），不提供通用 Android EGL 驱动、零拷贝或桌面。此模式无须镜像 ANGLE 或私有 gfxstream 服务。
+
+### ANGLE / Vulkan 对照入口（电脑，默认镜像失败）
 
 在前面的 `tests/build_hidl.sh` 后执行：
 

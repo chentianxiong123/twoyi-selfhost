@@ -16,6 +16,30 @@ SOURCES = {
 }
 
 
+# SurfaceComposerClient includes FTL; these headers are absent from the VNDK snapshot.
+FTL = {
+    'cast.h': '996acc8021fa5e79dc61a39ac5ba540a5e5e816555ca60b75b61dceafe507316',
+    'details/cast.h': '574740e7bf4c91c5c6ea365a18d7e12e8973d505b0fb8e2136de0818cb294eef',
+    'enum.h': '0a5014eb5bb2f3bb44d44dce1d889355fa38aebc6a06ef99d47c53a00eb346bd',
+    'flags.h': '1cf60b53a2af17f77c60fadd30ea2387376a87bca2673d8036d33872569ab600',
+    'string.h': '72bf3bdbdb4b460eb7ca5ef6840595f55a52b63799adf93c09cccdece3da1259',
+}
+
+
+def fetch_ftl():
+    for name, digest in FTL.items():
+        dest = CACHE / 'native13/ftl' / name
+        if not dest.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            url = 'https://raw.githubusercontent.com/LineageOS/android_frameworks_native/lineage-20.0/include/ftl/' + name
+            data = subprocess.check_output(['curl', '-fsSL', '--retry', '2', '--max-time', '30', url])
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise SystemExit(f'Invalid FTL header: {name}')
+            dest.write_bytes(data)
+        if hashlib.sha256(dest.read_bytes()).hexdigest() != digest:
+            raise SystemExit(f'Invalid cached header: {dest}')
+
+
 def fetch(version, revision, digest):
     dest = CACHE / f'vndk{version}'
     if (dest / 'arm64/include').is_dir():
@@ -48,3 +72,4 @@ if __name__ == '__main__':
     CACHE.mkdir(parents=True, exist_ok=True)
     for v, source in SOURCES.items():
         fetch(v, *source)
+    fetch_ftl()
