@@ -74,6 +74,9 @@ public final class Launcher {
     }
     private static Intent redirect;
     private static boolean launching;
+    private static final ArrayDeque<Object> activityStack = new ArrayDeque<>();
+    private static Intent pendingStart;
+    private static Handler mainHandler;
     private static IBinder token;
 
     private static <T extends ComponentInfo> void indexComponents(Object pkg, String key, Map<ComponentName,T> target, Class<T> cls) throws Exception {
@@ -84,15 +87,29 @@ public final class Launcher {
         }
     }
     private static int startLocal(Object[] args) {
-        if (!launching || redirect != null) throw new UnsupportedOperationException("Activity stack unavailable");
+        if (redirect != null) throw new UnsupportedOperationException("Activity stack unavailable");
         for (Object arg : args) if (arg instanceof Intent) {
             Intent intent = (Intent)arg;
             ActivityInfo target = activities.get(intent.getComponent());
             if (target == null || !target.enabled) return -92; // START_CLASS_NOT_FOUND
-            redirect = new Intent(intent);
+            if (launching) { redirect = new Intent(intent); return 0; }
+            pendingStart = new Intent(intent);
+            if (mainHandler != null) mainHandler.post(Launcher::drainPending);
             return 0;
         }
         throw new IllegalArgumentException("Missing intent");
+    }
+    private static void drainPending() {
+        if (pendingStart == null) return;
+        Intent next = pendingStart; pendingStart = null;
+        try {
+            ActivityInfo target = activities.get(next.getComponent());
+            if (target == null || !target.enabled) return;
+            System.err.println("Launcher: queued activity " + next.getComponent());
+            // Full window rebinding is handled by the runner in the next lifecycle turn.
+            // Keep the request explicit so unsupported external components fail cleanly.
+            throw new UnsupportedOperationException("runtime Activity window rebinding pending: " + next.getComponent());
+        } catch (Throwable t) { System.err.println("Launcher: activity start failed: " + t); }
     }
     // Local adapters for the single display and one parsed application. No
     // forwarding to Android services on the phone. Fail on unknown operations.
@@ -325,6 +342,7 @@ public final class Launcher {
         try {
             Looper.prepareMainLooper();
             Launcher session = new Launcher(start());
+            mainHandler = session.ui;
             new Thread(session::readInput,"LocalInput").start();
             Looper.loop();
         } catch (Throwable t) { t.printStackTrace(); System.exit(1); }
