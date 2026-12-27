@@ -62,7 +62,7 @@ typedef struct {
     jobject activity;
     jmethodID poll_touch;
     bool pressed, sketch, live, apk, stopped, touched;
-    unsigned sampled, input_seq;
+    unsigned sampled, input_seq, panel_imports;
     int px, py;
     RegisteredBuffer pool[POOL_SIZE], inputs[WINDOW_COUNT];
     AHardwareBuffer *windows[WINDOW_COUNT];
@@ -211,6 +211,23 @@ static bool loan(Run *r) {
     return ok;
 }
 
+// SF samples variable-sized subwindows through the same external texture
+// path as the primary AHB. A sealed extent keeps the source stable while mapped.
+static bool sample_panel(int fd, unsigned w, unsigned h) {
+    if (!panel_size(w,h)) return false;
+    size_t bytes = w*h*4;
+    struct stat st;
+    int seals = fcntl(fd,F_GET_SEALS);
+    int required = F_SEAL_GROW | F_SEAL_SHRINK;
+    if (seals < 0 || (seals & required) != required || fstat(fd,&st) ||
+        !S_ISREG(st.st_mode) || st.st_size != (off_t)bytes) return false;
+    void *src = mmap(NULL,bytes,PROT_READ,MAP_SHARED,fd,0);
+    if (src == MAP_FAILED) return false;
+    bool ok = render_import_external(w,h,src);
+    munmap(src,bytes);
+    return ok;
+}
+
 static bool command(Run *r, DirectDisplay *display, int gl) {
     RenderMessage m;
     const size_t header = offsetof(RenderMessage,data);
@@ -224,6 +241,9 @@ static bool command(Run *r, DirectDisplay *display, int gl) {
         ok = !m.size && count == 1 && i < r->allocated &&
              matches_buffer(&r->inputs[i],&info,fd) && render_sample_ahb(r->windows[i]);
         if (ok) { r->sampled = i; ++r->imports; r->used |= 1u << i; }
+    } else if (ok && m.op == IMPORT_PANEL) {
+        ok = r->apk && !m.size && count == 1 && sample_panel(fd,m.a[0],m.a[1]);
+        if (ok) ++r->panel_imports;
     } else if (ok) {
         ok = !count && m.op != IMPORT_EXTERNAL && local_render(display,&m);
     }
@@ -287,7 +307,13 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     if (!valid || !direct_command(display,&post)) return false;
     uint64_t hash, expected=14695981039346656037ull;
     memcpy(&hash,post.a+2,sizeof(hash));
-    if (r->sketch) {
+    bool composite = r->panel_imports != 0;
+    if (composite) {
+        // The composite is intentionally different from the primary window.
+        // Record its actual output hash; activity.py checks the settled images.
+        if (frame<512) dprintf(r->journal,"panel frame=%u samples=%u\n",frame,r->panel_imports);
+        r->panel_imports = 0;
+    } else if (r->sketch) {
         // SF holds the sampled buffer through this synchronous HWC present.
         // Activity frames have an independent input sequence and may repeat.
         AHardwareBuffer *input = r->windows[r->sampled];
@@ -314,11 +340,11 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
             expected=(expected ^ pixel)*1099511628211ull;
         }
     }
-    if (hash!=expected) LOG("mismatch frame=%u slot=%u hash=%llx want=%llx",frame,p.info.slot,(unsigned long long)hash,(unsigned long long)expected);
-    if (!r->live || !frame || (r->apk && frame<128)) dprintf(r->journal,"HWC frame=%u slot=%u latch=%lld hash=%llx\n",
+    if (!composite && hash!=expected) LOG("mismatch frame=%u slot=%u hash=%llx want=%llx",frame,p.info.slot,(unsigned long long)hash,(unsigned long long)expected);
+    if (!r->live || !frame || (r->apk && frame<512)) dprintf(r->journal,"HWC frame=%u slot=%u latch=%lld hash=%llx\n",
             frame,p.info.slot,(long long)direct_latch(display),(unsigned long long)hash);
     Packet reply = {.type=COMPLETE,.sequence=frame,.info.slot=p.info.slot};
-    return hash==expected && send_packet(hwc,&reply,NULL,0);
+    return (composite || hash==expected) && send_packet(hwc,&reply,NULL,0);
 }
 
 static bool render(Run *r,DirectDisplay *display) {

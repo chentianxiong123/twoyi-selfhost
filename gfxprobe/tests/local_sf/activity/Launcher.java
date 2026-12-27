@@ -59,6 +59,15 @@ public final class Launcher {
     static ActivityInfo info;
     private static final Map<ComponentName, ActivityInfo> activities = new HashMap<>();
     private static final Map<ComponentName, ServiceInfo> servicesByName = new HashMap<>();
+    // Private to this ART session. Never query or mutate the phone clipboard.
+    private static ClipData clip;
+    private static String clipSource;
+    private static final Set<Object> clipListeners = new LinkedHashSet<>();
+    private static void changeClip(ClipData value, String source) throws Exception {
+        clip = value;
+        clipSource = source;
+        for (Object listener : new ArrayList<>(clipListeners)) call(listener,"dispatchPrimaryClipChanged");
+    }
     private static Object parsed;
     private static android.os.storage.StorageVolume volume;
 
@@ -71,6 +80,10 @@ public final class Launcher {
                 android.os.Process.myUserHandle(), android.os.storage.StorageManager.UUID_DEFAULT,
                 null, Environment.MEDIA_MOUNTED);
         Map<String,IBinder> cache = (Map<String,IBinder>)get(type("os.ServiceManager"),"sCache");
+        // InsetsController consults ImeTracing even when tearing down a
+        // non-text window. The guest has no keyboard or tracing service.
+        cache.put("input_method", ((IInterface)service("com.android.internal.view.IInputMethodManager")).asBinder());
+        cache.put("clipboard", ((IInterface)service("content.IClipboard")).asBinder());
         cache.put("mount", ((IInterface)service("os.storage.IStorageManager")).asBinder());
     }
     private static final class Entry {
@@ -141,7 +154,7 @@ public final class Launcher {
     // Local adapters for the single display and one parsed application. No
     // forwarding to Android services on the phone. Fail on unknown operations.
     static Object service(String name) throws Exception {
-        Class<?> iface = type(name);
+        Class<?> iface = name.startsWith("com.android.") ? Class.forName(name) : type(name);
         Binder binder = new Binder();
         Object proxy = Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[]{iface}, (p,m,a) -> {
             switch (m.getName()) {
@@ -153,6 +166,18 @@ public final class Launcher {
                     }
                     return Bundle.EMPTY;
                 case "asBinder": return binder;
+                // Guest settings are immutable; observers never have changes to receive.
+                case "registerContentObserver": case "unregisterContentObserver": return null;
+                case "getPrimaryClip": return clip;
+                case "getPrimaryClipDescription": return clip == null ? null : clip.getDescription();
+                case "getPrimaryClipSource": return clipSource;
+                case "hasPrimaryClip": return clip != null;
+                case "hasClipboardText": return clip != null && clip.getItemCount() > 0 &&
+                        !android.text.TextUtils.isEmpty(clip.getItemAt(0).getText());
+                case "setPrimaryClip": changeClip((ClipData)a[0],app.packageName); return null;
+                case "clearPrimaryClip": changeClip(null,null); return null;
+                case "addPrimaryClipChangedListener": clipListeners.add(a[0]); return null;
+                case "removePrimaryClipChangedListener": clipListeners.remove(a[0]); return null;
                 case "getSplitPermissions": return Collections.emptyList();
                 case "getInputDeviceIds": return new int[0];
                 case "getDisplayInfo": return display;
@@ -191,16 +216,20 @@ public final class Launcher {
                 case "checkPermission": case "checkUidPermission": return PackageManager.PERMISSION_DENIED;
                 case "getPreferredWideGamutColorSpaceId": case "getDisplayId": return 0;
                 case "hasSystemFeature": case "hasNavigationBar": case "getInTouchMode":
-                case "areNavigationRepeatSoundEffectsEnabled": return false;
+                case "isImeTraceEnabled": case "areNavigationRepeatSoundEffectsEnabled": return false;
                 case "queryProperty": case "setTaskDescription": case "playSoundEffect":
                 case "registerCallbackWithEventMask": case "activityDestroyed": return null;
-                default: throw new UnsupportedOperationException(name + "." + m.getName());
+                default:
+                    if (current != null && name.equals("view.IWindowSession"))
+                        return current.panels.invoke(m.getName(),a);
+                    throw new UnsupportedOperationException(name + "." + m.getName());
             }
         });
         binder.attachInterface((IInterface)proxy,iface.getName());
         return proxy;
     }
     static void services() throws Exception {
+        set(ContentResolver.class,"sContentService",service("content.IContentService"));
         display = create("view.DisplayInfo");
         set(display,"name","Local display"); set(display,"uniqueId","local:0");
         for (String f : new String[]{"appWidth","logicalWidth","smallestNominalAppWidth","largestNominalAppWidth"}) set(display,f,480);
@@ -310,6 +339,7 @@ public final class Launcher {
     private final FrameLayout window;
     private boolean closed;
     private final Object root;
+    private final LocalWindows panels;
     private final ParcelFileDescriptor step;
     private long down;
     private Launcher(Activity a) throws Exception {
@@ -323,7 +353,9 @@ public final class Launcher {
         Object noIme = call(imm,"createStubInstance",0,Looper.getMainLooper());
         set(imm,"sInstance",noIme);
         call(get(imm,"sInstanceMap"),"put",0,noIme);
-        Object wm = create("view.WindowlessWindowManager", a.getResources().getConfiguration(), layer, null);
+        Configuration config = a.getResources().getConfiguration();
+        Object wm = create("view.WindowlessWindowManager",config,layer,null);
+        panels = new LocalWindows(window,config,wm);
         root = create("view.ViewRootImpl",a,a.getDisplay(),wm,create("view.WindowlessWindowLayout"));
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(480,800,WindowManager.LayoutParams.TYPE_APPLICATION,0,PixelFormat.RGBA_8888);
         // No guest InputFlinger: dispatch the private stream on this ART main Looper.
@@ -379,15 +411,20 @@ public final class Launcher {
         if (closed) return;
         Activity activity = top().activity;
         if (action == 4) {
-            activity.onBackPressed();
-            System.err.println("Launcher: back delivered to " + activity.getClass().getName());
+            try {
+                if (panels.back(SystemClock.uptimeMillis())) return;
+                activity.onBackPressed();
+                System.err.println("Launcher: back delivered to " + activity.getClass().getName());
+            } catch (Exception ex) { throw new IllegalStateException("Guest back dispatch",ex); }
             return;
         }
         long now=SystemClock.uptimeMillis();
         if (action==0) down=now;
         MotionEvent e=MotionEvent.obtain(down,now,action,x,y,0);
         e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-        try { activity.dispatchTouchEvent(e); } finally { e.recycle(); }
+        try { if (!panels.dispatch(e)) activity.dispatchTouchEvent(e); }
+        catch (Exception ex) { throw new IllegalStateException("Guest touch dispatch",ex); }
+        finally { e.recycle(); }
     }
     private void close() throws Exception {
         closed = true;
@@ -414,6 +451,9 @@ public final class Launcher {
         try {
             Looper.prepareMainLooper();
             ui = new Handler(Looper.getMainLooper());
+            // Only SurfaceFlinger owns the GLES bridge. All guest ViewRoots,
+            // including those created by PopupWindow, draw via software Canvas.
+            set(type("view.ThreadedRenderer"),"sRendererEnabled",false);
             Launcher session = new Launcher(start());
             current = session;
             new Thread(session::readInput,"LocalInput").start();

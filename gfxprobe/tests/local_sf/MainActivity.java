@@ -240,7 +240,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private void showFailure() {
         if (activity) runOnUiThread(() -> {
             if (closed || isFinishing() || isDestroyed()) return;
-            loading.setText("应用启动或运行失败\n请返回并选择其他 Android 13 单 APK");
+            loading.setText(firstFrame ? "应用运行中断\n请返回后重新打开" : "应用启动失败\n请返回并检查所选 APK");
             loading.setVisibility(View.VISIBLE);
         });
     }

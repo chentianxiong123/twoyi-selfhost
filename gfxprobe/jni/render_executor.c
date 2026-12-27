@@ -32,7 +32,7 @@ void render_reset(void) {
 
 // Use the host EGL image implementation for samplerExternalOES. Keep the
 // external texture binding intact while creating its source on GL_TEXTURE_2D.
-static bool import_external(unsigned w, unsigned h, const void *pixels) {
+bool render_import_external(unsigned w, unsigned h, const void *pixels) {
     EGLDisplay display = eglGetCurrentDisplay();
     PFNEGLCREATEIMAGEKHRPROC create = (PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
     PFNEGLDESTROYIMAGEKHRPROC destroy = (PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR");
@@ -186,7 +186,7 @@ bool render_gles(RenderMessage *m) {
             glPixelStorei(a[0], a[1]); break;
         case IMPORT_EXTERNAL:
             if (!a[0] || !a[1] || a[0] > 64 || a[1] > 64 || n != a[0]*a[1]*4) return false;
-            return import_external(a[0], a[1], s);
+            return render_import_external(a[0], a[1], s);
         case READ_PIXELS:
             if (!a[1] || a[1] > 4096 || !a[2] || a[2] > RENDER_BYTES/(4*a[1])) return false;
             m->size = a[1]*a[2]*4;

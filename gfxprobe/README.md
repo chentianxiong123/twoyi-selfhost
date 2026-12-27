@@ -37,7 +37,7 @@ bash tests/local_sf/build.sh --bundle
 python3 tests/local_sf/activity.py "$serial" --bundled --verify
 ```
 
-打开「安卓容器 · 本机合成」，首次点「计算器 · 导入并打开示例」，或点「导入 APK」从系统文件选择器选取可信单 APK（最大 512 MiB），再点击应用列表中的包名。导入文件存放在宿主私有 `files/apps`，不向手机安装目标。导入时检查包信息、签名和 Activity，同包异签不覆盖；能否解析启动页、运行依赖仍取决于客体。应用和宿主共用 UID，目录分开不构成安全隔离。真机验证了示例从首页导入、启动和返回列表；原版 [Fossify Calculator 1.4.0](evidence/2026-12-26-marble-fossify.txt) 在开发模式通过启动页、计算和退出，[真机截图](evidence/2026-12-26-marble-fossify.png)。系统选择器读取外部 APK 尚未验收。
+打开「安卓容器 · 本机合成」，首次点「计算器 · 导入并打开示例」，或点「导入 APK」从系统文件选择器选取可信单 APK（最大 512 MiB），再点击应用列表中的包名。导入文件存放在宿主私有 `files/apps`，不向手机安装目标。导入时检查包信息、签名和 Activity，同包异签不覆盖；能否解析启动页、运行依赖仍取决于客体。应用和宿主共用 UID，目录分开不构成安全隔离。真机验证了示例从首页导入、启动和返回列表；原版 [Fossify Calculator 1.4.0](evidence/2026-12-26-marble-fossify.txt) 在开发模式通过启动页、[弹出菜单和设置页](evidence/2026-12-28-marble-fossify-settings.webp)、返回原实例、[计算](evidence/2026-12-26-marble-fossify.png)和退出。系统选择器读取外部 APK 尚未验收。
 
 客体 `ApplicationInfo.dataDir` 指向 `/data/user/0/<签名摘要>/<包名>`。重建客体运行文件时保留整个 `data/user`。卸载宿主或清除宿主数据会移除它。`--bundled --verify` 还会强制冷启动，检查零触摸恢复 `7 + 8 = 15` 的稳定画面。[真机记录](evidence/2026-12-26-marble-container-restart.txt)。
 
@@ -60,6 +60,10 @@ python3 tests/local_sf/activity.py "$serial" --reuse-runtime
 `--verify` 输入 `7 +`，点「计算器」标题进入 B，返回同一个 A 后输入 `8 =`。检查切页前后的画面、最终结果、空闲停帧、返回销毁和子进程回收。哈希绑定此样本、资源与字体。运行包和两个独立签名 APK 留在宿主应用私有目录，桌面启动无需电脑。开发模式下 `--reuse-runtime` 保留宿主和镜像，每次仍更新启动器和目标 APK。打包模式下它保留已安装的完整 APK。原版 Fossify 回归可用 `--reuse-runtime --verify-fossify --apk ./fossify.apk`。`apksigner verify` 只验证签名完整性；目标与宿主共享 UID，限可信程序。冷启动保留按签名和包名划分的应用数据。
 
 客体 `app_process64` 的 CLASSPATH 只含 `/data/runner.apk`。`PackageParser` 从 `/data/target.apk` 找到导出的 MAIN/LAUNCHER，`LoadedApk`、`Application`、`ActivityThread.performLaunchActivity`、`handleStartActivity` 和 `performResumeActivity` 运行在客体 ART。窗口通过 `WindowlessWindowManager`、`ViewRootImpl` 和 `Looper` 自行布局并软件绘制，客体 SF 经自研图形桥在 Adreno 上合成。输入线程独立接收单指事件，主线程分发到 `Activity.dispatchTouchEvent`，无须每次触摸恰好对应一帧。客体在同一窗口内切换全屏 Activity，保留停止页面的视图与实例。宿主 Surface 销毁或客体关闭最后一个页面时，宿主收到销毁确认后回收客体。
+
+2026-12-28，marble / Android 13，`--verify-fossify` 在 `untrusted_app` 域验证：三点菜单 → BACK 仅关闭菜单 → 重开 → Settings → BACK 恢复原 MainActivity → `7 + 8 = 15` → 根 BACK。该次运行 135 帧、17 个输入事件，销毁确认后 7 个客体进程退出。回归检查了菜单、设置页、恢复页和计算结果的实际输出哈希；依赖该版本默认主题、语言和设置。更新图形库后先重新打包并更新开发模式切片，再用 `--reuse-runtime`。打包版内置双页示例另测通过了冷启动恢复。
+
+[客体子窗口](tests/local_sf/activity/LocalWindows.java) 使用 Android 13 WindowLayout 和独立 BLAST 图层。ViewRoot 使用软件 Canvas，客体 SurfaceFlinger 通过宿主 GLES 合成。非整屏弹窗使用限制尺寸的共享内存，经一次复制上传到临时 AHB，不占主窗口固定槽位。合成帧不能与主窗口像素直接比较，仍校验主窗口来源、目标、栅栏和呈现；无弹窗时保留逐帧主窗口校验。仅验证了该菜单路径，未覆盖通用对话框、全屏子窗口或应用端 HWUI。剪贴板限当前客体进程，输入法跟踪关闭。
 
 已验证标准 Java/XML 双页计算器和原版 Fossify Calculator。启动器使用这版 Android 13 的内部接口和进程内服务适配，未启动 zygote、system_server、完整 AMS/PMS/WMS 或 InputFlinger。当前返回栈只支持同一 APK 内的显式启动；分包、JNI 应用库安装、输入法和后台服务尚未支持；未实现的服务请求会报错。客体仍依赖兼容镜像的 Binder 和框架，未证明任意 APK 兼容。
 

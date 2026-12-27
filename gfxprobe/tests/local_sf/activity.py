@@ -107,7 +107,7 @@ def verify():
     left, top, width, height = map(int, match.groups())
     # A fresh numeric entry replaces any restored result. Wait for startup
     # transitions before dispatching the first touch.
-    stable_hash()
+    initial = stable_hash()
     def tap(x, y):
         focused()
         adb('shell', 'input', 'tap', str(left + round(x*width/480)), str(top + round(y*height/800)))
@@ -115,12 +115,35 @@ def verify():
 
     if args.verify_fossify:
         check('SplashActivity.Green' in log and 'redirect to' in log, 'Missing launcher redirect')
+        main = re.search(r'resumed state=3 (org\.fossify\.math\.activities\.MainActivity@\w+)', log)
+        check(main, 'No resumed calculator instance')
+        tap(452,40)
+        menu = stable_hash()
+        check(menu == 'bd370a6537798973' and 'panel frame=' in private('presents'),
+              'Expected the composited Settings/About popup')
+        back()
+        check(stable_hash() == initial and 'LocalWindows: removed PopupWindow:' in private('5'),
+              'BACK did not dismiss just the popup')
+        tap(452,40)
+        check(stable_hash() == menu, 'Popup could not be reopened')
+        tap(318,99)
+        settings = stable_hash()
+        trace = private('5')
+        child = re.search(r'resumed state=3 (org\.fossify\.math\.activities\.SettingsActivity@\w+)', trace)
+        check(child and settings == 'd7f4bf1e805ab383' and 'stopped state=5 ' + main[1] in trace
+              and trace.count('LocalWindows: removed PopupWindow:') == 2, 'Settings not displayed')
+        back()
+        restored = stable_hash()
+        trace = private('5')
+        check('destroyed state=6 ' + child[1] in trace and 'restored state=3 ' + main[1] in trace
+              and restored == initial, 'Settings BACK did not restore the same calculator')
+        print('Fossify popup / Settings / restored main:', menu, settings, restored)
         for point in [(60,455), (420,650), (180,455), (420,755)]:
             tap(*point)
         digest = stable_hash()
         print('Fossify final image:', digest)
         check(digest == '2933ca067e3d2327', 'Unexpected Fossify result image')
-        quit_guest(9)
+        quit_guest(17)  # Seven taps, popup BACK, Settings BACK, root BACK.
         return
 
     # Interrupt a pending operation that is never written to SharedPreferences.

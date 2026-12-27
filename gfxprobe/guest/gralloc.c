@@ -4,6 +4,7 @@
 #define _GNU_SOURCE
 #include <hardware/gralloc.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <linux/dma-buf.h>
 #include <pthread.h>
@@ -26,6 +27,8 @@ static int decode(buffer_handle_t h, ClientHandle *out) {
 #endif
     bool base = b.slot < SLOT_COUNT;
 #ifdef AC_LOCAL_WINDOW
+    if (b.slot == PANEL_SLOT && panel_size(b.width,b.height) && b.stride == b.width &&
+        b.format == FORMAT_RGBA8888 && !fstat(out->fd,&st) && st.st_size == (off_t)b.width*b.height*4) return 0;
     if (window_slot(b.slot)) base = true;
     else if (!base) return -EINVAL;
 #else
@@ -136,15 +139,24 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
                     buffer_handle_t *out, int *stride) {
     (void)dev;
 #ifdef AC_OFFLINE_SHM
+#ifdef AC_LOCAL_WINDOW
+    bool window = (usage & GRALLOC_USAGE_SW_WRITE_MASK) && !(usage & GRALLOC_USAGE_HW_FB);
+    bool panel = window && (w != WIDTH || height != HEIGHT) && panel_size(w,height);
+#else
+    bool panel = false;
+#endif
     // RenderEngine placeholder and small scene inputs are private allocations.
     // Never consume (or impersonate) a presentable slot for it.
-    if (w > 0 && w <= 64 && height > 0 && height <= 64 && format == FORMAT_RGBA8888 && out && stride &&
+    if ((panel || (w > 0 && w <= 64 && height > 0 && height <= 64)) && format == FORMAT_RGBA8888 && out && stride &&
         !(usage & GRALLOC_USAGE_PROTECTED)) {
-        int fd = memfd_create("re-private", MFD_CLOEXEC);
+        int fd = memfd_create(panel ? "sf-panel" : "re-private", MFD_CLOEXEC | MFD_ALLOW_SEALING);
         if (fd < 0) return -errno;
         ClientHandle *h = malloc(sizeof(*h));
-        if (!h || ftruncate(fd, w*height*4)) { close(fd); free(h); return -ENOMEM; }
-        *h = (ClientHandle){sizeof(native_handle_t), 1, 5, fd, {UINT32_MAX, w, height, w, FORMAT_RGBA8888}};
+        if (!h || ftruncate(fd, w*height*4) ||
+            (panel && fcntl(fd,F_ADD_SEALS,F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL))) {
+            close(fd); free(h); return -ENOMEM;
+        }
+        *h = (ClientHandle){sizeof(native_handle_t), 1, 5, fd, {panel ? PANEL_SLOT : UINT32_MAX, w, height, w, FORMAT_RGBA8888}};
         *out = (buffer_handle_t)h;
         *stride = w;
         return 0;
@@ -166,7 +178,6 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
 #ifdef AC_LOCAL_WINDOW
     // Consumer framebuffer targets and producer windows may have identical
     // dimensions. A CPU-locked window needs a real, coherent sampled dma-buf.
-    bool window = (usage & GRALLOC_USAGE_SW_WRITE_MASK) && !(usage & GRALLOC_USAGE_HW_FB);
     Packet request = {.type = window ? ALLOC_WINDOW : ALLOC_TARGET};
     static pthread_mutex_t loans = PTHREAD_MUTEX_INITIALIZER;
     pthread_mutex_lock(&loans);

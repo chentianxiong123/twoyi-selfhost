@@ -208,7 +208,8 @@ EGLImageKHR eglCreateImageKHR(EGLDisplay d, EGLContext c, EGLenum type, EGLClien
     memcpy(&h, b->handle, sizeof(h));
     struct stat st;
     bool scratch = h.info.slot == UINT32_MAX && h.info.width && h.info.width <= 64 && h.info.height && h.info.height <= 64;
-    if ((!scratch && (h.info.width != WIDTH || h.info.height != HEIGHT)) || h.info.stride < h.info.width ||
+    bool panel = h.info.slot == PANEL_SLOT && panel_size(h.info.width,h.info.height) && h.info.stride == h.info.width;
+    if ((!scratch && !panel && (h.info.width != WIDTH || h.info.height != HEIGHT)) || h.info.stride < h.info.width ||
         h.info.stride > 16384 || h.info.format != FORMAT_RGBA8888 || fstat(h.fd, &st) ||
         st.st_size < (off_t)h.info.stride * h.info.height * 4) { bad(EGL_BAD_MATCH); return NULL; }
     ClientHandle *image = malloc(sizeof(*image));
@@ -225,6 +226,11 @@ void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image) {
     if (target == GL_TEXTURE_EXTERNAL_OES && image) {
         ClientHandle *h = image;
         BufferInfo b = h->info;
+        if (b.slot == PANEL_SLOT && direct_targets) {
+            RenderMessage m = {.op=IMPORT_PANEL, .a={b.width,b.height}};
+            rpc_fd(&m,h->fd);
+            return;
+        }
         if (window_slot(b.slot)) {
             if (!direct_targets || b.width != WIDTH || b.height != HEIGHT) fail("window layout");
             RenderMessage m = {.op=IMPORT_WINDOW, .a={b.slot,b.width,b.height,b.stride,b.format}};

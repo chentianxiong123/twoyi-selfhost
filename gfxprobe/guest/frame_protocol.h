@@ -9,6 +9,12 @@ enum { OVERLAY_W = 256, OVERLAY_H = 128, POOL_SIZE = 2 * SLOT_COUNT, MAX_FDS = 4
 // Local SF window inputs never overlap display targets or overlay slots.
 enum { WINDOW_FIRST = POOL_SIZE, WINDOW_COUNT = 4 };
 static inline bool window_slot(uint32_t slot) { return slot - WINDOW_FIRST < WINDOW_COUNT; }
+// Size-sealed software subwindows live as long as their gralloc FDs. Allow
+// bounded surface insets beyond the display, but never import them as targets.
+#define PANEL_SLOT (UINT32_MAX - 1u)
+static inline bool panel_size(uint32_t w, uint32_t h) {
+    return w && h && w <= WIDTH + 256 && h <= HEIGHT + 256;
+}
 enum { KEEP, UPDATE, REMOVE, MOVE };
 enum { BUFFER = 1, PRESENT, COMPLETE, FINISHED, DRAW, DRAW_FENCE, COMPOSER_CLOSED, SHARED_MEMORY, ALLOC_TARGET, ALLOC_WINDOW };
 enum { PRESENT_FD = 1, RELEASE_FD = 2, OVERLAY_RELEASE_FD = 4 };
