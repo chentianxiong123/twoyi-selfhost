@@ -77,6 +77,7 @@ public final class Launcher {
     private static final ArrayDeque<Object> activityStack = new ArrayDeque<>();
     private static Intent pendingStart;
     private static Handler mainHandler;
+    private static Launcher current;
     private static IBinder token;
 
     private static <T extends ComponentInfo> void indexComponents(Object pkg, String key, Map<ComponentName,T> target, Class<T> cls) throws Exception {
@@ -108,7 +109,7 @@ public final class Launcher {
             System.err.println("Launcher: queued activity " + next.getComponent());
             // Full window rebinding is handled by the runner in the next lifecycle turn.
             // Keep the request explicit so unsupported external components fail cleanly.
-            throw new UnsupportedOperationException("runtime Activity window rebinding pending: " + next.getComponent());
+            if (current != null) current.launchRuntime(next);
         } catch (Throwable t) { System.err.println("Launcher: activity start failed: " + t); }
     }
     // Local adapters for the single display and one parsed application. No
@@ -265,8 +266,8 @@ public final class Launcher {
         throw new IllegalStateException("Too many startup redirects");
     }
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Activity activity;
-    private final View decor;
+    private Activity activity;
+    private View decor;
     private final Object root;
     private final ParcelFileDescriptor step;
     private long down;
@@ -297,6 +298,27 @@ public final class Launcher {
         });
         call(root,"setView",decor,lp,null);
         step = ParcelFileDescriptor.adoptFd(Integer.parseInt(System.getenv("AC_STEP_FD")));
+    }
+    private void launchRuntime(Intent intent) throws Exception {
+        ActivityInfo target = activities.get(intent.getComponent());
+        Object pkgInfo = get(record, "packageInfo");
+        Object next = create("app.ActivityThread$ActivityClientRecord");
+        IBinder nextToken = new Binder();
+        set(next, "token", nextToken); set(next, "activityInfo", target); set(next, "packageInfo", pkgInfo);
+        set(next, "intent", intent); set(next, "compatInfo", get(record, "compatInfo"));
+        set(next, "overrideConfig", new Configuration());
+        Activity nextActivity = (Activity)call(thread, "performLaunchActivity", next, null);
+        if (nextActivity == null) throw new IllegalStateException("performLaunchActivity returned null");
+        call(thread, "handleStartActivity", next, create("app.servertransaction.PendingTransactionActions"), null);
+        call(thread, "performResumeActivity", next, true, "runtime");
+        View nextDecor = nextActivity.getWindow().getDecorView();
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(480,800,WindowManager.LayoutParams.TYPE_APPLICATION,0,PixelFormat.RGBA_8888);
+        set(lp,"inputFeatures",get(WindowManager.LayoutParams.class,"INPUT_FEATURE_NO_INPUT_CHANNEL"));
+        lp.setTitle(nextActivity.getPackageName()); nextDecor.setLayoutParams(lp);
+        call(root,"setView",nextDecor,lp,null);
+        activity = nextActivity; decor = nextDecor; record = next; token = nextToken;
+        activityStack.addLast(next);
+        System.err.println("Launcher: runtime activity resumed " + nextActivity.getClass().getName());
     }
     private void touch(int action,int x,int y) {
         if (action == 4) {
@@ -342,6 +364,7 @@ public final class Launcher {
         try {
             Looper.prepareMainLooper();
             Launcher session = new Launcher(start());
+            current = session;
             mainHandler = session.ui;
             new Thread(session::readInput,"LocalInput").start();
             Looper.loop();
