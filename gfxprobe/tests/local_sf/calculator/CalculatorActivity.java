@@ -21,6 +21,7 @@ public final class CalculatorActivity extends Activity {
         result.setText(history.getString("result", "0"));
         expression.setText(history.getString("expression", ""));
         LinearLayout layout = (LinearLayout) result.getParent();
+        Button next = new Button(this); next.setText("打开第二页面"); next.setOnClickListener(v -> startActivity(new android.content.Intent(this, SecondActivity.class))); layout.addView(next, 0, new LinearLayout.LayoutParams(-1, 64));
         for (String keys : new String[]{"C±⌫÷", "789×", "456−", "123+", "0.="}) {
             LinearLayout row = new LinearLayout(this);
             layout.addView(row, new LinearLayout.LayoutParams(-1, 0, 1));
