@@ -1,5 +1,6 @@
 """Stage a trusted, signed single APK for the private Android 13 Activity runner."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -13,10 +14,17 @@ BT = SDK / 'build-tools/35.0.1'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('serial')
 parser.add_argument('--apk', type=Path, help='trusted APK, defaults to the separate calculator')
-parser.add_argument('--reuse-runtime', action='store_true', help='keep installed host, runtime ZIP and runner')
+parser.add_argument('--reuse-runtime', action='store_true', help='keep installed host and runtime ZIP; refresh development runner')
 parser.add_argument('--bundled', action='store_true', help='use container.apk assets and check cold restart with --verify')
-parser.add_argument('--verify', action='store_true', help='exercise calculator and close the host')
+parser.add_argument('--verify', action='store_true', help='verify A/B stack, calculation and teardown')
+parser.add_argument('--verify-fossify', action='store_true', help='exercise the unmodified Fossify 1.4.0 APK')
 args = parser.parse_args()
+if args.verify_fossify:
+    if args.bundled or args.verify:
+        parser.error('--verify-fossify requires development mode')
+    args.apk = args.apk or OUT / 'local/fossify.apk'
+    if hashlib.sha256(args.apk.read_bytes()).hexdigest() != '7c5443c22d6d62c67dfe80df33ea9161ff0fa440f92590bcb45d7008b57613ed':
+        parser.error('Expected Fossify Calculator 1.4.0 (10)')
 if args.bundled and args.apk:
     parser.error('use the phone picker to import APKs in bundled mode')
 if args.verify and args.apk:
@@ -44,9 +52,13 @@ def check(ok, message):
         raise SystemExit(message)
 
 
+def in_runner():
+    return any('mCurrentFocus=' in line and HOST + '/' in line and 'MainActivity' in line
+               for line in adb('shell', 'dumpsys', 'window').splitlines())
+
+
 def focused():
-    check(any('mCurrentFocus=' in line and HOST + '/' in line
-              for line in adb('shell', 'dumpsys', 'window').splitlines()), 'Host is not focused')
+    check(in_runner(), 'Host runner is not focused')
 
 
 def processes():
@@ -64,17 +76,31 @@ def stable_hash():
     raise SystemExit('Calculator did not settle')
 
 
+def back():
+    focused()
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+
+
+def quit_guest(inputs):
+    back()
+    for _ in range(30):
+        if len(processes()) <= 1 and not in_runner():
+            break
+        time.sleep(.1)
+    end = private('presents').splitlines()[-1]
+    print(end)
+    check(f'inputs={inputs} destroyed=1 reason=guest' in end and 'destroyed state=6' in private('5')
+          and len(processes()) <= 1 and not in_runner(), 'Activity teardown failed')
+
+
 def verify():
-    # Verify an end-to-end calculation without querying the app's private UI
-    # state. Expected 480x800 RGBA hashes are specific to the bundled fixture,
-    # Android 13 resources and fonts. The final image includes "7 + 8 = 15".
     rows = processes()
     check(len(rows) == 8 and all(r[0].startswith('u:r:untrusted_app:') and r[1] == rows[0][1] for r in rows),
           'Expected host and 7 guest processes under one ordinary application UID')
     print('domain:', rows[0][0], rows[0][1], 'processes:', len(rows))
     log = private('5')
-    check('io.androidcontainer.calculator.CalculatorActivity' in log and '"/data/target.apk"' in log,
-          'Expected the separate calculator DEX')
+    target = 'org.fossify.math.activities.MainActivity' if args.verify_fossify else 'io.androidcontainer.calculator.CalculatorActivity'
+    check(target in log and '"/data/target.apk"' in log, 'Expected the separate calculator DEX')
     # Obtain actual view coordinates from the host, independent of system bars.
     match = re.search(r'viewport=(\d+),(\d+),(\d+),(\d+)', private('viewport'))
     check(match, 'No host viewport')
@@ -82,10 +108,39 @@ def verify():
     # A fresh numeric entry replaces any restored result. Wait for startup
     # transitions before dispatching the first touch.
     stable_hash()
-    for x, y in [(75, 450), (405, 640), (185, 450), (405, 735)]:
+    def tap(x, y):
         focused()
         adb('shell', 'input', 'tap', str(left + round(x*width/480)), str(top + round(y*height/800)))
         time.sleep(.18)
+
+    if args.verify_fossify:
+        check('SplashActivity.Green' in log and 'redirect to' in log, 'Missing launcher redirect')
+        for point in [(60,455), (420,650), (180,455), (420,755)]:
+            tap(*point)
+        digest = stable_hash()
+        print('Fossify final image:', digest)
+        check(digest == '2933ca067e3d2327', 'Unexpected Fossify result image')
+        quit_guest(9)
+        return
+
+    # Interrupt a pending operation that is never written to SharedPreferences.
+    tap(75,450)
+    tap(405,640)
+    pending = stable_hash()
+    tap(240,50)
+    second = stable_hash()
+    trace = private('5')
+    first = re.search(r'resumed state=3 (\S+CalculatorActivity@\w+)', trace)
+    check(first and 'stopped state=5 ' + first[1] in trace and 'resumed state=3 io.androidcontainer.calculator.SecondActivity@' in trace
+          and second != pending, 'Second activity did not replace the calculator')
+    back()
+    restored = stable_hash()
+    trace = private('5')
+    check('destroyed state=6 io.androidcontainer.calculator.SecondActivity@' in trace
+          and 'restored state=3 ' + first[1] in trace and restored == pending, 'Original A not restored')
+    print('7 + pending / B / restored A:', pending, second, restored)
+    tap(185,450)
+    tap(405,735)
     time.sleep(1)
     log = private('presents')
     frames = re.findall(r'HWC frame=(\d+) slot=(\d+) latch=(\d+) hash=(\w+)', log)
@@ -96,16 +151,7 @@ def verify():
     time.sleep(.6)
     check(private('presents') == log and len(frames) < 128, 'Did not observe idle display')
     print('7 + 8 = 15, first and last presents:', frames[0], frames[-1])
-    focused()
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-    for _ in range(30):
-        if len(processes()) <= 1:
-            break
-        time.sleep(.1)
-    end = private('presents').splitlines()[-1]
-    print(end)
-    check('inputs=8 destroyed=1' in end and 'destroyed state=6' in private('5') and len(processes()) <= 1,
-          'Activity teardown failed')
+    quit_guest(12)  # Five taps and two BACK events.
 
 
 def run():
@@ -119,23 +165,17 @@ def run():
             digest = stable_hash()
             check(digest == 'ac88443da07a6d2e', 'Saved calculation missing on cold start')
             print('Cold restart restored 7 + 8 = 15:', digest)
-            focused()
-            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-            for _ in range(30):
-                if len(processes()) <= 1:
-                    break
-                time.sleep(.1)
-            check('destroyed state=6' in private('5') and len(processes()) <= 1, 'Restart teardown failed')
+            quit_guest(1)
         return
     target = args.apk or OUT / 'local/calculator.apk'
     subprocess.run([BT / 'apksigner', 'verify', target.resolve(strict=True)], check=True)
     if not args.reuse_runtime:
         print(adb('install', '--no-incremental', '-r', str(OUT / 'local/localsf.apk')).strip())
         stage(OUT / 'local-activity.zip', 'local-sf.zip')
-        stage(OUT / 'local/runner.apk', 'runner.apk')
+    stage(OUT / 'local/runner.apk', 'runner.apk')
     stage(target, 'target.apk')
     launch()
-    if args.verify:
+    if args.verify or args.verify_fossify:
         verify()
 
 
@@ -143,17 +183,16 @@ def launch():
     adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
     print(adb('shell', 'am', 'start', '-S', '-W', '-a', 'android.intent.action.MAIN', '-c',
               'android.intent.category.LAUNCHER', '-n', HOST + '/.MainActivity', '--ez', 'bundled', str(args.bundled).lower()).strip())
-    parent = adb('shell', 'pidof', HOST).split()[0]
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
-        log = adb('shell', 'logcat', '-d', '--pid=' + parent, '-s', 'ACLocal:I', 'ACRender:I')
-        log = log[log.rfind('root=/data/'):]
-        if 'FAIL ' in log:
-            break
-        if 'HWC frame=0 ' in log:
+        # logcat may drop early frames. Match the journal to the current
+        # session's live guest PID, excluding stale files during extraction.
+        log = private('presents')
+        scene = re.search(r'role=5 pid=(\d+) ', log)
+        if scene and 'HWC frame=0 ' in log and scene[1] in adb('shell', 'pidof', HOST).split():
             guest = private('5')
-            print(guest.strip())
             if 'resumed state=3' in guest and 'root=android.view.ViewRootImpl' in guest:
+                print(guest.strip())
                 return
         time.sleep(.25)
     raise SystemExit(log[-1200:] + '\n' + private('5')[-3000:])
@@ -161,6 +200,10 @@ def launch():
 
 try:
     run()
+except BaseException:
+    if args.verify or args.verify_fossify:
+        print(private('5')[-3500:], private('presents')[-500:])
+    raise
 finally:
-    if args.verify:
+    if args.verify or args.verify_fossify:
         adb('shell', 'am', 'force-stop', HOST)

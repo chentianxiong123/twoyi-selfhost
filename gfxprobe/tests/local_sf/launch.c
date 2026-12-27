@@ -324,7 +324,7 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
 static bool render(Run *r,DirectDisplay *display) {
     int gl=r->pair[SF][0];
     struct pollfd p[]={{gl,POLLIN,0},{r->pair[HWC][0],POLLIN,0},{r->prop,POLLIN,0},{r->logdw,POLLIN,0},
-                       {r->pair[ALLOC][0],POLLIN,0}};
+                       {r->pair[ALLOC][0],POLLIN,0},{r->apk ? r->pair[SCENE][0] : -1,POLLIN,0}};
     unsigned ready=0, frame=0, commands=0;
     struct timespec start, now;
     clock_gettime(CLOCK_MONOTONIC,&start);
@@ -334,20 +334,25 @@ static bool render(Run *r,DirectDisplay *display) {
         if ((!r->apk || !frame) && now.tv_sec-start.tv_sec > 25) break;
         // Choreographer can schedule zero or many frames for a touch. Keep
         // servicing GPU and HWC traffic even when there is no new input.
-        if (!alive(r) || TEMP_FAILURE_RETRY(poll(p,5,r->apk ? 16 : 100))<0) return false;
-        if (r->apk && frame) {
+        if (!alive(r) || TEMP_FAILURE_RETRY(poll(p,6,r->apk ? 16 : 100))<0) return false;
+        // The guest can finish its last Activity without the host losing
+        // its Surface. Both paths end with the same one-byte destroy ack.
+        if (p[5].revents) {
+            uint8_t state = 0;
+            bool destroyed = recv(p[5].fd,&state,1,MSG_DONTWAIT|MSG_TRUNC)==1 && state==6;
+            dprintf(r->journal,"activity closed frames=%u inputs=%u destroyed=%d reason=%s\n",
+                    frame,r->input_seq,destroyed,r->stopped ? "surface" : "guest");
+            return destroyed;
+        }
+        if (r->apk && frame && !r->stopped) {
             if (!next_frame(r,frame)) return false;
             if (r->stopped) {
-                int fd = r->pair[SCENE][0];
                 WindowStep close_step = {.frame=r->input_seq+1,.action=TOUCH_NONE};
-                struct pollfd ack = {.fd=fd,.events=POLLIN};
-                uint8_t state = 0;
-                bool destroyed = send(fd,&close_step,sizeof(close_step),MSG_NOSIGNAL|MSG_DONTWAIT)==sizeof(close_step)
-                    && TEMP_FAILURE_RETRY(poll(&ack,1,800))>0 && recv(fd,&state,1,MSG_DONTWAIT)==1 && state==6;
-                dprintf(r->journal,"activity closed frames=%u inputs=%u destroyed=%d\n",frame,r->input_seq,destroyed);
-                return destroyed;
+                if (send(p[5].fd,&close_step,sizeof(close_step),MSG_NOSIGNAL|MSG_DONTWAIT)!=sizeof(close_step)) return false;
+                start=now;
             }
         }
+        if (r->stopped && now.tv_sec-start.tv_sec>2) return false;
         if (p[4].revents && !loan(r)) return false;
         if (p[3].revents) logs(r);
         if (p[2].revents && !property(r,&ready)) return false;
@@ -362,11 +367,11 @@ static bool render(Run *r,DirectDisplay *display) {
                 return true;
             }
             if (!r->apk && !next_frame(r,frame)) return false;
-            if (r->stopped) {
+            if (!r->apk && r->stopped) {
                 LOG("interactive closed frames=%u",frame);
                 return true;
             }
-            if (r->live) {
+            if (r->live && !r->stopped) {
                 last_commands=commands;
                 clock_gettime(CLOCK_MONOTONIC,&start);
             }

@@ -53,15 +53,15 @@ python3 tests/local_sf/pack.py "$root" --activity
 python3 tests/local_sf/activity.py "$serial" --verify
 # 之后从桌面打开「安卓容器 · 本机合成」，或替换为自己的可信单 APK：
 python3 tests/local_sf/activity.py "$serial" --reuse-runtime --apk ./example.apk
-# 只换回默认计算器并启动：
+# 更新本地启动器，换回默认计算器并启动：
 python3 tests/local_sf/activity.py "$serial" --reuse-runtime
 ```
 
-`--verify` 在确认前台焦点后按宿主视图位置点击 `7 + 8 =`，比较合成画面的初始、最终 RGBA 哈希，验证空闲停帧、返回销毁和子进程回收。哈希绑定此样本、资源与字体。运行包和两个独立签名 APK 留在宿主应用私有目录，桌面启动无需电脑。`--reuse-runtime` 仅换目标 APK，更新宿主、启动器或镜像后须重新部署。`apksigner verify` 只验证签名完整性；目标与宿主共享 UID，限可信程序。冷启动保留按签名和包名划分的应用数据。
+`--verify` 输入 `7 +`，点「计算器」标题进入 B，返回同一个 A 后输入 `8 =`。检查切页前后的画面、最终结果、空闲停帧、返回销毁和子进程回收。哈希绑定此样本、资源与字体。运行包和两个独立签名 APK 留在宿主应用私有目录，桌面启动无需电脑。开发模式下 `--reuse-runtime` 保留宿主和镜像，每次仍更新启动器和目标 APK。打包模式下它保留已安装的完整 APK。原版 Fossify 回归可用 `--reuse-runtime --verify-fossify --apk ./fossify.apk`。`apksigner verify` 只验证签名完整性；目标与宿主共享 UID，限可信程序。冷启动保留按签名和包名划分的应用数据。
 
-客体 `app_process64` 的 CLASSPATH 只含 `/data/runner.apk`。`PackageParser` 从 `/data/target.apk` 找到导出的 MAIN/LAUNCHER，`LoadedApk`、`Application`、`ActivityThread.performLaunchActivity`、`handleStartActivity` 和 `performResumeActivity` 运行在客体 ART。窗口通过 `WindowlessWindowManager`、`ViewRootImpl` 和 `Looper` 自行布局并软件绘制，客体 SF 经自研图形桥在 Adreno 上合成。输入线程独立接收单指事件，主线程分发到 `Activity.dispatchTouchEvent`，无须每次触摸恰好对应一帧。宿主 Surface 销毁时请求 `performDestroyActivity`，收到 DESTROYED 确认后回收客体。
+客体 `app_process64` 的 CLASSPATH 只含 `/data/runner.apk`。`PackageParser` 从 `/data/target.apk` 找到导出的 MAIN/LAUNCHER，`LoadedApk`、`Application`、`ActivityThread.performLaunchActivity`、`handleStartActivity` 和 `performResumeActivity` 运行在客体 ART。窗口通过 `WindowlessWindowManager`、`ViewRootImpl` 和 `Looper` 自行布局并软件绘制，客体 SF 经自研图形桥在 Adreno 上合成。输入线程独立接收单指事件，主线程分发到 `Activity.dispatchTouchEvent`，无须每次触摸恰好对应一帧。客体在同一窗口内切换全屏 Activity，保留停止页面的视图与实例。宿主 Surface 销毁或客体关闭最后一个页面时，宿主收到销毁确认后回收客体。
 
-当前只验证了一个标准 Java/XML 计算器 APK，无容器入口、无自定义绘图。启动器使用这版 Android 13 的内部接口和进程内服务适配，未启动 zygote、system_server、完整 AMS/PMS/WMS 或 InputFlinger。未支持分包、JNI 应用库安装、多 Activity、输入法和后台服务；未实现的服务请求会报错。客体仍依赖兼容镜像的 Binder 和框架，未证明任意 APK 兼容。
+已验证标准 Java/XML 双页计算器和原版 Fossify Calculator。启动器使用这版 Android 13 的内部接口和进程内服务适配，未启动 zygote、system_server、完整 AMS/PMS/WMS 或 InputFlinger。当前返回栈只支持同一 APK 内的显式启动；分包、JNI 应用库安装、输入法和后台服务尚未支持；未实现的服务请求会报错。客体仍依赖兼容镜像的 Binder 和框架，未证明任意 APK 兼容。
 
 ### 对照：客体 ART 画板
 

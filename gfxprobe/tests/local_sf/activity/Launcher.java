@@ -8,6 +8,7 @@ import android.graphics.*;
 import android.os.*;
 import android.system.Os;
 import android.view.*;
+import android.widget.FrameLayout;
 import dalvik.system.PathClassLoader;
 import java.io.File;
 import java.lang.reflect.*;
@@ -53,7 +54,7 @@ public final class Launcher {
     }
     static Object display;
     private final SurfaceControl layer;
-    private static Object thread, record;
+    private static Object thread, loaded, compat;
     static ApplicationInfo app;
     static ActivityInfo info;
     private static final Map<ComponentName, ActivityInfo> activities = new HashMap<>();
@@ -72,13 +73,43 @@ public final class Launcher {
         Map<String,IBinder> cache = (Map<String,IBinder>)get(type("os.ServiceManager"),"sCache");
         cache.put("mount", ((IInterface)service("os.storage.IStorageManager")).asBinder());
     }
-    private static Intent redirect;
-    private static boolean launching;
-    private static final ArrayDeque<Object> activityStack = new ArrayDeque<>();
-    private static Intent pendingStart;
-    private static Handler mainHandler;
+    private static final class Entry {
+        final IBinder token = new Binder();
+        final Object record;
+        final ActivityInfo info;
+        Activity activity;
+
+        Entry(Intent intent) throws Exception {
+            info = activities.get(intent.getComponent());
+            record = create("app.ActivityThread$ActivityClientRecord");
+            set(record,"token",token); set(record,"activityInfo",info); set(record,"packageInfo",loaded);
+            set(record,"intent",intent); set(record,"compatInfo",compat);
+            set(record,"overrideConfig",new Configuration());
+        }
+        void state(String event, int expected) throws Exception {
+            int actual = (int)call(record,"getLifecycleState");
+            System.err.println("Launcher: " + event + " state=" + actual + " " + activity);
+            if (actual != expected) throw new IllegalStateException(event + ": " + actual);
+        }
+        void destroy(String reason) throws Exception {
+            call(thread,"performDestroyActivity",record,true,0,false,reason);
+            state("destroyed",6);
+            if (!activity.isDestroyed()) throw new IllegalStateException("destroy");
+        }
+    }
+    private static final ArrayDeque<Entry> stack = new ArrayDeque<>();
+    private static Handler ui;
     private static Launcher current;
-    private static IBinder token;
+    private static Intent redirect;
+    private static Entry top() { return stack.getLast(); }
+    private interface Transition { void run() throws Exception; }
+    private static void enqueue(Transition transition) {
+        ui.post(() -> {
+            if (current.closed) return;
+            try { transition.run(); }
+            catch (Exception ex) { throw new IllegalStateException("Activity transition",ex); }
+        });
+    }
 
     private static <T extends ComponentInfo> void indexComponents(Object pkg, String key, Map<ComponentName,T> target, Class<T> cls) throws Exception {
         for (Object entry : (List<?>)get(pkg,key)) {
@@ -88,29 +119,24 @@ public final class Launcher {
         }
     }
     private static int startLocal(Object[] args) {
-        if (redirect != null) throw new UnsupportedOperationException("Activity stack unavailable");
         for (Object arg : args) if (arg instanceof Intent) {
-            Intent intent = (Intent)arg;
+            Intent intent = new Intent((Intent)arg);
             ActivityInfo target = activities.get(intent.getComponent());
             if (target == null || !target.enabled) return -92; // START_CLASS_NOT_FOUND
-            if (launching) { redirect = new Intent(intent); return 0; }
-            pendingStart = new Intent(intent);
-            if (mainHandler != null) mainHandler.post(Launcher::drainPending);
+            // Collapse a launcher alias that starts its replacement and finishes
+            // before we have a window. Runtime starts always post one transaction.
+            if (current == null && redirect == null) redirect = intent;
+            else enqueue(() -> current.push(intent));
             return 0;
         }
         throw new IllegalArgumentException("Missing intent");
     }
-    private static void drainPending() {
-        if (pendingStart == null) return;
-        Intent next = pendingStart; pendingStart = null;
-        try {
-            ActivityInfo target = activities.get(next.getComponent());
-            if (target == null || !target.enabled) return;
-            System.err.println("Launcher: queued activity " + next.getComponent());
-            // Full window rebinding is handled by the runner in the next lifecycle turn.
-            // Keep the request explicit so unsupported external components fail cleanly.
-            if (current != null) current.launchRuntime(next);
-        } catch (Throwable t) { System.err.println("Launcher: activity start failed: " + t); }
+    private static boolean finishLocal(Object token) {
+        if (stack.isEmpty() || top().token != token) return false;
+        if (current == null) return redirect != null;
+        Entry entry = top();
+        enqueue(() -> current.finish(entry));
+        return true;
     }
     // Local adapters for the single display and one parsed application. No
     // forwarding to Android services on the phone. Fail on unknown operations.
@@ -139,10 +165,20 @@ public final class Launcher {
                 case "getVolumeList": return new android.os.storage.StorageVolume[]{volume};
                 case "getServiceInfo": return servicesByName.get(a[0]);
                 case "startActivity": return startLocal(a);
-                case "finishActivity": return launching && redirect != null && token == a[0];
+                case "finishActivity": return finishLocal(a[0]);
+                case "onBackPressed":
+                    if (!stack.isEmpty() && top().token == a[0]) call(a[1],"requestFinish");
+                    return null;
                 case "getComponentEnabledSetting": return PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
-                case "getRequestedOrientation": return info.screenOrientation;
-                case "isTopOfTask": return token == a[0];
+                case "getRequestedOrientation": return top().info.screenOrientation;
+                case "getTaskForActivity":
+                    // A single local task. onlyRoot excludes covered and visible children.
+                    for (Entry entry : stack) {
+                        if (entry.token == a[0]) return 1;
+                        if ((boolean)a[1]) break;
+                    }
+                    return -1;
+                case "isTopOfTask": return !stack.isEmpty() && top().token == a[0];
                 case "isInMultiWindowMode": case "isInPictureInPictureMode": return false;
                 case "getPackageInfo":
                     if (!app.packageName.equals(a[0])) return null;
@@ -227,12 +263,12 @@ public final class Launcher {
         Object config = create("app.ConfigurationController",thread);
         set(thread,"mConfigurationController",config);
         call(config,"setConfiguration",cfg); call(config,"setCompatConfiguration",cfg);
-        Object compat = get(type("content.res.CompatibilityInfo"),"DEFAULT_COMPATIBILITY_INFO");
+        compat = get(type("content.res.CompatibilityInfo"),"DEFAULT_COMPATIBILITY_INFO");
         call(get(thread,"mResourcesManager"),"applyConfigurationToResources",cfg,compat);
         Object bind = create("app.ActivityThread$AppBindData");
         set(bind,"appInfo",app); set(bind,"processName",app.packageName); set(thread,"mBoundApplication",bind);
         Instrumentation inst = new Instrumentation(); set(thread,"mInstrumentation",inst); set(inst,"mThread",thread);
-        Object loaded = call(thread,"getPackageInfoNoCheck",app,compat);
+        loaded = call(thread,"getPackageInfoNoCheck",app,compat);
         set(bind,"info",loaded);
         PathClassLoader loader = new PathClassLoader(APK,ClassLoader.getSystemClassLoader().getParent());
         set(loaded,"mDefaultClassLoader",loader); set(loaded,"mClassLoader",loader);
@@ -241,39 +277,43 @@ public final class Launcher {
         set(thread,"mInitialApplication",application); inst.callApplicationOnCreate(application);
         Intent intent = Intent.makeMainActivity(new ComponentName(app.packageName,info.name));
         for (int hop=0; hop<8; hop++) {
-            info = activities.get(intent.getComponent());
-            record = create("app.ActivityThread$ActivityClientRecord");
-            token = new Binder();
-            set(record,"token",token); set(record,"activityInfo",info); set(record,"packageInfo",loaded);
-            set(record,"intent",intent); set(record,"compatInfo",compat); set(record,"overrideConfig",new Configuration());
-            launching = true;
-            Activity a = (Activity)call(thread,"performLaunchActivity",record,null);
-            System.err.println("Launcher: created " + a + " loader=" + a.getClassLoader());
-            if (!a.isFinishing()) {
-                call(thread,"handleStartActivity",record,create("app.servertransaction.PendingTransactionActions"),null);
-                if (!a.isFinishing()) call(thread,"performResumeActivity",record,true,"local");
-            }
-            launching = false;
-            if (redirect == null) {
-                System.err.println("Launcher: resumed state=" + call(record,"getLifecycleState"));
-                return a;
-            }
-            if (!a.isFinishing()) throw new UnsupportedOperationException("Start without finish needs back stack");
-            call(thread,"performDestroyActivity",record,true,0,false,"startup redirect");
+            Entry entry = launch(intent);
+            if (redirect == null) return entry.activity;
             intent = redirect; redirect = null;
+            if (!entry.activity.isFinishing()) {
+                Intent next = intent;
+                enqueue(() -> current.push(next));
+                return entry.activity;
+            }
+            entry.destroy("startup redirect");
+            stack.removeLast();
             System.err.println("Launcher: redirect to " + intent.getComponent());
         }
         throw new IllegalStateException("Too many startup redirects");
     }
-    private final Handler ui = new Handler(Looper.getMainLooper());
-    private Activity activity;
-    private View decor;
+    private static Entry launch(Intent intent) throws Exception {
+        Entry entry = new Entry(intent);
+        stack.addLast(entry);
+        entry.activity = (Activity)call(thread,"performLaunchActivity",entry.record,null);
+        Activity a = entry.activity;
+        if (a == null) throw new IllegalStateException("performLaunchActivity returned null");
+        System.err.println("Launcher: created " + a + " loader=" + a.getClassLoader());
+        if (!a.isFinishing()) {
+            call(thread,"handleStartActivity",entry.record,create("app.servertransaction.PendingTransactionActions"),null);
+            if (!a.isFinishing()) {
+                call(thread,"performResumeActivity",entry.record,true,"local");
+                if (!a.isFinishing()) entry.state("resumed",3);
+            }
+        }
+        return entry;
+    }
+    private final FrameLayout window;
+    private boolean closed;
     private final Object root;
     private final ParcelFileDescriptor step;
     private long down;
     private Launcher(Activity a) throws Exception {
-        activity = a;
-        decor = a.getWindow().getDecorView();
+        window = new FrameLayout(a);
         SurfaceControl.Builder builder = new SurfaceControl.Builder().setName(a.getPackageName());
         call(builder,"setContainerLayer");
         layer = builder.build();
@@ -289,46 +329,57 @@ public final class Launcher {
         // No guest InputFlinger: dispatch the private stream on this ART main Looper.
         set(lp,"inputFeatures",get(WindowManager.LayoutParams.class,"INPUT_FEATURE_NO_INPUT_CHANNEL"));
         lp.setTitle(a.getPackageName());
-        decor.setLayoutParams(lp);
+        window.setLayoutParams(lp);
+        View decor = a.getWindow().getDecorView();
         decor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View v) {
                 System.err.println("Launcher: attached " + v.getClass().getName() + " root=" + root.getClass().getName());
             }
             public void onViewDetachedFromWindow(View v) {}
         });
-        call(root,"setView",decor,lp,null);
+        showTop();
+        call(root,"setView",window,lp,null);
         step = ParcelFileDescriptor.adoptFd(Integer.parseInt(System.getenv("AC_STEP_FD")));
     }
-    private void launchRuntime(Intent intent) throws Exception {
-        ActivityInfo target = activities.get(intent.getComponent());
-        Object pkgInfo = get(record, "packageInfo");
-        Object next = create("app.ActivityThread$ActivityClientRecord");
-        IBinder nextToken = new Binder();
-        set(next, "token", nextToken); set(next, "activityInfo", target); set(next, "packageInfo", pkgInfo);
-        set(next, "intent", intent); set(next, "compatInfo", get(record, "compatInfo"));
-        set(next, "overrideConfig", new Configuration());
-        Activity nextActivity = (Activity)call(thread, "performLaunchActivity", next, null);
-        if (nextActivity == null) throw new IllegalStateException("performLaunchActivity returned null");
-        call(thread, "handleStartActivity", next, create("app.servertransaction.PendingTransactionActions"), null);
-        call(thread, "performResumeActivity", next, true, "runtime");
-        View nextDecor = nextActivity.getWindow().getDecorView();
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(480,800,WindowManager.LayoutParams.TYPE_APPLICATION,0,PixelFormat.RGBA_8888);
-        set(lp,"inputFeatures",get(WindowManager.LayoutParams.class,"INPUT_FEATURE_NO_INPUT_CHANNEL"));
-        lp.setTitle(nextActivity.getPackageName()); nextDecor.setLayoutParams(lp);
-        call(root,"setView",nextDecor,lp,null);
-        activity = nextActivity; decor = nextDecor; record = next; token = nextToken;
-        activityStack.addLast(next);
-        System.err.println("Launcher: runtime activity resumed " + nextActivity.getClass().getName());
+    // ViewRootImpl.setView is single-use. Keep its surface and swap the
+    // full-screen DecorView, retaining stopped activities and their view state.
+    private void showTop() {
+        View decor = top().activity.getWindow().getDecorView();
+        if (decor.getParent() == null) window.addView(decor,new FrameLayout.LayoutParams(-1,-1));
+        decor.setVisibility(View.VISIBLE);
+    }
+    private void push(Intent intent) throws Exception {
+        Entry previous = top();
+        call(thread,"performPauseActivityIfNeeded",previous.record,"covered");
+        previous.state("paused",4);
+        Entry next = launch(intent);
+        if (!next.activity.isFinishing()) {
+            previous.activity.getWindow().getDecorView().setVisibility(View.GONE);
+            showTop();
+        }
+        call(thread,"performStopActivity",previous.token,false,"covered");
+        previous.state("stopped",5);
+    }
+    private void finish(Entry entry) throws Exception {
+        if (!stack.contains(entry)) return;
+        boolean visible = entry == top();
+        if (visible && stack.size() == 1) { close(); return; }
+        window.removeView(entry.activity.getWindow().getDecorView());
+        entry.destroy("finish");
+        stack.remove(entry);
+        if (visible) {
+            Entry previous = top();
+            call(thread,"performRestartActivity",previous.record,true);
+            call(thread,"performResumeActivity",previous.record,true,"uncovered");
+            previous.state("restored",3);
+            showTop();
+        }
     }
     private void touch(int action,int x,int y) {
+        if (closed) return;
+        Activity activity = top().activity;
         if (action == 4) {
-            try {
-                activity.onBackPressed();
-            } catch (Throwable t) {
-                System.err.println("Launcher: back controller unavailable, closing root: " + t);
-                close();
-                return;
-            }
+            activity.onBackPressed();
             System.err.println("Launcher: back delivered to " + activity.getClass().getName());
             return;
         }
@@ -338,15 +389,14 @@ public final class Launcher {
         e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         try { activity.dispatchTouchEvent(e); } finally { e.recycle(); }
     }
-    private void close() {
-        try {
-            // ActivityThread performs pause and stop before destroy.
-            call(thread,"performDestroyActivity",record,true,0,false,"surface destroyed");
-            int state = (int)call(record,"getLifecycleState");
-            System.err.println("Launcher: destroyed state=" + state);
-            if (state != 6 || !activity.isDestroyed()) throw new IllegalStateException("destroy");
-            Os.write(step.getFileDescriptor(),new byte[]{6},0,1);
-        } catch (Exception ex) { ex.printStackTrace(); }
+    private void close() throws Exception {
+        closed = true;
+        while (!stack.isEmpty()) {
+            top().destroy("session closed");
+            stack.removeLast();
+        }
+        if (Os.write(step.getFileDescriptor(),new byte[]{6},0,1) != 1)
+            throw new IllegalStateException("short destroy acknowledgement");
     }
     private void readInput() {
         try {
@@ -355,7 +405,7 @@ public final class Launcher {
                 msg.clear();
                 if (Os.read(step.getFileDescriptor(),msg)!=16 || msg.getInt(0)!=n) throw new IllegalStateException("sequence");
                 int action=msg.getInt(4)-1, x=msg.getInt(8), y=msg.getInt(12);
-                if (action == -1) { ui.post(this::close); return; }
+                if (action == -1) { enqueue(this::close); return; }
                 ui.post(() -> touch(action,x,y));
             }
         } catch (Exception ex) { ex.printStackTrace(); System.exit(1); }
@@ -363,9 +413,9 @@ public final class Launcher {
     public static void main(String[] args) {
         try {
             Looper.prepareMainLooper();
+            ui = new Handler(Looper.getMainLooper());
             Launcher session = new Launcher(start());
             current = session;
-            mainHandler = session.ui;
             new Thread(session::readInput,"LocalInput").start();
             Looper.loop();
         } catch (Throwable t) { t.printStackTrace(); System.exit(1); }

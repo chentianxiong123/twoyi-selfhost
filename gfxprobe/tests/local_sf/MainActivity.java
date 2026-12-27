@@ -28,7 +28,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private int pointer = -1;
 
     @Override public synchronized void onBackPressed() {
-        if (!activity || closed) {
+        if (!activity || closed || !started) {
             super.onBackPressed();
             return;
         }
@@ -222,6 +222,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 boolean ok = run(surface, root.getPath(), sketch, live, activity);
                 Log.i("ACLocal", ok ? "PASS local SF" : "FAIL local SF");
                 if (!ok) showFailure();
+                else if (activity && !closed) runOnUiThread(this::finish);
             } catch (Exception e) {
                 Log.e("ACLocal", "FAIL prepare", e);
                 showFailure();

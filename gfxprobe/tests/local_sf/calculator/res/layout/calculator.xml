@@ -1,7 +1,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="#10242b" android:padding="16dp">
-    <TextView android:layout_width="match_parent" android:layout_height="48dp" android:text="计算器"
+    <TextView android:id="@+id/title" android:focusable="false" android:contentDescription="打开第二页面" android:layout_width="match_parent" android:layout_height="48dp" android:text="计算器"
         android:textSize="20sp" android:gravity="center_vertical" android:textColor="#a1dece" />
     <TextView android:id="@+id/expression" android:layout_width="match_parent" android:layout_height="44dp"
         android:textSize="22sp" android:gravity="end|center_vertical" android:textColor="#a1dece" />
