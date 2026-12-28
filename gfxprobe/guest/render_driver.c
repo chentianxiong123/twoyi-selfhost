@@ -10,6 +10,7 @@
 #include <GLES2/gl2ext.h>
 #ifndef AC_DIRECT_GLES
 #include <nativebase/nativebase.h>
+#include "window_handle.h"
 #endif
 #include <errno.h>
 #include <pthread.h>
@@ -172,6 +173,7 @@ static void writeback(void) {
     output_slot = UINT32_MAX;
 }
 #else
+typedef struct { ClientHandle pixels; int lease; } GuestImage;
 static ClientHandle output = {.fd = -1};
 static void writeback(void) {
     if (!dirty || output.fd < 0 || !output_fbo || output_fbo != framebuffer) return;
@@ -201,24 +203,32 @@ EGLImageKHR eglCreateImageKHR(EGLDisplay d, EGLContext c, EGLenum type, EGLClien
                               const EGLint *attrs) {
     (void)attrs;
     ANativeWindowBuffer *b = buffer;
-    if (d != &display || c || type != EGL_NATIVE_BUFFER_ANDROID || !b ||
-        b->common.magic != ANDROID_NATIVE_BUFFER_MAGIC || !b->handle || b->handle->numFds != 1 ||
-        b->handle->numInts != 5) { bad(EGL_BAD_PARAMETER); return NULL; }
     ClientHandle h;
-    memcpy(&h, b->handle, sizeof(h));
+    if (d != &display || c || type != EGL_NATIVE_BUFFER_ANDROID || !b ||
+        b->common.magic != ANDROID_NATIVE_BUFFER_MAGIC || !unpack_graphic_handle(b->handle,&h)) {
+        bad(EGL_BAD_PARAMETER); return NULL;
+    }
     struct stat st;
     bool scratch = h.info.slot == UINT32_MAX && h.info.width && h.info.width <= 64 && h.info.height && h.info.height <= 64;
     bool panel = h.info.slot == PANEL_SLOT && panel_size(h.info.width,h.info.height) && h.info.stride == h.info.width;
     if ((!scratch && !panel && (h.info.width != WIDTH || h.info.height != HEIGHT)) || h.info.stride < h.info.width ||
-        h.info.stride > 16384 || h.info.format != FORMAT_RGBA8888 || fstat(h.fd, &st) ||
+        h.info.stride > 16384 || ((panel || window_slot(h.info.slot)) ? !window_format(h.info.format) :
+        h.info.format != FORMAT_RGBA8888) || fstat(h.fd, &st) ||
         st.st_size < (off_t)h.info.stride * h.info.height * 4) { bad(EGL_BAD_MATCH); return NULL; }
-    ClientHandle *image = malloc(sizeof(*image));
+    GuestImage *image = malloc(sizeof(*image));
     if (!image || (h.fd = dup(h.fd)) < 0) { free(image); bad(EGL_BAD_ALLOC); return NULL; }
-    *image = h; return image;
+    image->pixels = h;
+    image->lease = -1;
+    if (window_slot(h.info.slot) && (image->lease = dup(b->handle->data[1])) < 0) {
+        close(h.fd); free(image); bad(EGL_BAD_ALLOC); return NULL;
+    }
+    return image;
 }
 EGLBoolean eglDestroyImageKHR(EGLDisplay d, EGLImageKHR image) {
     if (d != &display || !image) return bad(EGL_BAD_PARAMETER);
-    ClientHandle *h = image; close(h->fd); free(h); return EGL_TRUE;
+    GuestImage *h = image;
+    if (h->lease >= 0) close(h->lease);
+    close(h->pixels.fd); free(h); return EGL_TRUE;
 }
 #endif
 void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image) {
@@ -227,7 +237,7 @@ void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image) {
         ClientHandle *h = image;
         BufferInfo b = h->info;
         if (b.slot == PANEL_SLOT && direct_targets) {
-            RenderMessage m = {.op=IMPORT_PANEL, .a={b.width,b.height}};
+            RenderMessage m = {.op=IMPORT_PANEL, .a={b.width,b.height,b.format}};
             rpc_fd(&m,h->fd);
             return;
         }

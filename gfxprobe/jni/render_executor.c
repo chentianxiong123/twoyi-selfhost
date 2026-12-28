@@ -32,7 +32,7 @@ void render_reset(void) {
 
 // Use the host EGL image implementation for samplerExternalOES. Keep the
 // external texture binding intact while creating its source on GL_TEXTURE_2D.
-bool render_import_external(unsigned w, unsigned h, const void *pixels) {
+bool render_import_external(unsigned w, unsigned h, const void *pixels, bool opaque) {
     EGLDisplay display = eglGetCurrentDisplay();
     PFNEGLCREATEIMAGEKHRPROC create = (PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
     PFNEGLDESTROYIMAGEKHRPROC destroy = (PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR");
@@ -42,7 +42,8 @@ bool render_import_external(unsigned w, unsigned h, const void *pixels) {
 #ifdef __ANDROID__
     PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC client =
         (PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC)eglGetProcAddress("eglGetNativeClientBufferANDROID");
-    AHardwareBuffer_Desc desc = {.width=w, .height=h, .layers=1, .format=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+    AHardwareBuffer_Desc desc = {.width=w, .height=h, .layers=1,
+        .format=opaque ? AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
         .usage=AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN};
     AHardwareBuffer *ahb;
     if (!client || AHardwareBuffer_allocate(&desc, &ahb)) return false;
@@ -58,6 +59,7 @@ bool render_import_external(unsigned w, unsigned h, const void *pixels) {
     if (img) { bind(GL_TEXTURE_EXTERNAL_OES, img); destroy(display, img); }
     AHardwareBuffer_release(ahb);
 #else
+    if (opaque) return false;
     EGLContext context = eglGetCurrentContext();
     GLuint source;
     GLint previous;
@@ -186,7 +188,7 @@ bool render_gles(RenderMessage *m) {
             glPixelStorei(a[0], a[1]); break;
         case IMPORT_EXTERNAL:
             if (!a[0] || !a[1] || a[0] > 64 || a[1] > 64 || n != a[0]*a[1]*4) return false;
-            return render_import_external(a[0], a[1], s);
+            return render_import_external(a[0], a[1], s, false);
         case READ_PIXELS:
             if (!a[1] || a[1] > 4096 || !a[2] || a[2] > RENDER_BYTES/(4*a[1])) return false;
             m->size = a[1]*a[2]*4;

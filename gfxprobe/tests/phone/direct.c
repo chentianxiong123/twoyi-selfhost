@@ -25,6 +25,8 @@ struct DirectDisplay {
     ARect dest;
     int drawing, sealed, visible;
     GLuint texture;
+    bool cached[SLOT_COUNT];
+    uint64_t hashes[SLOT_COUNT];
     unsigned sequence;
     atomic_int refs;
     sem_t done;
@@ -65,6 +67,7 @@ DirectDisplay *direct_open(ANativeWindow *window) {
 static bool bind_target(DirectDisplay *d, unsigned slot, GLuint texture) {
     if (slot >= SLOT_COUNT || (int)slot == d->visible || d->drawing >= 0 || d->sealed >= 0) return false;
     if (!render_bind_ahb(d->buffers[slot], texture)) return false;
+    d->cached[slot] = false;
     d->drawing = slot;
     d->texture = texture;
     return true;
@@ -89,9 +92,11 @@ bool direct_checksum(AHardwareBuffer *buffer, uint64_t *value) {
     if (desc.stride < WIDTH || AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_RARELY,
                                                    -1, NULL, &address)) return false;
     const uint32_t *pixels = address;
+    // The X byte is undefined in RGBX memory; external sampling supplies alpha 1.
+    uint32_t alpha = desc.format == AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM ? 0xff000000u : 0;
     uint64_t hash = 14695981039346656037ull;
     for (unsigned y = 0; y < HEIGHT; ++y) for (unsigned x = 0; x < WIDTH; ++x)
-        hash = (hash ^ pixels[y*desc.stride+x]) * 1099511628211ull;
+        hash = (hash ^ (pixels[y*desc.stride+x] | alpha)) * 1099511628211ull;
     *value = hash;
     return !AHardwareBuffer_unlock(buffer, NULL);
 }
@@ -105,11 +110,12 @@ static void completed(void *data, ASurfaceTransactionStats *stats) {
     direct_close(d);
 }
 
-static bool post(DirectDisplay *d, RenderMessage *m) {
+static bool post(DirectDisplay *d, RenderMessage *m, bool cached) {
     unsigned n = m->a[0], slot = m->a[1];
     uint64_t hash;
-    if (n != d->sequence || slot >= SLOT_COUNT || (int)slot != d->sealed ||
-        !direct_checksum(d->buffers[slot], &hash)) return false;
+    if (n != d->sequence || slot >= SLOT_COUNT || d->drawing >= 0 || (int)slot == d->visible) return false;
+    if (cached ? (d->sealed >= 0 || !d->cached[slot]) : (int)slot != d->sealed) return false;
+    if (!direct_checksum(d->buffers[slot], &hash) || (cached && hash != d->hashes[slot])) return false;
     ASurfaceTransaction *tx = ASurfaceTransaction_create();
     if (!tx) return false;
     ASurfaceTransaction_setBuffer(tx, d->layer, d->buffers[slot], -1);
@@ -132,6 +138,8 @@ static bool post(DirectDisplay *d, RenderMessage *m) {
     bool released = wait_and_close(d->release);
     d->present = d->release = -1;
     if (!presented || !released || d->latch <= last) return false;
+    d->cached[slot] = true;
+    d->hashes[slot] = hash;
     d->visible = slot;
     d->sealed = -1;
     ++d->sequence;
@@ -148,7 +156,13 @@ bool direct_command(DirectDisplay *d, RenderMessage *m) {
     switch (m->op) {
         case BIND_TARGET: return bind_target(d, m->a[0], m->a[1]);
         case SEAL_TARGET: return seal(d, m->a[0], m->a[1], m->a[2]);
-        case POST_TARGET: return post(d, m);
+        case POST_TARGET: return post(d, m, false);
         default: return false;
     }
+}
+
+// SF may reuse a previous client composition without issuing GLES work.
+// Only the local HWC verifier can authorize this path, never the GL channel.
+bool direct_repost(DirectDisplay *d, RenderMessage *m) {
+    return d && m->op == POST_TARGET && !m->size && post(d,m,true);
 }

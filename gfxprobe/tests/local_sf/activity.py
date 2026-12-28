@@ -184,6 +184,34 @@ def verify():
     first = re.search(r'resumed state=3 (\S+CalculatorActivity@\w+)', trace)
     check(first and 'stopped state=5 ' + first[1] in trace and 'resumed state=3 io.androidcontainer.calculator.SecondActivity@' in trace
           and second != pending, 'Second activity did not replace the calculator')
+    # Keep enough live Dialog surfaces to exceed the direct pool, then
+    # reopen after dismissal to prove old loans can actually be retired.
+    dialogs = [
+        ('ac7b40c9fde83dca', '3d3f2ced7a67c34d'),
+        ('9eb3f4a1190038e4', '45056f55b61953b'),
+        ('1e0efc37438d5bab', '3b043b38667be237'),
+        ('64f5cd973b5da8a6', '22dfde7005dfb69e'),
+        ('5f08f7b828a3278d', 'b4c75f013ead05c6'),
+    ]
+    def open_and_touch(pair):
+        for expected in pair:
+            tap(240,400)
+            stable_hash(expected)
+    for depth, pair in enumerate(dialogs, 1):
+        open_and_touch(pair)
+        print('Full-screen dialog:', depth, *pair)
+    for _, updated in reversed(dialogs[:-1]):
+        back()
+        stable_hash(updated)
+    back()
+    stable_hash(second)
+    for _ in range(3):
+        open_and_touch(dialogs[0])
+        back()
+        stable_hash(second)
+    trace = private('5')
+    check(trace.count(' type=2\n') == 8 and trace.count('LocalWindows: removed ') == 8,
+          'Full-screen windows not balanced')
     back()
     restored = stable_hash()
     trace = private('5')
@@ -200,9 +228,18 @@ def verify():
     check(all(int(n) == i and (not i or int(latch) > int(frames[i-1][2]))
               for i, (n, slot, latch, digest) in enumerate(frames)), 'Missing or unordered presents')
     time.sleep(.6)
-    check(private('presents') == log and len(frames) < 128, 'Did not observe idle display')
+    check(private('presents') == log, 'Did not observe idle display')
+    check(re.search(r'panel frame=\d+ samples=1 slots=0 full=1', log),
+          'No frame sampled an independent full-screen fallback buffer')
+    print('SF cached presents:', log.count('cached frame='))
     print('7 + 8 = 15, first and last presents:', frames[0], frames[-1])
-    quit_guest(12)  # Five taps and two BACK events.
+    quit_guest(52)  # Five calculator taps, 16 dialog taps and ten BACK events.
+    journal = private('presents')
+    check(f'activity closed frames={len(frames)} ' in journal, 'Present journal incomplete at teardown')
+    stats = re.search(r'windows allocated=(\d+) retired=(\d+) spills=(\d+)', journal)
+    check(stats and int(stats[1]) > 8 and int(stats[2]) > 0 and int(stats[3]) > 0,
+          f'Missing full-screen reuse or overflow: {stats and stats[0]}')
+    print(stats[0])
 
 
 def run():

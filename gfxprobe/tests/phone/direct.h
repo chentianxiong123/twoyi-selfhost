@@ -9,4 +9,5 @@ DirectDisplay *direct_open(ANativeWindow *window);
 int64_t direct_latch(const DirectDisplay *d);
 bool direct_checksum(AHardwareBuffer *buffer, uint64_t *value);
 bool direct_command(DirectDisplay *d, RenderMessage *m);
+bool direct_repost(DirectDisplay *d, RenderMessage *m);
 void direct_close(DirectDisplay *d);

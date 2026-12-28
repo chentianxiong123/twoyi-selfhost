@@ -47,6 +47,7 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_MainActivity_remembe
 int export_linear_buffer(AHardwareBuffer *, BufferInfo *);
 
 enum { SM, HSM, ALLOC, HWC, CONFIGSTORE, SCENE, SF, CHILDREN };
+enum { JOURNAL_FRAMES = 1024 };
 static const char *const exe[] = {"system/bin/servicemanager", "system/bin/hwservicemanager",
     "vendor/bin/hw/android.hardware.graphics.allocator@2.0-service",
     "vendor/bin/hw/android.hardware.graphics.composer@2.1-service",
@@ -62,7 +63,9 @@ typedef struct {
     jobject activity;
     jmethodID poll_touch;
     bool pressed, sketch, live, apk, stopped, touched;
-    unsigned sampled, input_seq, panel_imports;
+    unsigned sampled, input_seq, panel_imports, frame_slots, full_panels;
+    int leases[WINDOW_COUNT];
+    unsigned retired, spills;
     int px, py;
     RegisteredBuffer pool[POOL_SIZE], inputs[WINDOW_COUNT];
     AHardwareBuffer *windows[WINDOW_COUNT];
@@ -173,6 +176,27 @@ static bool managers(Run *r) {
     return ready == 3 && !renameat(r->dir,"data/ready",r->dir,"dev/__properties__");
 }
 
+static void drop_window(Run *r, unsigned i) {
+    if (r->leases[i] >= 0) close(r->leases[i]);
+    r->leases[i] = -1;
+    if (r->windows[i]) AHardwareBuffer_release(r->windows[i]);
+    r->windows[i] = NULL;
+}
+
+// Never reuse a slot on allocator free alone. HIDL, BLAST and EGL may
+// independently retain the writer. Also pin sampled inputs through POST.
+static bool retire_windows(Run *r) {
+    for (unsigned i=0;i<WINDOW_COUNT;++i) {
+        if (r->leases[i]<0 || (r->frame_slots & (1u<<i))) continue;
+        struct pollfd lease = {.fd=r->leases[i]};
+        if (TEMP_FAILURE_RETRY(poll(&lease,1,0)) < 0 || (lease.revents & (POLLERR|POLLNVAL))) return false;
+        if (!(lease.revents & POLLHUP)) continue;
+        drop_window(r,i);
+        ++r->retired;
+    }
+    return true;
+}
+
 static bool loan(Run *r) {
     int channel = r->pair[ALLOC][0], fds[MAX_FDS];
     Packet request, reply = {0};
@@ -181,15 +205,30 @@ static bool loan(Run *r) {
     if (count != 0) return false;
     int fd;
     RegisteredBuffer *slot;
-    if (request.type == ALLOC_WINDOW && r->allocated < WINDOW_COUNT) {
-        unsigned i = r->allocated++;
+    int writer = -1;
+    if (request.type == ALLOC_WINDOW) {
+        if (!window_format(request.info.format) || !retire_windows(r)) return false;
+        unsigned i = 0;
+        while (i<WINDOW_COUNT && r->windows[i]) ++i;
+        if (i == WINDOW_COUNT) {
+            if (!r->apk) return false;
+            ++r->spills;
+            reply.type = ALLOC_PANEL;
+            return send_packet(channel,&reply,NULL,0);
+        }
+        int lease[2];
+        if (pipe2(lease,O_CLOEXEC)) return false;
+        r->leases[i] = lease[0];
+        writer = lease[1];
+        ++r->allocated;
         AHardwareBuffer_Desc desc = {.width=WIDTH,.height=HEIGHT,.layers=1,
-            .format=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+            .format=request.info.format == FORMAT_RGBX8888 ? AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM :
+                    AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
             .usage=AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
                    (r->sketch ? AHARDWAREBUFFER_USAGE_CPU_READ_RARELY : 0)};
-        if (AHardwareBuffer_allocate(&desc,&r->windows[i])) return false;
+        if (AHardwareBuffer_allocate(&desc,&r->windows[i])) { close(writer); return false; }
         slot = &r->inputs[i];
-        slot->info = (BufferInfo){WINDOW_FIRST+i,WIDTH,HEIGHT,0,FORMAT_RGBA8888};
+        slot->info = (BufferInfo){WINDOW_FIRST+i,WIDTH,HEIGHT,0,request.info.format};
         fd = export_linear_buffer(r->windows[i],&slot->info);
         reply.type = BUFFER;
     } else if (request.type == ALLOC_TARGET && r->targets < SLOT_COUNT) {
@@ -203,18 +242,19 @@ static bool loan(Run *r) {
         LOG("unexpected allocation type=%u targets=%u windows=%u",request.type,r->targets,r->allocated);
         return false;
     }
-    if (fd < 0) return false;
     reply.info = slot->info;
-    bool ok = !fstat(fd,&slot->identity) && send_packet(channel,&reply,&fd,1);
-    close(fd);
+    int rights[] = {fd,writer};
+    bool ok = fd >= 0 && !fstat(fd,&slot->identity) && send_packet(channel,&reply,rights,writer >= 0 ? 2 : 1);
+    if (writer >= 0) close(writer);
+    if (fd >= 0) close(fd);
     LOG("loan slot=%u stride=%u inode=%llu",slot->info.slot,slot->info.stride,(unsigned long long)slot->identity.st_ino);
     return ok;
 }
 
 // SF samples variable-sized subwindows through the same external texture
 // path as the primary AHB. A sealed extent keeps the source stable while mapped.
-static bool sample_panel(int fd, unsigned w, unsigned h) {
-    if (!panel_size(w,h)) return false;
+static bool sample_panel(int fd, unsigned w, unsigned h, unsigned format) {
+    if (!panel_size(w,h) || !window_format(format)) return false;
     size_t bytes = w*h*4;
     struct stat st;
     int seals = fcntl(fd,F_GET_SEALS);
@@ -223,7 +263,7 @@ static bool sample_panel(int fd, unsigned w, unsigned h) {
         !S_ISREG(st.st_mode) || st.st_size != (off_t)bytes) return false;
     void *src = mmap(NULL,bytes,PROT_READ,MAP_SHARED,fd,0);
     if (src == MAP_FAILED) return false;
-    bool ok = render_import_external(w,h,src);
+    bool ok = render_import_external(w,h,src,format == FORMAT_RGBX8888);
     munmap(src,bytes);
     return ok;
 }
@@ -238,12 +278,15 @@ static bool command(Run *r, DirectDisplay *display, int gl) {
     if (ok && m.op == IMPORT_WINDOW) {
         BufferInfo info = {m.a[0],m.a[1],m.a[2],m.a[3],m.a[4]};
         unsigned i = info.slot - WINDOW_FIRST;
-        ok = !m.size && count == 1 && i < r->allocated &&
+        ok = !m.size && count == 1 && i < WINDOW_COUNT && r->windows[i] &&
              matches_buffer(&r->inputs[i],&info,fd) && render_sample_ahb(r->windows[i]);
-        if (ok) { r->sampled = i; ++r->imports; r->used |= 1u << i; }
+        if (ok) { r->sampled = i; ++r->imports; r->frame_slots |= 1u << i; r->used |= 1u << i; }
     } else if (ok && m.op == IMPORT_PANEL) {
-        ok = r->apk && !m.size && count == 1 && sample_panel(fd,m.a[0],m.a[1]);
-        if (ok) ++r->panel_imports;
+        ok = r->apk && !m.size && count == 1 && sample_panel(fd,m.a[0],m.a[1],m.a[2]);
+        if (ok) {
+            ++r->panel_imports;
+            if (m.a[0] == WIDTH && m.a[1] == HEIGHT) ++r->full_panels;
+        }
     } else if (ok) {
         ok = !count && m.op != IMPORT_EXTERNAL && local_render(display,&m);
     }
@@ -293,7 +336,8 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     int fds[MAX_FDS], hwc = r->pair[HWC][0];
     int count = receive_packet(hwc,&p,fds);
     if (count < 0) return false;
-    bool valid = p.info.slot < SLOT_COUNT && p.action == KEEP && r->imports > r->last_imports;
+    bool cached = r->apk && !r->frame_slots && !r->panel_imports;
+    bool valid = p.info.slot < SLOT_COUNT && p.action == KEEP && (r->frame_slots || r->full_panels || cached);
     if (!valid) LOG("invalid target frame=%u seq=%u slot=%u action=%u imports=%u last=%u panels=%u",
                     frame,p.sequence,p.info.slot,p.action,r->imports,r->last_imports,r->panel_imports);
     r->last_imports = r->imports;
@@ -306,18 +350,20 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     for (int i=1;i<count;++i) if (!wait_and_close(fds[i])) valid = false;
     if (count) close(fds[0]);
     RenderMessage post = {.op=POST_TARGET,.a={frame,p.info.slot}};
-    if (!valid || !direct_command(display,&post)) {
+    if (!valid || !(cached ? direct_repost(display,&post) : direct_command(display,&post))) {
         LOG("target post failed frame=%u valid=%d slot=%u panels=%u",frame,valid,p.info.slot,r->panel_imports);
         return false;
     }
     uint64_t hash, expected=14695981039346656037ull;
     memcpy(&hash,post.a+2,sizeof(hash));
-    bool composite = r->panel_imports != 0;
-    if (composite) {
+    bool composite = r->panel_imports || (r->apk && __builtin_popcount(r->frame_slots) > 1);
+    if (cached) {
+        if (frame<JOURNAL_FRAMES) dprintf(r->journal,"cached frame=%u slot=%u\n",frame,p.info.slot);
+    } else if (composite) {
         // The composite is intentionally different from the primary window.
         // Record its actual output hash; activity.py checks the settled images.
-        if (frame<512) dprintf(r->journal,"panel frame=%u samples=%u\n",frame,r->panel_imports);
-        r->panel_imports = 0;
+        if (frame<JOURNAL_FRAMES) dprintf(r->journal,"panel frame=%u samples=%u slots=%#x full=%u\n",
+                               frame,r->panel_imports,r->frame_slots,r->full_panels);
     } else if (r->sketch) {
         // SF holds the sampled buffer through this synchronous HWC present.
         // Activity frames have an independent input sequence and may repeat.
@@ -345,11 +391,14 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
             expected=(expected ^ pixel)*1099511628211ull;
         }
     }
-    if (!composite && hash!=expected) LOG("mismatch frame=%u slot=%u hash=%llx want=%llx",frame,p.info.slot,(unsigned long long)hash,(unsigned long long)expected);
-    if (!r->live || !frame || (r->apk && frame<512)) dprintf(r->journal,"HWC frame=%u slot=%u latch=%lld hash=%llx\n",
+    // Cached posts were checked against the last sealed hash by direct_repost.
+    bool pixels_ok = cached || composite || hash == expected;
+    if (!pixels_ok) LOG("mismatch frame=%u slot=%u hash=%llx want=%llx",frame,p.info.slot,(unsigned long long)hash,(unsigned long long)expected);
+    if (!r->live || !frame || (r->apk && frame<JOURNAL_FRAMES)) dprintf(r->journal,"HWC frame=%u slot=%u latch=%lld hash=%llx\n",
             frame,p.info.slot,(long long)direct_latch(display),(unsigned long long)hash);
+    r->frame_slots = r->panel_imports = r->full_panels = 0;
     Packet reply = {.type=COMPLETE,.sequence=frame,.info.slot=p.info.slot};
-    return (composite || hash==expected) && send_packet(hwc,&reply,NULL,0);
+    return pixels_ok && send_packet(hwc,&reply,NULL,0);
 }
 
 static bool render(Run *r,DirectDisplay *display) {
@@ -371,6 +420,7 @@ static bool render(Run *r,DirectDisplay *display) {
         if (p[5].revents) {
             uint8_t state = 0;
             bool destroyed = recv(p[5].fd,&state,1,MSG_DONTWAIT|MSG_TRUNC)==1 && state==6;
+            dprintf(r->journal,"windows allocated=%u retired=%u spills=%u\n",r->allocated,r->retired,r->spills);
             dprintf(r->journal,"activity closed frames=%u inputs=%u destroyed=%d reason=%s\n",
                     frame,r->input_seq,destroyed,r->stopped ? "surface" : "guest");
             return destroyed;
@@ -419,6 +469,7 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_MainActivity_run(
         JNIEnv *env,jobject self,jobject surface,jstring root,jboolean sketch,jboolean live,jboolean apk) {
     Run r = {.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
     memset(r.pair,-1,sizeof(r.pair));
+    memset(r.leases,-1,sizeof(r.leases));
     bool ok=false;
     ANativeWindow *window=ANativeWindow_fromSurface(env,surface);
     DirectDisplay *display=NULL;
@@ -463,7 +514,7 @@ done:
     if (r.prop>=0) close(r.prop);
     if (r.root) (*env)->ReleaseStringUTFChars(env,root,r.root);
     local_render_close();
-    for (unsigned i=0;i<WINDOW_COUNT;++i) if (r.windows[i]) AHardwareBuffer_release(r.windows[i]);
+    for (unsigned i=0;i<WINDOW_COUNT;++i) drop_window(&r,i);
     direct_close(display);
     if (window) ANativeWindow_release(window);
     return ok;

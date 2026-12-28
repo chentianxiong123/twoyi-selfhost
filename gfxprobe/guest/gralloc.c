@@ -1,6 +1,5 @@
 // Android gralloc0 adapter for a bounded pool loaned by the display host.
-// An allocation consumes a slot once: freeing an allocator-side handle after
-// HIDL export does not mean its remote copies have been released.
+// An exported window keeps its host loan until all remote copies close.
 #define _GNU_SOURCE
 #include <hardware/gralloc.h>
 #include <errno.h>
@@ -13,12 +12,10 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
-#include "frame_protocol.h"
+#include "window_handle.h"
 
 static int decode(buffer_handle_t h, ClientHandle *out) {
-    _Static_assert(sizeof(native_handle_t) == 12 && sizeof(ClientHandle) == 36, "handle ABI");
-    if (!h || h->version != 12 || h->numFds != 1 || h->numInts != 5) return -EINVAL;
-    memcpy(out, h, sizeof(*out));
+    if (!unpack_graphic_handle(h,out)) return -EINVAL;
     BufferInfo b = out->info;
     struct stat st;
 #ifdef AC_OFFLINE_SHM
@@ -28,14 +25,14 @@ static int decode(buffer_handle_t h, ClientHandle *out) {
     bool base = b.slot < SLOT_COUNT;
 #ifdef AC_LOCAL_WINDOW
     if (b.slot == PANEL_SLOT && panel_size(b.width,b.height) && b.stride == b.width &&
-        b.format == FORMAT_RGBA8888 && !fstat(out->fd,&st) && st.st_size == (off_t)b.width*b.height*4) return 0;
+        window_format(b.format) && !fstat(out->fd,&st) && st.st_size == (off_t)b.width*b.height*4) return 0;
     if (window_slot(b.slot)) base = true;
     else if (!base) return -EINVAL;
 #else
     if (b.slot >= POOL_SIZE) return -EINVAL;
 #endif
     if (b.width != (base ? WIDTH : OVERLAY_W) ||
-        b.height != (base ? HEIGHT : OVERLAY_H) || b.format != FORMAT_RGBA8888 ||
+        b.height != (base ? HEIGHT : OVERLAY_H) || (window_slot(b.slot) ? !window_format(b.format) : b.format != FORMAT_RGBA8888) ||
         b.stride < b.width || b.stride > 16384 || fstat(out->fd, &st) ||
         st.st_size < (off_t)b.stride * b.height * 4) return -EINVAL;
     return 0;
@@ -49,7 +46,7 @@ static int check(const gralloc_module_t *m, buffer_handle_t h) {
 
 static int transport(const gralloc_module_t *m, buffer_handle_t h, uint32_t *fds, uint32_t *ints) {
     if (!fds || !ints || check(m, h)) return -EINVAL;
-    *fds = 1; *ints = 5;
+    *fds = h->numFds; *ints = 5;
     return 0;
 }
 
@@ -58,7 +55,7 @@ static int validate(const gralloc_module_t *m, buffer_handle_t h, uint32_t w, ui
     (void)m;
     ClientHandle b;
     if (decode(h, &b) || (usage & GRALLOC_USAGE_PROTECTED) || w != b.info.width ||
-        height != b.info.height || format != FORMAT_RGBA8888 || stride != b.info.stride) return -EINVAL;
+        height != b.info.height || (unsigned)format != b.info.format || stride != b.info.stride) return -EINVAL;
     return 0;
 }
 
@@ -135,38 +132,46 @@ static int unlock_buffer(const gralloc_module_t *m, buffer_handle_t h) {
     return rc;
 }
 
+#ifdef AC_OFFLINE_SHM
+static int private_buffer(bool panel, int w, int height, int format, buffer_handle_t *out, int *stride) {
+    int fd = memfd_create(panel ? "sf-panel" : "re-private", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+    if (fd < 0) return -errno;
+    ClientHandle *h = malloc(sizeof(*h));
+    if (!h || ftruncate(fd, w*height*4) ||
+        (panel && fcntl(fd,F_ADD_SEALS,F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL))) {
+        close(fd); free(h); return -ENOMEM;
+    }
+    *h = (ClientHandle){sizeof(native_handle_t), 1, 5, fd, {panel ? PANEL_SLOT : UINT32_MAX, w, height, w, format}};
+    *out = (buffer_handle_t)h;
+    *stride = w;
+    return 0;
+}
+#endif
+
 static int allocate(alloc_device_t *dev, int w, int height, int format, int usage,
                     buffer_handle_t *out, int *stride) {
     (void)dev;
+    bool supported_format = format == FORMAT_RGBA8888;
 #ifdef AC_OFFLINE_SHM
 #ifdef AC_LOCAL_WINDOW
     bool window = (usage & GRALLOC_USAGE_SW_WRITE_MASK) && !(usage & GRALLOC_USAGE_HW_FB);
+    if (window) supported_format = window_format(format);
     bool panel = window && (w != WIDTH || height != HEIGHT) && panel_size(w,height);
 #else
     bool panel = false;
 #endif
     // RenderEngine placeholder and small scene inputs are private allocations.
     // Never consume (or impersonate) a presentable slot for it.
-    if ((panel || (w > 0 && w <= 64 && height > 0 && height <= 64)) && format == FORMAT_RGBA8888 && out && stride &&
+    if ((panel || (w > 0 && w <= 64 && height > 0 && height <= 64)) && supported_format && out && stride &&
         !(usage & GRALLOC_USAGE_PROTECTED)) {
-        int fd = memfd_create(panel ? "sf-panel" : "re-private", MFD_CLOEXEC | MFD_ALLOW_SEALING);
-        if (fd < 0) return -errno;
-        ClientHandle *h = malloc(sizeof(*h));
-        if (!h || ftruncate(fd, w*height*4) ||
-            (panel && fcntl(fd,F_ADD_SEALS,F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL))) {
-            close(fd); free(h); return -ENOMEM;
-        }
-        *h = (ClientHandle){sizeof(native_handle_t), 1, 5, fd, {panel ? PANEL_SLOT : UINT32_MAX, w, height, w, FORMAT_RGBA8888}};
-        *out = (buffer_handle_t)h;
-        *stride = w;
-        return 0;
+        return private_buffer(panel,w,height,format,out,stride);
     }
 #endif
     bool supported = w == WIDTH && height == HEIGHT;
 #ifdef AC_FRAME_ALLOCATOR
     supported |= w == OVERLAY_W && height == OVERLAY_H;
 #endif
-    if (!supported || format != FORMAT_RGBA8888 ||
+    if (!supported || !supported_format ||
         (usage & GRALLOC_USAGE_PROTECTED) || !out || !stride) return -EINVAL;
     const char *s = getenv("AC_ALLOCATOR_FD");
     if (!s || !*s) return -ENODEV;
@@ -174,38 +179,48 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
     long fd = strtol(s, &end, 10);
     if (*end || fd < 0 || fd > INT_MAX) return -EINVAL;
     Packet p;
+    int expected = 1;
     int fds[MAX_FDS];
 #ifdef AC_LOCAL_WINDOW
     // Consumer framebuffer targets and producer windows may have identical
     // dimensions. A CPU-locked window needs a real, coherent sampled dma-buf.
-    Packet request = {.type = window ? ALLOC_WINDOW : ALLOC_TARGET};
+    Packet request = {.type = window ? ALLOC_WINDOW : ALLOC_TARGET, .info.format=format};
     static pthread_mutex_t loans = PTHREAD_MUTEX_INITIALIZER;
     pthread_mutex_lock(&loans);
     int count = send_packet((int)fd, &request, NULL, 0) ? receive_packet((int)fd, &p, fds) : -1;
     pthread_mutex_unlock(&loans);
+    // All direct slots may still be held by live windows. Only software
+    // producers may fall back to a private size-sealed buffer.
+    if (window && !count && p.type == ALLOC_PANEL) return private_buffer(true,w,height,format,out,stride);
+    if (window) expected = 2;
     unsigned type = window ? BUFFER : SHARED_MEMORY;
-    if (count == 1 && (window ? !window_slot(p.info.slot) : p.info.slot >= SLOT_COUNT)) {
-        close(fds[0]); return -EINVAL;
+    if (count == expected && (window ? !window_slot(p.info.slot) : p.info.slot >= SLOT_COUNT)) {
+        for (int i = 0; i < count; ++i) close(fds[i]);
+        return -EINVAL;
     }
 #else
     int count = receive_packet((int)fd, &p, fds);
     unsigned type = offline() ? SHARED_MEMORY : BUFFER;
 #endif
-    if (count != 1 || p.type != type || p.info.width != (unsigned)w ||
+    if (count != expected || p.type != type || p.info.format != (unsigned)format || p.info.width != (unsigned)w ||
         p.info.height != (unsigned)height) {
         for (int i = 0; i < count; ++i) close(fds[i]);
         return -ENOMEM;
     }
-    // This module owns its fixed native_handle allocation, including free().
-    // Do not depend on the platform-private libcutils in an NDK-only guest.
-    native_handle_t *h = malloc(sizeof(ClientHandle));
-    if (!h) { close(fds[0]); return -ENOMEM; }
-    h->version = sizeof(*h);
-    h->numFds = 1;
-    h->numInts = 5;
-    h->data[0] = fds[0];
-    memcpy(h->data + 1, &p.info, sizeof(p.info));
-    if (check(NULL, h)) { close(fds[0]); free(h); return -EINVAL; }
+    native_handle_t *h = malloc(sizeof(*h) + count*sizeof(int) + sizeof(p.info));
+    if (h) {
+        h->version = sizeof(*h);
+        h->numFds = count;
+        h->numInts = 5;
+        memcpy(h->data, fds, count*sizeof(int));
+        memcpy(h->data + count, &p.info, sizeof(p.info));
+    }
+    if (!h || check(NULL, h)) {
+        int error = h ? -EINVAL : -ENOMEM;
+        for (int i = 0; i < count; ++i) close(fds[i]);
+        free(h);
+        return error;
+    }
     *out = h;
     *stride = p.info.stride;
     return 0;
@@ -214,7 +229,8 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
 static int release(alloc_device_t *dev, buffer_handle_t h) {
     (void)dev;
     if (!h) return -EINVAL;
-    int rc = close(h->data[0]) ? -errno : 0;
+    int rc = 0;
+    for (int i = 0; i < h->numFds; ++i) if (close(h->data[i])) rc = -errno;
     free((void *)h);
     return rc;
 }

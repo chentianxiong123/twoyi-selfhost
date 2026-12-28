@@ -3,7 +3,7 @@
 #include "../guest/render_wire.h"
 
 void render_reset(void);
-bool render_import_external(unsigned w, unsigned h, const void *pixels);
+bool render_import_external(unsigned w, unsigned h, const void *pixels, bool opaque);
 bool render_gles(RenderMessage *m);
 #ifdef __ANDROID__
 #include <android/hardware_buffer.h>
