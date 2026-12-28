@@ -51,9 +51,7 @@ DirectDisplay *direct_open(ANativeWindow *window) {
     if (sem_init(&d->done, 0, 0)) { free(d); return NULL; }
     atomic_init(&d->refs, 1);
     d->drawing = d->sealed = d->visible = d->present = d->release = -1;
-    d->dest = (ARect){0, 0, ANativeWindow_getWidth(window), ANativeWindow_getHeight(window)};
-    d->layer = ASurfaceControl_createFromWindow(window, "AndroidContainer.RenderEngine");
-    if (!d->layer) { direct_close(d); return NULL; }
+    if (window && !direct_set_window(d, window)) { direct_close(d); return NULL; }
     AHardwareBuffer_Desc desc = {.width = WIDTH, .height = HEIGHT, .layers = 1,
         .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
         .usage = AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
@@ -110,21 +108,9 @@ static void completed(void *data, ASurfaceTransactionStats *stats) {
     direct_close(d);
 }
 
-static bool post(DirectDisplay *d, RenderMessage *m, bool cached) {
-    unsigned n = m->a[0], slot = m->a[1];
-    uint64_t hash;
-    if (n != d->sequence || slot >= SLOT_COUNT || d->drawing >= 0 || (int)slot == d->visible) return false;
-    if (cached ? (d->sealed >= 0 || !d->cached[slot]) : (int)slot != d->sealed) return false;
-    if (!direct_checksum(d->buffers[slot], &hash) || (cached && hash != d->hashes[slot])) return false;
-    ASurfaceTransaction *tx = ASurfaceTransaction_create();
-    if (!tx) return false;
-    ASurfaceTransaction_setBuffer(tx, d->layer, d->buffers[slot], -1);
-    if (!n) {
-        ARect src = {0, 0, WIDTH, HEIGHT};
-        ASurfaceTransaction_setGeometry(tx, d->layer, &src, &d->dest, 0);
-        ASurfaceTransaction_setZOrder(tx, d->layer, 1);
-        ASurfaceTransaction_setVisibility(tx, d->layer, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
-    }
+// One transaction in flight. A timed-out transaction keeps its display reference;
+// its caller must terminate the session, never substitute a new layer underneath it.
+static bool commit(DirectDisplay *d, ASurfaceTransaction *tx, bool removing) {
     int64_t last = d->latch;
     atomic_fetch_add(&d->refs, 1);
     ASurfaceTransaction_setOnComplete(tx, d, completed);
@@ -134,22 +120,68 @@ static bool post(DirectDisplay *d, RenderMessage *m, bool cached) {
     clock_gettime(CLOCK_MONOTONIC, &deadline);
     deadline.tv_sec += 3;
     if (TEMP_FAILURE_RETRY(sem_timedwait_monotonic_np(&d->done, &deadline))) return false;
-    bool presented = d->present >= 0 && wait_and_close(d->present);
+    bool presented = d->present >= 0 ? wait_and_close(d->present) : removing;
     bool released = wait_and_close(d->release);
     d->present = d->release = -1;
-    if (!presented || !released || d->latch <= last) return false;
+    return presented && released && (removing || d->latch > last);
+}
+
+static bool show(DirectDisplay *d, unsigned slot, bool configure) {
+    ASurfaceTransaction *tx = ASurfaceTransaction_create();
+    if (!tx) return false;
+    ASurfaceTransaction_setBuffer(tx, d->layer, d->buffers[slot], -1);
+    if (configure) {
+        ARect src = {0, 0, WIDTH, HEIGHT};
+        ASurfaceTransaction_setGeometry(tx, d->layer, &src, &d->dest, 0);
+        ASurfaceTransaction_setZOrder(tx, d->layer, 1);
+        ASurfaceTransaction_setVisibility(tx, d->layer, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
+    }
+    return commit(d, tx, false);
+}
+
+// Only the render thread changes the layer. Retire the old consumer before
+// permitting offscreen renders to reuse its front buffer. A reattach presents
+// the last complete slot without consuming a guest HWC sequence number.
+bool direct_set_window(DirectDisplay *d, ANativeWindow *window) {
+    if (d->layer) {
+        if (d->visible >= 0) {
+            ASurfaceTransaction *tx = ASurfaceTransaction_create();
+            if (!tx) return false;
+            ASurfaceTransaction_reparent(tx, d->layer, NULL);
+            if (!commit(d, tx, true)) return false;
+        }
+        ASurfaceControl_release(d->layer);
+        d->layer = NULL;
+    }
+    if (!window) return true;
+    d->dest = (ARect){0, 0, ANativeWindow_getWidth(window), ANativeWindow_getHeight(window)};
+    d->layer = ASurfaceControl_createFromWindow(window, "AndroidContainer.RenderEngine");
+    if (!d->layer) return false;
+    if (d->visible < 0) return true;
+    uint64_t hash;
+    return direct_checksum(d->buffers[d->visible], &hash) && hash == d->hashes[d->visible] &&
+           show(d, d->visible, true);
+}
+
+static bool post(DirectDisplay *d, RenderMessage *m, bool cached) {
+    unsigned n = m->a[0], slot = m->a[1];
+    uint64_t hash;
+    if (n != d->sequence || slot >= SLOT_COUNT || d->drawing >= 0 || (int)slot == d->visible) return false;
+    if (cached ? (d->sealed >= 0 || !d->cached[slot]) : (int)slot != d->sealed) return false;
+    if (!direct_checksum(d->buffers[slot], &hash) || (cached && hash != d->hashes[slot])) return false;
+    if (d->layer && !show(d, slot, !n)) return false;
     d->cached[slot] = true;
     d->hashes[slot] = hash;
     d->visible = slot;
     d->sealed = -1;
     ++d->sequence;
     memcpy(m->a+2, &hash, sizeof(hash));
-    __android_log_print(ANDROID_LOG_INFO, "ACRender", "HWC frame=%u slot=%u latch=%lld hash=%llx",
-                        n, slot, (long long)d->latch, (unsigned long long)hash);
+    __android_log_print(ANDROID_LOG_INFO, "ACRender", "%s frame=%u slot=%u latch=%lld hash=%llx",
+                        d->layer ? "HWC" : "offscreen", n, slot, (long long)direct_latch(d), (unsigned long long)hash);
     return true;
 }
 
-int64_t direct_latch(const DirectDisplay *d) { return d->latch; }
+int64_t direct_latch(const DirectDisplay *d) { return d->layer ? d->latch : 0; }
 
 bool direct_command(DirectDisplay *d, RenderMessage *m) {
     if (!d || m->size) return false;

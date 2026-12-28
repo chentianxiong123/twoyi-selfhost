@@ -29,9 +29,17 @@ public final class SecondActivity extends Activity {
         page.setBackgroundColor(0xff18385d);
         page.setText("全屏窗口 " + depth + "\n点击切换颜色");
         page.setOnClickListener(v -> {
+            page.setOnLongClickListener(null);
             page.setBackgroundColor(0xff146056);
             page.setText("全屏窗口 " + depth + "\n点击再开一层，返回关闭");
             page.setOnClickListener(next -> showPage(depth + 1));
+        });
+        // A delayed update lets the display disconnect while the guest stays live.
+        page.setOnLongClickListener(v -> {
+            v.postDelayed(() -> {
+                if (dialog.isShowing()) page.performClick();
+            }, 2500);
+            return true;
         });
         dialog.setContentView(page);
         dialog.getWindow().clearFlags(LayoutParams.FLAG_DIM_BEHIND);

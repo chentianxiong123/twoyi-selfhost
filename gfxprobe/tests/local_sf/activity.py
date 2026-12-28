@@ -1,6 +1,7 @@
 """Stage a trusted, signed single APK for the private Android 13 Activity runner."""
 import argparse
 import hashlib
+import io
 import os
 from pathlib import Path
 import re
@@ -113,6 +114,56 @@ def verify():
         adb('shell', 'input', 'tap', str(left + round(x*width/480)), str(top + round(y*height/800)))
         time.sleep(.18)
 
+    def screen():
+        from PIL import Image
+        focused()
+        data = subprocess.check_output(['adb', '-s', args.serial, 'exec-out', 'screencap', '-p'], timeout=10)
+        crop = Image.open(io.BytesIO(data)).crop((left, top, left+width, top+height)).convert('RGB')
+        check(crop.convert('L').getextrema()[1] > 40, 'Empty host viewport')
+        return hashlib.sha256(crop.tobytes()).hexdigest()
+
+    def reconnect(expected, delayed_screen=None):
+        before = screen()
+        if delayed_screen:
+            focused()
+            x, y = str(left + width//2), str(top + height//2)
+            adb('shell', 'input', 'motionevent', 'DOWN', x, y)
+            time.sleep(.85)
+            focused()
+            adb('shell', 'input', 'motionevent', 'UP', x, y)
+        pids = set(adb('shell', 'pidof', HOST).split())
+        check(len(pids) == 8, 'Missing guest before HOME')
+        journal = private('presents')
+        focused()
+        adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+        for _ in range(30):
+            if 'display detached ' in private('presents')[len(journal):]:
+                break
+            time.sleep(.15)
+        else:
+            raise SystemExit('HOME did not detach the display')
+        check(not in_runner(), 'Runner still focused after HOME')
+        time.sleep(5.5)  # longer than the HWC request timeout
+        check(pids == set(adb('shell', 'pidof', HOST).split()), 'Guest exited while detached')
+        if delayed_screen:
+            offscreen = private('presents')[len(journal):].split('display detached ', 1)[-1]
+            check(re.search(r'offscreen frame=\d+ slot=\d+ latch=0 hash=' + expected, offscreen),
+                  'Expected a new guest frame while detached: ' + offscreen[-300:])
+        adb('shell', 'am', 'start', '-W', '--activity-single-top', '-a', 'android.intent.action.MAIN',
+            '-c', 'android.intent.category.LAUNCHER', '-n', HOST + '/.MainActivity')
+        for _ in range(30):
+            delta = private('presents')[len(journal):]
+            if in_runner() and re.search(r'display attached generation=\d+ frames=\d+ latch=[1-9]\d*', delta):
+                break
+            time.sleep(.15)
+        else:
+            raise SystemExit('No completed reattach transaction')
+        stable_hash(expected)
+        check(pids == set(adb('shell', 'pidof', HOST).split()), 'Session relaunched on return')
+        actual = screen()
+        check(actual == (delayed_screen or before), 'Restored viewport does not match the expected screen')
+        print('HOME / resume: same 8 PIDs, verified screen', actual[:16], delta.strip()[-240:])
+
     if args.verify_fossify:
         check('SplashActivity.Green' in log and 'redirect to' in log, 'Missing launcher redirect')
         main = re.search(r'resumed state=3 (org\.fossify\.math\.activities\.MainActivity@\w+)', log)
@@ -140,6 +191,7 @@ def verify():
               'Appearance did not cover Settings')
         tap(150,425)
         font = stable_hash('4753c3538df4cbf2')
+        reconnect(font)
         back()
         check(stable_hash() == appearance, 'BACK did not dismiss just the dialog')
         tap(150,425)
@@ -200,13 +252,22 @@ def verify():
     for depth, pair in enumerate(dialogs, 1):
         open_and_touch(pair)
         print('Full-screen dialog:', depth, *pair)
+        if depth == 1:
+            changed_screen = screen()
+        if depth == 5:
+            reconnect(pair[1])
     for _, updated in reversed(dialogs[:-1]):
         back()
         stable_hash(updated)
     back()
     stable_hash(second)
-    for _ in range(3):
-        open_and_touch(dialogs[0])
+    for attempt in range(3):
+        if attempt == 0:
+            tap(240,400)
+            stable_hash(dialogs[0][0])
+            reconnect(dialogs[0][1], changed_screen)
+        else:
+            open_and_touch(dialogs[0])
         back()
         stable_hash(second)
     trace = private('5')
@@ -222,18 +283,24 @@ def verify():
     tap(405,735)
     time.sleep(1)
     log = private('presents')
-    frames = re.findall(r'HWC frame=(\d+) slot=(\d+) latch=(\d+) hash=(\w+)', log)
+    frames = re.findall(r'(HWC|offscreen) frame=(\d+) slot=(\d+) latch=(\d+) hash=(\w+)', log)
     check(frames and frames[-1][-1] == 'ac88443da07a6d2e' and len({f[-1] for f in frames}) > 4,
           'Unexpected initial or final calculator image; inspect presents.log')
-    check(all(int(n) == i and (not i or int(latch) > int(frames[i-1][2]))
-              for i, (n, slot, latch, digest) in enumerate(frames)), 'Missing or unordered presents')
+    last_latch = 0
+    for i, (kind, n, slot, latch, digest) in enumerate(frames):
+        check(int(n) == i, 'Missing guest frame')
+        if kind == 'offscreen':
+            check(latch == '0', 'Detached frame reported as displayed')
+        else:
+            check(int(latch) > last_latch, 'Missing or unordered presents')
+            last_latch = int(latch)
     time.sleep(.6)
     check(private('presents') == log, 'Did not observe idle display')
     check(re.search(r'panel frame=\d+ samples=1 slots=0 full=1', log),
           'No frame sampled an independent full-screen fallback buffer')
     print('SF cached presents:', log.count('cached frame='))
     print('7 + 8 = 15, first and last presents:', frames[0], frames[-1])
-    quit_guest(52)  # Five calculator taps, 16 dialog taps and ten BACK events.
+    quit_guest(52)  # Five calculator taps, 16 dialog presses and ten BACK events.
     journal = private('presents')
     check(f'activity closed frames={len(frames)} ' in journal, 'Present journal incomplete at teardown')
     stats = re.search(r'windows allocated=(\d+) retired=(\d+) spills=(\d+)', journal)
@@ -269,6 +336,10 @@ def run():
 
 def launch():
     adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
+    for _ in range(20):
+        if 'mScreenOnFully=true' in adb('shell', 'dumpsys', 'window', 'policy'):
+            break
+        time.sleep(.1)
     print(adb('shell', 'am', 'start', '-S', '-W', '-a', 'android.intent.action.MAIN', '-c',
               'android.intent.category.LAUNCHER', '-n', HOST + '/.MainActivity', '--ez', 'bundled', str(args.bundled).lower(),
               '--ez', 'verify', str(args.verify or args.verify_fossify).lower()).strip())

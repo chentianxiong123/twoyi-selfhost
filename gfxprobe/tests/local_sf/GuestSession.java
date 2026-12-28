@@ -1,0 +1,256 @@
+package io.androidcontainer.localsf;
+
+import android.content.ContextWrapper;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.*;
+import java.io.*;
+import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.zip.*;
+
+/** The worker owns the guest and GPU resources. Only its current UI may replace the display. */
+final class GuestSession extends ContextWrapper {
+    static { System.loadLibrary("localsf"); }
+    private static native boolean rememberMainStack();
+    private static native long acquireWindow(Surface surface);
+    private native boolean run(String root, boolean sketch, boolean live, boolean activity);
+    private static final AtomicBoolean running = new AtomicBoolean();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ArrayDeque<int[]> touches = new ArrayDeque<>();
+    private final boolean live, sketch, activity, bundled;
+    private final String targetPackage;
+    private MainActivity owner;
+    private SurfaceView display;
+    private long generation;
+    private boolean started, finished, success, firstFrame, verifyTouch, windowChanged, gestureActive;
+    private volatile boolean closed;
+    private int pointer = -1;
+    private String viewport;
+
+    GuestSession(MainActivity host, boolean live, boolean activity, boolean bundled) {
+        super(host.getApplicationContext());
+        Intent intent = host.getIntent();
+        this.live = live;
+        this.activity = activity;
+        this.bundled = bundled;
+        sketch = live || intent.getBooleanExtra("sketch", false);
+        verifyTouch = intent.getBooleanExtra("verifyTouch", false);
+        targetPackage = intent.getStringExtra("package");
+    }
+
+    synchronized void bind(MainActivity host) {
+        owner = host;
+        if (finished) host.ended(success, firstFrame);
+        else if (firstFrame) host.ready();
+    }
+
+    synchronized void unbind(MainActivity host, boolean changing) {
+        if (host != owner) return;
+        detach(host, generation);
+        owner = null;
+        if (!changing) closed = true;
+        notifyAll();
+    }
+
+    synchronized long attach(MainActivity host, SurfaceView view) {
+        if (host != owner || closed || finished) return 0;
+        display = view;
+        windowChanged = true;
+        ++generation;
+        int[] xy = new int[2];
+        view.getLocationOnScreen(xy);
+        viewport = "viewport=" + xy[0] + "," + xy[1] + "," + view.getWidth() + "," + view.getHeight();
+        start();
+        return generation;
+    }
+
+    synchronized void detach(MainActivity host, long expected) {
+        if (host != owner || generation != expected || display == null) return;
+        display = null;
+        windowChanged = true;
+        touches.clear();
+        // A DOWN already delivered to the guest must not survive losing input focus.
+        if (gestureActive) touches.addLast(new int[]{MotionEvent.ACTION_CANCEL, 0, 0});
+        pointer = -1;
+        if (!activity) closed = true;
+        notifyAll();
+    }
+
+    // Called only on the render thread. Coalesce rapid replacements before consuming
+    // them. Pin the native window under the same lock as detach, never during GPU waits.
+    private synchronized long pollWindow() {
+        if (!windowChanged) return -1;
+        windowChanged = false;
+        if (display == null) return 0;
+        Surface surface = display.getHolder().getSurface();
+        return surface.isValid() ? acquireWindow(surface) : 0;
+    }
+
+    synchronized boolean back(MainActivity host) {
+        if (host != owner || !activity || closed || !started || finished) return false;
+        touches.addLast(new int[]{4, 0, 0});
+        return true;
+    }
+
+    synchronized boolean touch(View v, MotionEvent e) {
+        if (v != display || closed || finished) return true;
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) pointer = e.getPointerId(0);
+        if (pointer < 0 || action == MotionEvent.ACTION_POINTER_DOWN) return true;
+        if (action == MotionEvent.ACTION_POINTER_UP) {
+            if (e.getPointerId(e.getActionIndex()) != pointer) return true;
+            action = MotionEvent.ACTION_UP;
+        }
+        int i = e.findPointerIndex(pointer);
+        if (i < 0 || action > MotionEvent.ACTION_CANCEL) return true;
+        int x = Math.max(0, Math.min(479, (int)(e.getX(i) * 480 / v.getWidth())));
+        int y = Math.max(0, Math.min(799, (int)(e.getY(i) * 800 / v.getHeight())));
+        // Keep transitions, but collapse high-frequency move samples between frames.
+        if (action == MotionEvent.ACTION_MOVE && !touches.isEmpty() &&
+                touches.getLast()[0] == MotionEvent.ACTION_MOVE) touches.removeLast();
+        if (touches.size() >= 32) {
+            touches.clear();
+            action = MotionEvent.ACTION_CANCEL;
+        }
+        touches.addLast(new int[]{action, x, y});
+        notifyAll();
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) pointer = -1;
+        return true;
+    }
+
+    private synchronized int[] pollTouch() {
+        if (activity && !firstFrame) {
+            firstFrame = true;
+            ui.post(() -> { if (owner != null && !finished) owner.ready(); });
+        }
+        if (verifyTouch && display != null) {
+            verifyTouch = false;
+            SurfaceView view = display;
+            ui.post(() -> {
+                if (view != display) return;
+                long start = SystemClock.uptimeMillis();
+                for (int[] p : new int[][]{{0,1,1}, {2,3,2}, {1,2,3}, {0,0,0}, {3,0,0}}) {
+                    MotionEvent e = MotionEvent.obtain(start, SystemClock.uptimeMillis(), p[0],
+                            view.getWidth() * p[1] / 4f, view.getHeight() * p[2] / 4f, 0);
+                    try { view.dispatchTouchEvent(e); } finally { e.recycle(); }
+                }
+            });
+        }
+        if (live && !activity && !closed && touches.isEmpty()) {
+            try { wait(200); } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                closed = true;
+            }
+        }
+        if (closed && live) return new int[0];
+        int[] event = touches.pollFirst();
+        if (event != null && event[0] != 4)
+            gestureActive = event[0] == MotionEvent.ACTION_DOWN || event[0] == MotionEvent.ACTION_MOVE;
+        return event;
+    }
+
+    private synchronized void start() {
+        if (started || closed || display == null) return;
+        if (!running.compareAndSet(false, true)) {
+            ui.postDelayed(this::start, 150);
+            return;
+        }
+        if (!rememberMainStack()) {
+            running.set(false);
+            ended(false);
+            return;
+        }
+        started = true;
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                File root = prepare();
+                if (closed) return;
+                if (activity) try (PrintWriter out = new PrintWriter(new File(root, "data/viewport.log"))) {
+                    synchronized (this) { out.println(viewport); }
+                }
+                Log.i("ACLocal", "root=" + root + " uid=" + android.os.Process.myUid());
+                ok = run(root.getPath(), sketch, live, activity);
+                Log.i("ACLocal", ok ? "PASS local SF" : "FAIL local SF");
+            } catch (Exception e) {
+                Log.e("ACLocal", "FAIL prepare", e);
+            } finally {
+                running.set(false);
+                boolean result = ok;
+                ui.post(() -> ended(result));
+            }
+        }, "LocalSF").start();
+    }
+
+    private synchronized void ended(boolean ok) {
+        finished = true;
+        success = ok;
+        if (owner != null && !closed) owner.ended(ok, firstFrame);
+    }
+
+    private File prepare() throws IOException {
+        File root = new File(getFilesDir(), "r");
+        // Preserve app files in place, even if the process dies mid-extraction.
+        // Do not follow links or walk the retained application trees.
+        Path homes = new File(root, "data/user").toPath();
+        if (root.exists()) Files.walkFileTree(root.toPath(), new SimpleFileVisitor<Path>() {
+            @Override public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                return dir.equals(homes) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+            }
+            @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                Files.delete(file); return FileVisitResult.CONTINUE;
+            }
+            @Override public FileVisitResult postVisitDirectory(Path dir, IOException error) throws IOException {
+                if (error != null) throw error;
+                if (!homes.startsWith(dir)) Files.delete(dir);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        for (String dir : new String[]{"dev/socket", "dev/vbinder", "dev/hwbinder", "tmp", "data/anr", "data/dalvik-cache/arm64", "data/misc/apexdata/com.android.art/dalvik-cache/arm64"})
+            if (!new File(root, dir).mkdirs()) throw new IOException(dir);
+        // The debug runner stages this archive once via run-as. No arbitrary
+        // root or executable name is accepted from an activity intent.
+        try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(
+                bundled ? getAssets().open("local-sf.zip") : openFileInput("local-sf.zip")))) {
+            byte[] block = new byte[65536];
+            ZipEntry item;
+            while ((item = zip.getNextEntry()) != null) {
+                File file = new File(root, item.getName());
+                if (!file.getCanonicalPath().startsWith(root.getCanonicalPath()+"/")) throw new IOException("bad name");
+                File dir = file.getParentFile();
+                if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException(dir.toString());
+                try (OutputStream out = new FileOutputStream(file)) {
+                    int n;
+                    while ((n = zip.read(block)) > 0) out.write(block, 0, n);
+                }
+                if (!file.setReadOnly()) throw new IOException("chmod " + file);
+            }
+        }
+        if (activity) {
+            for (String file : new String[]{"runner.apk", "target.apk"}) {
+                File dest = new File(root, "data/" + file);
+                String pkg = targetPackage;
+                if (file.equals("target.apk") && pkg != null) {
+                    if (!pkg.matches("[a-zA-Z0-9_.]+")) throw new IOException("bad package");
+                    Files.copy(new File(getFilesDir(), "apps/" + pkg + ".apk").toPath(), dest.toPath());
+                } else if (bundled) {
+                    try (InputStream in = getAssets().open(file.equals("target.apk") ? "calculator.apk" : file)) {
+                        Files.copy(in, dest.toPath());
+                    }
+                } else Files.copy(new File(getFilesDir(), file).toPath(), dest.toPath());
+                if (!dest.setReadOnly()) throw new IOException(file);
+            }
+            android.content.pm.PackageInfo target = HomeActivity.inspect(getPackageManager(), new File(root, "data/target.apk"));
+            String profile = HomeActivity.profile(target);
+            Files.createDirectories(homes.resolve("0").resolve(profile).resolve(target.packageName));
+            Files.write(new File(root, "data/profile").toPath(), profile.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        }
+        return root;
+    }
+}

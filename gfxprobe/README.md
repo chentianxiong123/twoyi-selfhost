@@ -59,7 +59,11 @@ python3 tests/local_sf/activity.py "$serial" --reuse-runtime
 
 `--verify` 输入 `7 +`，点「计算器」标题进入 B，叠加五层不透明全屏 Dialog，每层点击变色，逐层 BACK 后再开关三次，返回同一个 A 后输入 `8 =`。检查切页前后的画面、最终结果、空闲停帧、返回销毁和子进程回收。哈希绑定此样本、资源与字体。运行包和两个独立签名 APK 留在宿主应用私有目录，桌面启动无需电脑。开发模式下 `--reuse-runtime` 保留宿主和镜像，每次仍更新启动器和目标 APK。打包模式下它保留已安装的完整 APK。原版 Fossify 回归可用 `--reuse-runtime --verify-fossify --apk ./fossify.apk`。`apksigner verify` 只验证签名完整性；目标与宿主共享 UID，限可信程序。冷启动保留按签名和包名划分的应用数据。
 
-客体 `app_process64` 的 CLASSPATH 只含 `/data/runner.apk`。`PackageParser` 从 `/data/target.apk` 找到导出的 MAIN/LAUNCHER，`LoadedApk`、`Application`、`ActivityThread.performLaunchActivity`、`handleStartActivity` 和 `performResumeActivity` 运行在客体 ART。窗口通过 `WindowlessWindowManager`、`ViewRootImpl` 和 `Looper` 自行布局并软件绘制，客体 SF 经自研图形桥在 Adreno 上合成。输入线程独立接收单指事件，主线程分发到 `Activity.dispatchTouchEvent`，无须每次触摸恰好对应一帧。客体在同一窗口内切换全屏 Activity，保留停止页面的视图与实例。宿主 Surface 销毁或客体关闭最后一个页面时，宿主收到销毁确认后回收客体。
+客体 `app_process64` 的 CLASSPATH 只含 `/data/runner.apk`。`PackageParser` 从 `/data/target.apk` 找到导出的 MAIN/LAUNCHER，`LoadedApk`、`Application`、`ActivityThread.performLaunchActivity`、`handleStartActivity` 和 `performResumeActivity` 运行在客体 ART。窗口通过 `WindowlessWindowManager`、`ViewRootImpl` 和 `Looper` 自行布局并软件绘制，客体 SF 经自研图形桥在 Adreno 上合成。输入线程独立接收单指事件，主线程分发到 `Activity.dispatchTouchEvent`，无须每次触摸恰好对应一帧。客体在同一窗口内切换全屏 Activity，保留停止页面的视图与实例。客体关闭最后一个页面或宿主明确结束会话时，宿主收到销毁确认后回收客体。
+
+**会话与显示分离（2026-12-28）**：[GuestSession](tests/local_sf/GuestSession.java) 持有单个运行会话，Activity 提供可替换的显示与触摸入口。借鉴 Oronix `11a2339` 的窗口归属与代次思路，仍用自研 HWC/GLES 通道。切到 Home 后清除旧输入、取消未结束手势；渲染线程串行移除旧图层并等待释放，继续处理客体请求。离屏帧只记 `offscreen ... latch=0`，不计作上屏。重接时校验最新完整 AHB，在新 SurfaceControl 上恢复，客体帧号不变。配置变化通过 Android 的非配置实例保留会话；宿主被系统回收后仍需冷启动。没有常驻服务或多实例支持。
+
+`--verify` 与 `--verify-fossify` 的 HOME 检查需要电脑安装 Pillow。脚本切后台至少 5.5 秒，再通过 `am start --activity-single-top` 恢复原 MainActivity，比对 8 个 PID 和实际客体区域 RGB。marble 普通应用域：打包版五层 Dialog 静态恢复通过；另一次长按安排延迟变色，断开时已有 354 帧，离屏帧 354 的哈希为 `3d3f2ced7a67c34d`，接回后和前台变色的截图逐像素一致。合计 462 帧、52 个输入，返回、回收和冷启动恢复通过。原版 Fossify 字体框在 122 帧时断开、重接，继续操作至 285 帧、33 个输入后退出。另从桌面入口恢复任务的测试遇熄屏，未验收该入口和锁屏恢复。
 
 2026-12-28，marble / Android 13，`--verify-fossify` 在 `untrusted_app` 域验证：三点菜单 → BACK 仅关闭菜单 → 重开 → Settings → BACK 恢复原 MainActivity → `7 + 8 = 15` → 根 BACK。该次运行 135 帧、17 个输入事件，销毁确认后 7 个客体进程退出。回归检查了菜单、设置页、恢复页和计算结果的实际输出哈希；依赖该版本默认主题、语言和设置。更新图形库后先重新打包并更新开发模式切片，再用 `--reuse-runtime`。打包版内置双页示例另测通过了冷启动恢复。
 

@@ -29,7 +29,7 @@ int shim_run_root_on_stack(const char *, const char *, int, char **, char **, vo
 // post-fork ART child writes to its private copy; the UI stack is then idle.
 static void *main_top;
 static size_t main_room;
-JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_MainActivity_rememberMainStack(
+JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_rememberMainStack(
         JNIEnv *env, jclass cls) {
     (void)env; (void)cls;
     pthread_attr_t attr;
@@ -61,7 +61,8 @@ typedef struct {
     char boot[4096];
     JNIEnv *env;
     jobject activity;
-    jmethodID poll_touch;
+    jmethodID poll_touch, poll_window;
+    unsigned display_generation;
     bool pressed, sketch, live, apk, stopped, touched;
     unsigned sampled, input_seq, panel_imports, frame_slots, full_panels;
     int leases[WINDOW_COUNT];
@@ -394,11 +395,32 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     // Cached posts were checked against the last sealed hash by direct_repost.
     bool pixels_ok = cached || composite || hash == expected;
     if (!pixels_ok) LOG("mismatch frame=%u slot=%u hash=%llx want=%llx",frame,p.info.slot,(unsigned long long)hash,(unsigned long long)expected);
-    if (!r->live || !frame || (r->apk && frame<JOURNAL_FRAMES)) dprintf(r->journal,"HWC frame=%u slot=%u latch=%lld hash=%llx\n",
-            frame,p.info.slot,(long long)direct_latch(display),(unsigned long long)hash);
+    if (!r->live || !frame || (r->apk && frame<JOURNAL_FRAMES)) dprintf(r->journal,"%s frame=%u slot=%u latch=%lld hash=%llx\n",
+            direct_latch(display) ? "HWC" : "offscreen",frame,p.info.slot,(long long)direct_latch(display),(unsigned long long)hash);
     r->frame_slots = r->panel_imports = r->full_panels = 0;
     Packet reply = {.type=COMPLETE,.sequence=frame,.info.slot=p.info.slot};
     return pixels_ok && send_packet(hwc,&reply,NULL,0);
+}
+
+JNIEXPORT jlong JNICALL Java_io_androidcontainer_localsf_GuestSession_acquireWindow(
+        JNIEnv *env, jclass cls, jobject surface) {
+    (void)cls;
+    return (jlong)(intptr_t)ANativeWindow_fromSurface(env,surface);
+}
+
+static bool update_window(Run *r, DirectDisplay *display, unsigned frame) {
+    JNIEnv *env = r->env;
+    jlong value = (*env)->CallLongMethod(env,r->activity,r->poll_window);
+    if ((*env)->ExceptionCheck(env)) return false;
+    if (value == -1) return true;
+    ANativeWindow *window = (ANativeWindow *)(intptr_t)value;
+    bool ok = direct_set_window(display,window);
+    if (window) ANativeWindow_release(window);
+    if (ok) dprintf(r->journal,"display %s generation=%u frames=%u latch=%lld\n",
+                    value ? "attached" : "detached", ++r->display_generation, frame,
+                    (long long)direct_latch(display));
+    else LOG("display change failed frames=%u attach=%d",frame,value != 0);
+    return ok;
 }
 
 static bool render(Run *r,DirectDisplay *display) {
@@ -415,16 +437,17 @@ static bool render(Run *r,DirectDisplay *display) {
         // Choreographer can schedule zero or many frames for a touch. Keep
         // servicing GPU and HWC traffic even when there is no new input.
         if (!alive(r) || TEMP_FAILURE_RETRY(poll(p,6,r->apk ? 16 : 100))<0) return false;
-        // The guest can finish its last Activity without the host losing
-        // its Surface. Both paths end with the same one-byte destroy ack.
+        // The guest can finish its last Activity or the owner can explicitly
+        // close the session. Losing just the display does neither.
         if (p[5].revents) {
             uint8_t state = 0;
             bool destroyed = recv(p[5].fd,&state,1,MSG_DONTWAIT|MSG_TRUNC)==1 && state==6;
             dprintf(r->journal,"windows allocated=%u retired=%u spills=%u\n",r->allocated,r->retired,r->spills);
             dprintf(r->journal,"activity closed frames=%u inputs=%u destroyed=%d reason=%s\n",
-                    frame,r->input_seq,destroyed,r->stopped ? "surface" : "guest");
+                    frame,r->input_seq,destroyed,r->stopped ? "host" : "guest");
             return destroyed;
         }
+        if (!update_window(r,display,frame)) return false;
         if (r->apk && frame && !r->stopped) {
             if (!next_frame(r,frame)) return false;
             if (r->stopped) {
@@ -465,18 +488,18 @@ static bool render(Run *r,DirectDisplay *display) {
     return false;
 }
 
-JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_MainActivity_run(
-        JNIEnv *env,jobject self,jobject surface,jstring root,jboolean sketch,jboolean live,jboolean apk) {
+JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
+        JNIEnv *env,jobject self,jstring root,jboolean sketch,jboolean live,jboolean apk) {
     Run r = {.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
     memset(r.pair,-1,sizeof(r.pair));
     memset(r.leases,-1,sizeof(r.leases));
     bool ok=false;
-    ANativeWindow *window=ANativeWindow_fromSurface(env,surface);
     DirectDisplay *display=NULL;
     r.root=(*env)->GetStringUTFChars(env,root,NULL);
-    REQUIRE(window && r.root);
+    REQUIRE(r.root);
     r.poll_touch=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"pollTouch","()[I");
-    REQUIRE(r.poll_touch);
+    r.poll_window=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"pollWindow","()J");
+    REQUIRE(r.poll_touch && r.poll_window);
     r.dir=open(r.root,O_DIRECTORY|O_RDONLY|O_CLOEXEC);
     if (sketch) {
         int fd = openat(r.dir, "data/bootclasspath", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
@@ -497,7 +520,7 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_MainActivity_run(
     for (int i=ALLOC;i<CHILDREN;++i) REQUIRE(spawn(&r,i));
     pid_t peers[] = {r.child[SF],r.child[SCENE]};
     REQUIRE(send(r.pair[SM][0],peers,sizeof(peers),MSG_NOSIGNAL)==sizeof(peers));
-    display=direct_open(window);
+    display=direct_open(NULL);
     REQUIRE(display && render(&r,display));
     ok=true;
 done:
@@ -516,6 +539,5 @@ done:
     local_render_close();
     for (unsigned i=0;i<WINDOW_COUNT;++i) drop_window(&r,i);
     direct_close(display);
-    if (window) ANativeWindow_release(window);
     return ok;
 }
