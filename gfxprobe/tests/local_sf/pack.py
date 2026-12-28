@@ -1,4 +1,4 @@
-"""Build an app-private Android 13 SF compatibility slice; no boot or init."""
+"""Build an app-private Android 13 SF compatibility slice, optionally with direct SystemServer startup."""
 from pathlib import Path
 import re
 import subprocess
@@ -11,10 +11,11 @@ sys.path[:0] = [str(APP.parent / 'path-trap/tools'), str(APP / 'tests')]
 from make_guest13_min import resolve_guest
 from run_hidl import property_area
 
-activity = sys.argv[2:] == ['--activity']
+system = sys.argv[2:] == ['--system']
+activity = system or sys.argv[2:] == ['--activity']
 sketch = activity or sys.argv[2:] == ['--sketch']
 if len(sys.argv) != 2 and not sketch:
-    raise SystemExit('usage: pack.py ROOT [--sketch|--activity]')
+    raise SystemExit('usage: pack.py ROOT [--sketch|--activity|--system]')
 ROOT = Path(sys.argv[1]).resolve(strict=True)
 SEEDS = ['system/bin/' + name for name in ('linker64', 'hwservicemanager', 'surfaceflinger')]
 SEEDS += ['vendor/bin/hw/android.hardware.' + name + '-service' for name in
@@ -64,6 +65,10 @@ if activity:
     SEEDS.append('apex/com.android.conscrypt/lib64/libjavacrypto.so')
     SEEDS.append('apex/com.android.os.statsd/lib64/libstats_jni.so')
 
+if system:
+    SEEDS += ['system/lib64/libandroid_servers.so']
+    LIBS.append('apex/com.android.adbd/lib64/')
+
 for path in SEEDS:
     if not include(path) and not (path.startswith('system/lib64/') and
                                   any(include(d + Path(path).name) for d in LIBS)):
@@ -96,6 +101,28 @@ if sketch:
              'system/etc/fonts.xml', 'system/fonts/Roboto-Regular.ttf']
     if activity:
         data += ['system/framework/framework-res.apk', 'system/fonts/NotoSansCJK-Regular.ttc']
+    if system:
+        fragments = [ROOT / 'system/etc/classpaths/systemserverclasspath.pb',
+                     *sorted(ROOT.glob('apex/*/etc/classpaths/systemserverclasspath.pb'))]
+        items = [pair for f in fragments for pair in re.findall(
+            rb'(/(?:system|apex)/[a-zA-Z0-9._/-]+\.jar)\x10([\x02\x04])', f.read_bytes())]
+        server, standalone = ([jar for jar, tag in items if tag == kind] for kind in (b'\x02', b'\x04'))
+        if (b'/system/framework/services.jar' not in server or not standalone or
+                len(set(server + standalone)) != len(server + standalone) or
+                max(len(b':'.join(entries)) for entries in (server, standalone)) + 32 >= 4096):
+            raise SystemExit('invalid system server classpaths')
+        print('Guest system classpath:', len(server), 'jars, standalone:', len(standalone))
+        data += [jar[1:].decode() for jar in server + standalone]
+        data += ['vendor/etc/task_profiles.json', 'system/etc/selinux/plat_mac_permissions.xml',
+                 'system_ext/etc/selinux/system_ext_mac_permissions.xml', 'vendor/etc/selinux/vendor_mac_permissions.xml',
+                 'system/app/ExtShared/ExtShared.apk', 'system/priv-app/SettingsProvider/SettingsProvider.apk',
+                 'system/priv-app/PackageInstaller/PackageInstaller.apk', 'system/priv-app/IntentResolver/IntentResolver.apk',
+                 'system/priv-app/ExternalStorageProvider/ExternalStorageProvider.apk', 'system/priv-app/Shell/Shell.apk']
+        for module, pkg in [('permission', 'PermissionController'), ('extservices', 'ExtServices'), ('adservices', 'SdkSandbox')]:
+            apk, = (ROOT / f'apex/com.android.{module}').glob(f'*/{pkg}@*/{pkg}.apk')
+            data.append(str(apk.relative_to(ROOT)))
+        for folder in ('permissions', 'sysconfig', 'compatconfig'):
+            data += [str(f.relative_to(ROOT)) for f in (ROOT / 'system/etc' / folder).glob('*.xml')]
     for path in data:
         if not include(path):
             raise SystemExit('missing ' + path)
@@ -119,13 +146,34 @@ if sketch:
         key, sep, value = line.partition(b'=')
         if sep and (key.startswith(b'ro.build.version.') or key in (b'ro.build.id', b'ro.build.type', b'ro.build.tags')) and len(value) < 92:
             values[key] = value
-archive = OUT / ('local-activity.zip' if activity else 'local-sketch.zip' if sketch else 'local-sf.zip')
+if system:
+    values.update({b'ro.property_service.version': b'2', b'ro.twoyi.ui_profile': b'core', b'debug.sf.nobootanimation': b'1',
+                   b'persist.sys.timezone': b'UTC', b'dalvik.vm.heapsize': b'256m'})
+    # Keep the image's no-suspend profile. Do not import its EGL/Vulkan/HWC selectors.
+    for line in (ROOT / 'system/build.prop').read_bytes().splitlines():
+        key, sep, value = line.partition(b'=')
+        if sep and (key in (b'ro.hardware', b'ro.twoyi.bringup_minimal') or key.startswith(b'ro.twoyi.display.')):
+            values[key] = value
+    for line in (ROOT / 'system/etc/init/hw/init.twoyi.rc').read_bytes().splitlines():
+        words = line.split()
+        if len(words) == 3 and words[0] == b'setprop' and words[1].startswith(b'pm.dexopt.'):
+            values[words[1]] = words[2]
+archive = OUT / ('local-system.zip' if system else 'local-activity.zip' if activity else 'local-sketch.zip' if sketch else 'local-sf.zip')
 with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=2) as z:
     if sketch:
         z.writestr('data/bootclasspath', boot)
+    if system:
+        z.writestr('data/serverclasspath', b'SYSTEMSERVERCLASSPATH=' + b':'.join(server))
+        z.writestr('data/standalone', b'STANDALONE_SYSTEMSERVER_JARS=' + b':'.join(standalone))
     for name, path in sorted(files.items()):
-        z.write(path, name)
+        if system and name == 'system/etc/public.libraries.txt':
+            # This slice has only the server as an ART client. Load its JNI library
+            # in the platform namespace, which already links to the APEX libraries.
+            z.writestr(name, path.read_bytes().rstrip() + b'\nlibandroid_servers.so\n')
+        else:
+            z.write(path, name)
     z.writestr('dev/__properties__', property_area(values))
-    values.update({b'servicemanager.ready': b'true', b'hwservicemanager.ready': b'true'})
-    z.writestr('data/ready', property_area(values))
+    if not system:
+        values.update({b'servicemanager.ready': b'true', b'hwservicemanager.ready': b'true'})
+        z.writestr('data/ready', property_area(values))
 print('Local SF:', len(files), 'files, bytes:', archive.stat().st_size)

@@ -24,6 +24,27 @@
 
 [标准 Activity 里程碑](../docs/2026-12-26-m5-standard-activity.md) · 手机主线只安装 `io.androidcontainer.localsf`。本页其他 APK 为历史验证工具。
 
+### Android 13 系统服务启动检查点（2026-12-29）
+
+这条开发入口沿用同一个宿主 APK。`app_process64 -Xint` 直接进入 `com.android.server.SystemServer`，与客体 SF、三个图形 HAL、两个服务管理器及独立 Binder 客户端同跑。它用 `files/b` 临时目录和单独的 `local-system.zip`，每次清空该目录。原应用列表使用 `files/r`。本入口无界面，运行时会重启宿主进程，先退出原应用会话。
+
+本机 Linux x86_64 / QEMU + llvmpipe 已复现：客体默认屏 480×800，启动阶段 100 返回，PMS 扫描 10 个系统包，`startBootstrapServices` 返回并进入 `startCoreServices`。同一轮独立客户端得到 `IDisplayManager.getDisplayIds(false) → [0]`、`IPackageManager.getPackageUid("android", 0, 0) → 1000`，`activity` 响应远端 ping。随后 `StartBatteryService` 等待 Health HAL，传感器 HAL 也未注册。未验证 zygote 派生、WMS、系统就绪或桌面。QEMU 的隔离空间内 UID 0 不能当作手机结果。
+
+图形和目录服务由本项目实现；仍依赖兼容镜像的 Framework 和 socket Binder。私有 `IInstalld` 仅接受本轮 SystemServer 的调用，创建用户 0 的应用目录、缓存并返回真实 inode；没有独立 Linux 应用 UID、迁移、配额或 dexopt。`properties.c` 只更新切片内的共享属性区，不向宿主 init 转发控制命令。
+
+在 `gfxprobe/` 按下节生成 `container.apk` 后：
+
+```sh
+python3 tests/local_sf/pack.py "$root" --system
+# 可选：本机需要 bwrap、/usr/bin/qemu-aarch64-static、Mesa 软件渲染；原始日志在 out/system-cpu.log
+cc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/local_sf/properties.c -o out/properties.so
+python3 tests/local_sf/system_cpu.py
+# 手机只做完整安装（--no-incremental -r）；已安装当前宿主时省略 --install
+python3 tests/local_sf/system.py "$serial" --install
+```
+
+手机脚本用 `run-as` 传入切片并读取日志，执行通过 `am instrument` 进入普通应用域；`--staged` 可复用已传入的切片。核验父子进程 UID、SELinux 域、独立查询、启动阶段与 60 秒观察窗口。只看到 `deadline reached` 不算通过。真机此前到达 `SystemServer.main` 后因 JNI 依赖退出；后续修正仍需在真机重跑。
+
 ### 手机主入口：一个 APK 与应用列表
 
 在 `gfxprobe/` 执行下列命令。`--bundle` 将本机已有的兼容切片、启动器和示例 APK 放进 `out/local/container.apk`。只供本机开发验证，镜像和 APK 不入 Git。

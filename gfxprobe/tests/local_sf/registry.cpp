@@ -1,4 +1,5 @@
 // Private Android 13 graphics registry. No host service or kernel Binder access.
+#include "app_data.h"
 #include <android/os/BnServiceManager.h>
 #include <binder/IPCThreadState.h>
 #include <binder/IPermissionController.h>
@@ -10,6 +11,8 @@
 #include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <binder/IServiceManager.h>
 using namespace android;
 using namespace android::os;
 using binder::Status;
@@ -41,22 +44,26 @@ public:
 // down the slice as a unit if a peer dies. No lazy activation or replacement.
 class Registry final : public BnServiceManager {
     struct Entry {
-        string name;
         sp<IBinder> service;
         sp<IServiceCallback> waiter;
-    } entries[2] = {{"SurfaceFlinger", {}, {}}, {"SurfaceFlingerAIDL", {}, {}}};
+    };
+    std::map<string, Entry> entries{{"SurfaceFlinger", {}}, {"SurfaceFlingerAIDL", {}}};
     Entry *find(const string &name) {
-        for (auto &e : entries) if (name == e.name) return &e;
-        return nullptr;
+        auto it = entries.find(name);
+        return it == entries.end() ? nullptr : &it->second;
     }
     static Status unsupported() { return Status::fromStatusT(UNKNOWN_TRANSACTION); }
 public:
-    pid_t publisher = -1;
+    pid_t publisher = -1, server = -1;
     sp<GraphicsPolicy> policy;
+    void startServer(pid_t pid) {
+        server = pid;
+        entries["installd"].service = sp<AppData>::make(pid);
+    }
     Status getService(const string &name, sp<IBinder> *out) override {
         auto e = find(name);
         *out = e ? e->service : nullptr;
-        if (name == "permission") *out = policy;
+        if (name == "permission" && !*out) *out = policy;
         return Status::ok();
     }
     Status checkService(const string &name, sp<IBinder> *out) override { return getService(name, out); }
@@ -64,9 +71,13 @@ public:
         auto e = find(name);
         auto ipc = IPCThreadState::self();
         pid_t pid = ipc->getCallingPid();
-        fprintf(stderr,"Registry: add %s pid=%d expected=%d uid=%u\n",name.c_str(),pid,publisher,ipc->getCallingUid());
-        if (!e || !service || e->service || publisher <= 0 || pid != publisher || ipc->getCallingUid() != getuid())
+        bool graphics = name == "SurfaceFlinger" || name == "SurfaceFlingerAIDL";
+        pid_t expected = graphics ? publisher : server;
+        fprintf(stderr,"Registry: add %s pid=%d expected=%d uid=%u\n",name.c_str(),pid,expected,ipc->getCallingUid());
+        if (!service || (e && e->service) || expected <= 0 || pid != expected || ipc->getCallingUid() != getuid() ||
+            name.empty() || name.size() > 127 || (!e && entries.size() >= 512))
             return Status::fromExceptionCode(Status::EX_SECURITY);
+        if (!e) e = &entries[name];
         e->service = service;
         if (e->waiter) e->waiter->onRegistration(name, service);
         return Status::ok();
@@ -86,7 +97,7 @@ public:
     }
     Status isDeclared(const string &, bool *out) override { *out = false; return Status::ok(); }
     Status listServices(int32_t, vector<string> *out) override {
-        for (auto &e : entries) if (e.service) out->push_back(e.name);
+        for (auto &e : entries) if (e.second.service) out->push_back(e.first);
         return Status::ok();
     }
     Status getDeclaredInstances(const string &, vector<string> *) override { return unsupported(); }
@@ -101,7 +112,65 @@ public:
 // that bootstrap separate from the service directory and the host APK.
 extern "C" int virtual_binder_driver_main(const char *, int) __attribute__((weak));
 
-int main() {
+// Fixed Android 13 AIDL contracts. A successful ping alone says nothing
+// about the display list or whether package scanning produced usable state.
+static bool query(const sp<IBinder> &service, const String16 &descriptor) {
+    Parcel request, reply;
+    Status result;
+    if (descriptor == String16("android.hardware.display.IDisplayManager")) {
+        request.writeInterfaceToken(descriptor);
+        request.writeInt32(0); // getDisplayIds(includeDisabled=false)
+        if (service->transact(2,request,&reply) || result.readFromParcel(reply) || !result.isOk()) return false;
+        int32_t count, id;
+        if (reply.readInt32(&count) || count < 1 || count > 64) return false;
+        for (int i = 0; i < count; ++i) {
+            if (reply.readInt32(&id)) return false;
+            if (!id) {
+                fprintf(stderr,"query display default=0 count=%d\n",count);
+                return true;
+            }
+        }
+        return false;
+    }
+    if (descriptor == String16("android.content.pm.IPackageManager")) {
+        request.writeInterfaceToken(descriptor);
+        request.writeString16(String16("android"));
+        request.writeInt64(0); // getPackageUid(package, flags, user)
+        request.writeInt32(0);
+        int32_t uid;
+        if (service->transact(5,request,&reply) || result.readFromParcel(reply) || !result.isOk() ||
+            reply.readInt32(&uid) || uid < 0) return false;
+        fprintf(stderr,"query package android uid=%d\n",uid);
+    }
+    return true;
+}
+
+// A separate client must find and transact with the remote objects. Do not
+// make synchronous calls to publishers on the registry's own polling thread.
+static int observe() {
+    ProcessState::initWithDriver("/dev/vbinder");
+    auto sm = defaultServiceManager();
+    const char *names[] = {"SurfaceFlinger", "platform_compat", "activity_task", "appops",
+                           "power", "display", "activity", "package", "window"};
+    bool seen[sizeof(names)/sizeof(*names)] = {};
+    bool queried[sizeof(names)/sizeof(*names)] = {};
+    for (;;) {
+        for (size_t i = 0; i < sizeof(names)/sizeof(*names); ++i) {
+            if (queried[i]) continue;
+            auto service = sm->checkService(String16(names[i]));
+            if (!service || !service->remoteBinder() || service->pingBinder() != OK) continue;
+            String8 descriptor(service->getInterfaceDescriptor());
+            if (!descriptor.size()) continue;
+            if (!seen[i]) fprintf(stderr,"remote %s %s ping=ok\n", names[i], descriptor.c_str());
+            seen[i] = true;
+            queried[i] = query(service,service->getInterfaceDescriptor());
+        }
+        usleep(100000);
+    }
+}
+
+int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--observe")) return observe();
     const char *channel = getenv("AC_REGISTRY_FD");
     if (!channel) return 1;
     int fd = atoi(channel);
@@ -116,8 +185,13 @@ int main() {
     pollfd p = {-1, POLLIN, 0};
     if (ipc->setupPolling(&p.fd) || __system_property_set("servicemanager.ready","true")) return 2;
     // Launcher publishes the exact child PID before any request is dispatched.
-    pid_t peers[2];
-    if (recv(fd,peers,sizeof(peers),MSG_TRUNC) != sizeof(peers) || peers[0] <= 0 || peers[1] <= 0) return 3;
+    pid_t peers[3] = {};
+    ssize_t length = recv(fd,peers,sizeof(peers),MSG_TRUNC);
+    if ((length != 2*sizeof(pid_t) && length != sizeof(peers)) || peers[0] <= 0 || peers[1] <= 0) return 3;
+    if (length == sizeof(peers)) {
+        if (peers[2] <= 0 || peers[2] != peers[1]) return 3;
+        registry->startServer(peers[2]);
+    }
     registry->publisher = peers[0];
     registry->policy = sp<GraphicsPolicy>::make(peers[0],peers[1]);
     close(fd);

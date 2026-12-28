@@ -19,7 +19,7 @@ final class GuestSession extends ContextWrapper {
     static { System.loadLibrary("localsf"); }
     private static native boolean rememberMainStack();
     private static native long acquireWindow(Surface surface);
-    private native boolean run(String root, boolean sketch, boolean live, boolean activity);
+    private native boolean run(String root, boolean sketch, boolean live, boolean activity, boolean system);
     private static final AtomicBoolean running = new AtomicBoolean();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
@@ -42,6 +42,22 @@ final class GuestSession extends ContextWrapper {
         sketch = live || intent.getBooleanExtra("sketch", false);
         verifyTouch = intent.getBooleanExtra("verifyTouch", false);
         targetPackage = intent.getStringExtra("package");
+    }
+
+    // Headless development entry point. Never accept a program or root from an Intent.
+    GuestSession(android.content.Context context) {
+        super(context.getApplicationContext());
+        live = sketch = true;
+        activity = bundled = false;
+        targetPackage = null;
+        if (!rememberMainStack()) throw new IllegalStateException("main stack unavailable");
+    }
+
+    boolean runSystem() throws IOException {
+        if (!running.compareAndSet(false, true)) throw new IllegalStateException("session active");
+        try {
+            return run(prepare(true).getPath(), true, true, false, true);
+        } finally { running.set(false); }
     }
 
     synchronized void bind(MainActivity host) {
@@ -170,13 +186,13 @@ final class GuestSession extends ContextWrapper {
         new Thread(() -> {
             boolean ok = false;
             try {
-                File root = prepare();
+                File root = prepare(false);
                 if (closed) return;
                 if (activity) try (PrintWriter out = new PrintWriter(new File(root, "data/viewport.log"))) {
                     synchronized (this) { out.println(viewport); }
                 }
                 Log.i("ACLocal", "root=" + root + " uid=" + android.os.Process.myUid());
-                ok = run(root.getPath(), sketch, live, activity);
+                ok = run(root.getPath(), sketch, live, activity, false);
                 Log.i("ACLocal", ok ? "PASS local SF" : "FAIL local SF");
             } catch (Exception e) {
                 Log.e("ACLocal", "FAIL prepare", e);
@@ -194,30 +210,34 @@ final class GuestSession extends ContextWrapper {
         if (owner != null && !closed) owner.ended(ok, firstFrame);
     }
 
-    private File prepare() throws IOException {
-        File root = new File(getFilesDir(), "r");
+    private File prepare(boolean system) throws IOException {
+        File root = new File(getFilesDir(), system ? "b" : "r");
         // Preserve app files in place, even if the process dies mid-extraction.
         // Do not follow links or walk the retained application trees.
         Path homes = new File(root, "data/user").toPath();
         if (root.exists()) Files.walkFileTree(root.toPath(), new SimpleFileVisitor<Path>() {
             @Override public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-                return dir.equals(homes) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+                return !system && dir.equals(homes) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
             }
             @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                 Files.delete(file); return FileVisitResult.CONTINUE;
             }
             @Override public FileVisitResult postVisitDirectory(Path dir, IOException error) throws IOException {
                 if (error != null) throw error;
-                if (!homes.startsWith(dir)) Files.delete(dir);
+                if (system || !homes.startsWith(dir)) Files.delete(dir);
                 return FileVisitResult.CONTINUE;
             }
         });
         for (String dir : new String[]{"dev/socket", "dev/vbinder", "dev/hwbinder", "tmp", "data/anr", "data/dalvik-cache/arm64", "data/misc/apexdata/com.android.art/dalvik-cache/arm64"})
             if (!new File(root, dir).mkdirs()) throw new IOException(dir);
+        if (system) for (String dir : new String[]{"system/users/0", "system/heapdump", "system_ce/0", "system_de/0",
+                "misc/appcompat", "misc/user/0", "misc/profiles/cur/0", "misc/profiles/ref", "misc_ce/0", "misc_de/0",
+                "user/0", "user_de/0", "app", "local/tmp", "vendor", "property"})
+            Files.createDirectories(new File(root, "data/" + dir).toPath());
         // The debug runner stages this archive once via run-as. No arbitrary
         // root or executable name is accepted from an activity intent.
         try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(
-                bundled ? getAssets().open("local-sf.zip") : openFileInput("local-sf.zip")))) {
+                bundled ? getAssets().open("local-sf.zip") : openFileInput(system ? "local-system.zip" : "local-sf.zip")))) {
             byte[] block = new byte[65536];
             ZipEntry item;
             while ((item = zip.getNextEntry()) != null) {

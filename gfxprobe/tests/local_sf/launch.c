@@ -1,6 +1,7 @@
 // One app-local Android 13 SurfaceFlinger slice. No host service registration.
 #define _GNU_SOURCE
 #include "endpoint.h"
+#include "properties.h"
 #include "window_step.h"
 #include "../../jni/render_executor.h"
 #include "frame_protocol.h"
@@ -46,19 +47,21 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_remembe
 }
 int export_linear_buffer(AHardwareBuffer *, BufferInfo *);
 
-enum { SM, HSM, ALLOC, HWC, CONFIGSTORE, SCENE, SF, CHILDREN };
+enum { SM, HSM, ALLOC, HWC, CONFIGSTORE, SCENE, SF, OBSERVER, CHILDREN };
 enum { JOURNAL_FRAMES = 1024 };
 static const char *const exe[] = {"system/bin/servicemanager", "system/bin/hwservicemanager",
     "vendor/bin/hw/android.hardware.graphics.allocator@2.0-service",
     "vendor/bin/hw/android.hardware.graphics.composer@2.1-service",
-    "vendor/bin/hw/android.hardware.configstore@1.1-service", "data/sf-scene", "system/bin/surfaceflinger"};
-static const char *const channel[] = {[SM]="AC_REGISTRY_FD", [ALLOC]="AC_ALLOCATOR_FD", [HWC]="AC_COMPOSER_FD", [SCENE]="AC_STEP_FD", [SF]="AC_RENDER_FD"};
+    "vendor/bin/hw/android.hardware.configstore@1.1-service", "data/sf-scene", "system/bin/surfaceflinger", "system/bin/servicemanager"};
+static const char *const channel[] = {[SM]="AC_REGISTRY_FD", [ALLOC]="AC_ALLOCATOR_FD", [HWC]="AC_COMPOSER_FD", [SCENE]="AC_STEP_FD", [SF]="AC_RENDER_FD", [OBSERVER]=NULL};
 
 typedef struct {
     pid_t child[CHILDREN];
     int pair[CHILDREN][2], prop, dir, logdw, log, journal;
     const char *root;
-    char boot[4096];
+    char boot[4096], server[4096], standalone[4096], classpath[4096];
+    bool system;
+    void *properties;
     JNIEnv *env;
     jobject activity;
     jmethodID poll_touch, poll_window;
@@ -79,17 +82,25 @@ static bool spawn(Run *r, int role) {
     if (channel[role]) snprintf(fd,sizeof(fd),"%s=%d",channel[role],r->pair[role][1]);
     char frames[16];
     snprintf(frames,sizeof(frames),"%d",r->live ? 0 : FRAME_COUNT);
-    char *args[] = {frames, NULL};
+    char *args[] = {role == OBSERVER ? "--observe" : frames, NULL};
     bool java = role == SCENE && r->sketch;
     const char *program = java ? "system/bin/app_process64" : exe[role];
     char *java_args[] = {"-Xusejit:false", "-Xuseprofiledjit:false", "-Xnoimage-dex2oat", "-Xms8m", "-Xmx96m",
                          "/system/bin", r->apk ? "io.androidcontainer.runtime.Launcher" : "io.androidcontainer.sketch.Sketch", frames, NULL};
+    if (java && r->system) {
+        java_args[0] = "-Xint";
+        java_args[4] = "-Xmx256m";
+        java_args[6] = "com.android.server.SystemServer";
+        java_args[7] = NULL;
+    }
     char *env[] = {"ANDROID_ROOT=/system", "ANDROID_DATA=/data", "ANDROID_RUNTIME_ROOT=/apex/com.android.runtime",
                    "ANDROID_I18N_ROOT=/apex/com.android.i18n", "ANDROID_ART_ROOT=/apex/com.android.art",
                    "ANDROID_TZDATA_ROOT=/apex/com.android.tzdata", "ANDROID_SYSTEM_EXT_ROOT=/system_ext",
                    "TMPDIR=/data", "AC_RENDER_DIRECT=1", "AC_WINDOW=1", channel[role] ? fd : NULL,
-                   java && r->apk ? "CLASSPATH=/data/runner.apk" : java ? "CLASSPATH=/data/sketch.apk" : NULL,
-                   r->boot, NULL};
+                   java && r->system ? r->classpath : java && r->apk ? "CLASSPATH=/data/runner.apk" : java ? "CLASSPATH=/data/sketch.apk" : NULL,
+                   r->boot, r->system ? r->server : NULL, r->standalone,
+                   "ANDROID_CONSCRYPT_ROOT=/apex/com.android.conscrypt", "ART_APEX_DATA=/data/misc/apexdata/com.android.art",
+                   "ANDROID_STORAGE=/storage", "EXTERNAL_STORAGE=/sdcard", "TZ=UTC", NULL};
     pid_t parent = getpid(), pid = fork();
     if (!pid) {
         if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent) _exit(120);
@@ -102,7 +113,7 @@ static bool spawn(Run *r, int role) {
         if (out < 0 || dup2(out, 2) < 0 || dup2(out, 1) < 0) _exit(121);
         close(out);
         shim_run_root_on_stack(r->root, program,
-                java ? (int)(sizeof(java_args)/sizeof(*java_args))-1 : role == SCENE,
+                java ? (r->system ? 7 : 8) : (role == SCENE || role == OBSERVER),
                 java ? java_args : args, env, java ? main_top : NULL, java ? main_room : 0);
         _exit(122);
     }
@@ -120,6 +131,7 @@ static bool alive(Run *r) {
         pid_t pid = TEMP_FAILURE_RETRY(waitpid(r->child[i], &status, WNOHANG));
         if (!pid) continue;
         r->child[i] = 0;
+        if (r->journal >= 0) dprintf(r->journal,"exited role=%d status=%#x\n", i, pid < 0 ? -1 : status);
         LOG("exited role=%d status=%#x", i, pid < 0 ? -1 : status);
         return false;
     }
@@ -131,6 +143,11 @@ static bool property(Run *r, unsigned *ready) {
     if (sock < 0) return false;
     struct timeval timeout = {.tv_sec=1};
     setsockopt(sock,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout));
+    if (r->system) {
+        if (!guest_property_request(r->properties,sock,ready)) LOG("incomplete property request");
+        close(sock);
+        return true;
+    }
     struct { uint32_t op; char name[32], value[92]; } msg;
     ssize_t bytes = recv(sock,&msg,sizeof(msg),MSG_WAITALL);
     close(sock);
@@ -173,6 +190,7 @@ static bool managers(Run *r) {
         if (!alive(r) || poll(&p,1,100)<0 || (p.revents && !property(r,&ready))) return false;
     }
     LOG("manager ready mask=%u",ready);
+    if (r->system) return ready == 3;
     // Only new processes use the ready snapshot. Existing mappings stay valid.
     return ready == 3 && !renameat(r->dir,"data/ready",r->dir,"dev/__properties__");
 }
@@ -430,10 +448,15 @@ static bool render(Run *r,DirectDisplay *display) {
     unsigned ready=0, frame=0, commands=0;
     struct timespec start, now;
     clock_gettime(CLOCK_MONOTONIC,&start);
+    struct timespec boot_start = start;
     unsigned last_commands=0;
     while (commands-last_commands<65536) {
         clock_gettime(CLOCK_MONOTONIC,&now);
-        if ((!r->apk || !frame) && now.tv_sec-start.tv_sec > 25) break;
+        if (r->system && now.tv_sec-boot_start.tv_sec >= 60) {
+            dprintf(r->journal,"observation complete frames=%u commands=%u\n",frame,commands);
+            return true;
+        }
+        if (!r->system && (!r->apk || !frame) && now.tv_sec-start.tv_sec > 25) break;
         // Choreographer can schedule zero or many frames for a touch. Keep
         // servicing GPU and HWC traffic even when there is no new input.
         if (!alive(r) || TEMP_FAILURE_RETRY(poll(p,6,r->apk ? 16 : 100))<0) return false;
@@ -470,7 +493,7 @@ static bool render(Run *r,DirectDisplay *display) {
                 LOG("verified frames=%u commands=%u",frame,commands);
                 return true;
             }
-            if (!r->apk && !next_frame(r,frame)) return false;
+            if (!r->system && !r->apk && !next_frame(r,frame)) return false;
             if (!r->apk && r->stopped) {
                 LOG("interactive closed frames=%u",frame);
                 return true;
@@ -488,9 +511,17 @@ static bool render(Run *r,DirectDisplay *display) {
     return false;
 }
 
+static bool read_classpath(int dir, const char *path, const char *prefix, char *out, size_t size) {
+    int fd = openat(dir, path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return false;
+    ssize_t n = TEMP_FAILURE_RETRY(read(fd, out, size));
+    close(fd);
+    return n > (ssize_t)strlen(prefix) && n < (ssize_t)size && !strncmp(out, prefix, strlen(prefix));
+}
+
 JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
-        JNIEnv *env,jobject self,jstring root,jboolean sketch,jboolean live,jboolean apk) {
-    Run r = {.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
+        JNIEnv *env,jobject self,jstring root,jboolean sketch,jboolean live,jboolean apk,jboolean system) {
+    Run r = {.system=system,.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
     memset(r.pair,-1,sizeof(r.pair));
     memset(r.leases,-1,sizeof(r.leases));
     bool ok=false;
@@ -501,12 +532,13 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
     r.poll_window=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"pollWindow","()J");
     REQUIRE(r.poll_touch && r.poll_window);
     r.dir=open(r.root,O_DIRECTORY|O_RDONLY|O_CLOEXEC);
-    if (sketch) {
-        int fd = openat(r.dir, "data/bootclasspath", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-        REQUIRE(fd >= 0);
-        ssize_t n = TEMP_FAILURE_RETRY(read(fd, r.boot, sizeof(r.boot)));
-        close(fd);
-        REQUIRE(n > 14 && n < (ssize_t)sizeof(r.boot) && !strncmp(r.boot, "BOOTCLASSPATH=", 14));
+    if (sketch) REQUIRE(read_classpath(r.dir,"data/bootclasspath","BOOTCLASSPATH=",r.boot,sizeof(r.boot)));
+    if (system) {
+        REQUIRE(read_classpath(r.dir,"data/serverclasspath","SYSTEMSERVERCLASSPATH=",r.server,sizeof(r.server)));
+        REQUIRE(read_classpath(r.dir,"data/standalone","STANDALONE_SYSTEMSERVER_JARS=",r.standalone,sizeof(r.standalone)));
+        r.properties = guest_properties_open(r.dir);
+        REQUIRE(r.properties);
+        strcpy(r.classpath,r.server+strlen("SYSTEMSERVER"));
     }
     r.prop=service_socket(r.root,"property_service",SOCK_STREAM);
     r.logdw=service_socket(r.root,"logdw",SOCK_DGRAM);
@@ -517,9 +549,11 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
     REQUIRE(r.dir>=0 && r.prop>=0 && r.logdw>=0 && r.log>=0 && managers(&r));
     for (int i=ALLOC;i<CHILDREN;++i) if (channel[i])
         REQUIRE(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,r.pair[i]));
-    for (int i=ALLOC;i<CHILDREN;++i) REQUIRE(spawn(&r,i));
-    pid_t peers[] = {r.child[SF],r.child[SCENE]};
-    REQUIRE(send(r.pair[SM][0],peers,sizeof(peers),MSG_NOSIGNAL)==sizeof(peers));
+    for (int i=ALLOC;i<=SF;++i) REQUIRE(spawn(&r,i));
+    pid_t peers[] = {r.child[SF],r.child[SCENE],r.child[SCENE]};
+    size_t bytes = (system ? 3 : 2) * sizeof(pid_t);
+    REQUIRE(send(r.pair[SM][0],peers,bytes,MSG_NOSIGNAL)==(ssize_t)bytes);
+    if (system) REQUIRE(spawn(&r,OBSERVER));
     display=direct_open(NULL);
     REQUIRE(display && render(&r,display));
     ok=true;
@@ -533,6 +567,7 @@ done:
     if (r.logdw>=0) { logs(&r); close(r.logdw); }
     if (r.log>=0) close(r.log);
     if (r.journal>=0) close(r.journal);
+    if (r.properties) munmap(r.properties,GUEST_AREA_SIZE);
     if (r.dir>=0) close(r.dir);
     if (r.prop>=0) close(r.prop);
     if (r.root) (*env)->ReleaseStringUTFChars(env,root,r.root);

@@ -18,8 +18,8 @@ OUT = Path(__file__).resolve().parents[1] / 'out'
 def property_area(values):
     """Bionic single-file property area. Init is deliberately absent from this slice."""
     data = bytearray(128 * 1024)
-    struct.pack_into('<IIII', data, 0, 20, 0, 0x504f5250, 0xfc6ed0ab)
-    used = 20  # empty root node
+    used = 20 + 92  # root node followed by the dirty value backup for Bionic readers
+    struct.pack_into('<IIII', data, 0, used, 0, 0x504f5250, 0xfc6ed0ab)
     nodes = {}
     for key, value in values.items():
         link = 16  # root's children
