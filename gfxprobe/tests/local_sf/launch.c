@@ -294,6 +294,8 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     int count = receive_packet(hwc,&p,fds);
     if (count < 0) return false;
     bool valid = p.info.slot < SLOT_COUNT && p.action == KEEP && r->imports > r->last_imports;
+    if (!valid) LOG("invalid target frame=%u seq=%u slot=%u action=%u imports=%u last=%u panels=%u",
+                    frame,p.sequence,p.info.slot,p.action,r->imports,r->last_imports,r->panel_imports);
     r->last_imports = r->imports;
     if (valid) {
         RegisteredBuffer expected[POOL_SIZE];
@@ -304,7 +306,10 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     for (int i=1;i<count;++i) if (!wait_and_close(fds[i])) valid = false;
     if (count) close(fds[0]);
     RenderMessage post = {.op=POST_TARGET,.a={frame,p.info.slot}};
-    if (!valid || !direct_command(display,&post)) return false;
+    if (!valid || !direct_command(display,&post)) {
+        LOG("target post failed frame=%u valid=%d slot=%u panels=%u",frame,valid,p.info.slot,r->panel_imports);
+        return false;
+    }
     uint64_t hash, expected=14695981039346656037ull;
     memcpy(&hash,post.a+2,sizeof(hash));
     bool composite = r->panel_imports != 0;

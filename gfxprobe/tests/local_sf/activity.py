@@ -65,15 +65,15 @@ def processes():
     return [row.split() for row in adb('shell', 'ps', '-AZ').splitlines() if row.endswith(' ' + HOST)]
 
 
-def stable_hash():
+def stable_hash(expected=None):
     # Text/layout transitions can produce intermediate frames after attach.
     for _ in range(10):
         before = private('presents')
         time.sleep(.4)
         hashes = re.findall(r'hash=(\w+)', before)
-        if hashes and before == private('presents'):
+        if hashes and (expected is None or hashes[-1] == expected) and before == private('presents'):
             return hashes[-1]
-    raise SystemExit('Calculator did not settle')
+    raise SystemExit(f'Display did not settle: expected={expected}, last={hashes[-1:]}, processes={len(processes())}')
 
 
 def back():
@@ -132,6 +132,34 @@ def verify():
         child = re.search(r'resumed state=3 (org\.fossify\.math\.activities\.SettingsActivity@\w+)', trace)
         check(child and settings == 'd7f4bf1e805ab383' and 'stopped state=5 ' + main[1] in trace
               and trace.count('LocalWindows: removed PopupWindow:') == 2, 'Settings not displayed')
+        tap(150,175)
+        appearance = stable_hash()
+        trace = private('5')
+        detail = re.search(r'resumed state=3 (org\.fossify\.commons\.activities\.CustomizationActivity@\w+)', trace)
+        check(detail and appearance == '4fc79dd736f5d4ff' and 'stopped state=5 ' + child[1] in trace,
+              'Appearance did not cover Settings')
+        tap(150,425)
+        font = stable_hash('4753c3538df4cbf2')
+        back()
+        check(stable_hash() == appearance, 'BACK did not dismiss just the dialog')
+        tap(150,425)
+        stable_hash(font)
+        tap(60,110)
+        check(stable_hash() == appearance, 'Outside touch did not dismiss the dialog')
+        tap(150,425)
+        stable_hash(font)
+        # Selecting the current value still marks the page dirty. Discard it.
+        tap(105,344)
+        check(stable_hash() == '6259dab2bc19ac2a', 'Font selection did not reach the app')
+        back()
+        confirm = stable_hash('2972c0d15429571f')
+        tap(267,454)
+        returned = stable_hash()
+        trace = private('5')
+        check('destroyed state=6 ' + detail[1] in trace and 'restored state=3 ' + child[1] in trace
+              and returned in (settings, '52282f85e7b760a6') and trace.count(' type=2\n') == 4
+              and trace.count('LocalWindows: removed ') == 6, 'Discard did not restore Settings')
+        print('Fossify appearance / font dialog / confirmation / restored Settings:', appearance, font, confirm, returned)
         back()
         restored = stable_hash()
         trace = private('5')
@@ -143,7 +171,7 @@ def verify():
         digest = stable_hash()
         print('Fossify final image:', digest)
         check(digest == '2933ca067e3d2327', 'Unexpected Fossify result image')
-        quit_guest(17)  # Seven taps, popup BACK, Settings BACK, root BACK.
+        quit_guest(33)  # Fourteen taps and five BACK events.
         return
 
     # Interrupt a pending operation that is never written to SharedPreferences.
@@ -205,7 +233,8 @@ def run():
 def launch():
     adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
     print(adb('shell', 'am', 'start', '-S', '-W', '-a', 'android.intent.action.MAIN', '-c',
-              'android.intent.category.LAUNCHER', '-n', HOST + '/.MainActivity', '--ez', 'bundled', str(args.bundled).lower()).strip())
+              'android.intent.category.LAUNCHER', '-n', HOST + '/.MainActivity', '--ez', 'bundled', str(args.bundled).lower(),
+              '--ez', 'verify', str(args.verify or args.verify_fossify).lower()).strip())
     deadline = time.monotonic() + 35
     while time.monotonic() < deadline:
         # logcat may drop early frames. Match the journal to the current

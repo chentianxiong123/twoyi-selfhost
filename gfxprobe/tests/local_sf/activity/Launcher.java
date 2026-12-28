@@ -115,6 +115,7 @@ public final class Launcher {
     private static Launcher current;
     private static Intent redirect;
     private static Entry top() { return stack.getLast(); }
+    static IBinder topToken() { return stack.isEmpty() ? null : top().token; }
     private interface Transition { void run() throws Exception; }
     private static void enqueue(Transition transition) {
         ui.post(() -> {
@@ -376,6 +377,7 @@ public final class Launcher {
     // ViewRootImpl.setView is single-use. Keep its surface and swap the
     // full-screen DecorView, retaining stopped activities and their view state.
     private void showTop() {
+        panels.showOwner(topToken());
         View decor = top().activity.getWindow().getDecorView();
         if (decor.getParent() == null) window.addView(decor,new FrameLayout.LayoutParams(-1,-1));
         decor.setVisibility(View.VISIBLE);

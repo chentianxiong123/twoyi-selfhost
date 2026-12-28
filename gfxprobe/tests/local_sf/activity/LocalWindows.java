@@ -16,7 +16,7 @@ import java.util.Map;
 
 import static io.androidcontainer.runtime.Launcher.*;
 
-/** Guest subwindows on the same display and compositor as the activity root. */
+/** Guest dialogs and subwindows on the same display and compositor as the activity root. */
 final class LocalWindows {
     private final Map<IBinder, Panel> panels = new LinkedHashMap<>();
     private final View activityRoot;
@@ -28,20 +28,24 @@ final class LocalWindows {
     private boolean swallowGesture;
 
     private static final class Panel {
+        final IBinder owner = topToken();
         final Object window;
         final LayoutParams attrs = new LayoutParams();
         final Rect frame = new Rect();
         final Rect surfaceInsets;
         final int layer;
-        SurfaceControl leash;
+        SurfaceControl leash, dim;
         Object inputPeer;
-        boolean visible;
+        boolean visible, drawn;
 
         Panel(Object window, LayoutParams attrs, int layer) throws Exception {
             this.window = window;
             this.attrs.copyFrom(attrs);
             surfaceInsets = (Rect)get(this.attrs,"surfaceInsets");
             this.layer = layer;
+        }
+        boolean dimsBehind() {
+            return (attrs.flags & LayoutParams.FLAG_DIM_BEHIND) != 0 && attrs.dimAmount > 0;
         }
         View view() throws Exception {
             Object root = ((WeakReference<?>)get(window,"mViewAncestor")).get();
@@ -67,10 +71,14 @@ final class LocalWindows {
 
     private int add(String method, Object[] args) throws Exception {
         LayoutParams attrs = (LayoutParams)args[1];
-        if (attrs.type < LayoutParams.FIRST_SUB_WINDOW || attrs.type > LayoutParams.LAST_SUB_WINDOW)
-            return flag("ADD_INVALID_TYPE");
-        if (attrs.token == null || (attrs.token != activityRoot.getWindowToken() && !panels.containsKey(attrs.token)))
-            return flag("ADD_BAD_SUBWINDOW_TOKEN");
+        if (attrs.type == LayoutParams.TYPE_APPLICATION) {
+            // A Dialog uses its Activity's app token, not a ViewRoot window token.
+            if (attrs.token == null || attrs.token != topToken()) return flag("ADD_BAD_APP_TOKEN");
+        } else if (attrs.type >= LayoutParams.FIRST_SUB_WINDOW && attrs.type <= LayoutParams.LAST_SUB_WINDOW) {
+            Panel parent = panels.get(attrs.token);
+            if (attrs.token == null || (attrs.token != activityRoot.getWindowToken() &&
+                    (parent == null || parent.owner != topToken()))) return flag("ADD_BAD_SUBWINDOW_TOKEN");
+        } else return flag("ADD_INVALID_TYPE");
         IBinder key = token(args[0]);
         if (panels.containsKey(key)) return flag("ADD_DUPLICATE_ADD");
         Panel panel = new Panel(args[0],attrs,nextLayer++);
@@ -92,10 +100,11 @@ final class LocalWindows {
                 tx.reparent(surface,panel.leash).setLayer(panel.leash,panel.layer).apply();
             }
             panel.visible = (int)args[2] == View.VISIBLE;
-            System.err.println("LocalWindows: added " + attrs.getTitle());
+            System.err.println("LocalWindows: added " + attrs.getTitle() + " type=" + attrs.type);
             return result;
         } catch (Exception ex) {
             panels.remove(key);
+            if (panel.leash != null) panel.leash.release();
             if (panel.inputPeer != null) call(panel.inputPeer,"dispose");
             throw ex;
         }
@@ -115,11 +124,28 @@ final class LocalWindows {
         panel.frame.set(frame);
         panel.visible = (int)args[4] == View.VISIBLE && !frame.isEmpty();
         if (sync) call(args[11],"set",insets);
+        int x = frame.left-panel.surfaceInsets.left, y = frame.top-panel.surfaceInsets.top;
         try (SurfaceControl.Transaction tx = new SurfaceControl.Transaction()) {
-            tx.setPosition(panel.leash,frame.left-panel.surfaceInsets.left,
-                    frame.top-panel.surfaceInsets.top).setVisibility(panel.leash,panel.visible).apply();
+            tx.setPosition(panel.leash,x,y).setVisibility(panel.leash,panel.visible && panel.owner == topToken());
+            // Put the dimmer below this dialog, but above earlier panels. Undo
+            // the leash translation so the effect covers the entire display.
+            if (panel.dimsBehind()) {
+                if (panel.dim == null) {
+                    SurfaceControl.Builder b = new SurfaceControl.Builder().setName("Local dim").setParent(panel.leash);
+                    call(b,"setColorLayer");
+                    panel.dim = b.build();
+                    call(tx,"setColor",panel.dim,new float[]{0,0,0});
+                    tx.setLayer(panel.dim,-1).setCrop(panel.dim,bounds);
+                }
+                tx.setPosition(panel.dim,-x,-y).setAlpha(panel.dim,panel.attrs.dimAmount)
+                        .setVisibility(panel.dim,panel.drawn);
+            } else if (panel.dim != null) tx.setVisibility(panel.dim,false);
+            tx.apply();
         }
         if (changed) System.err.println("LocalWindows: layout " + panel.attrs.getTitle() + " " + frame.toShortString());
+        // Ask ViewRoot for the first-buffer transaction. Showing the dimmer
+        // before that buffer could present a dimmed, empty window.
+        if (sync && panel.visible && !panel.drawn) result |= flag("RELAYOUT_RES_FIRST_TIME");
         return result;
     }
 
@@ -148,24 +174,43 @@ final class LocalWindows {
                 // WindowlessWindowManager calls back into its real session
                 // (this proxy) before releasing the BLAST layer.
                 if (removed == null) return null;
-                try { return call(manager,method,args); }
-                finally {
-                    try (SurfaceControl.Transaction tx = new SurfaceControl.Transaction()) {
-                        tx.reparent(removed.leash,null).apply();
-                    }
+                try (SurfaceControl.Transaction tx = new SurfaceControl.Transaction()) {
+                    tx.reparent(removed.leash,null).apply();
+                    return call(manager,method,args);
+                } finally {
+                    if (removed.dim != null) removed.dim.release();
                     removed.leash.release();
                     if (removed.inputPeer != null) call(removed.inputPeer,"dispose");
                     System.err.println("LocalWindows: removed " + removed.attrs.getTitle());
                 }
             case "finishDrawing":
-                if (args[1] != null) ((SurfaceControl.Transaction)args[1]).apply();
+                Panel drawn = panels.get(token(args[0]));
+                try (SurfaceControl.Transaction tx = new SurfaceControl.Transaction()) {
+                    if (args[1] != null) tx.merge((SurfaceControl.Transaction)args[1]);
+                    if (drawn != null && !drawn.drawn) {
+                        drawn.drawn = true;
+                        if (drawn.dim != null && drawn.dimsBehind())
+                            tx.setVisibility(drawn.dim,true);
+                    }
+                    tx.apply();
+                }
                 return null;
             default: return call(manager,method,args);
         }
     }
 
+    void showOwner(IBinder owner) {
+        if (panels.isEmpty()) return;
+        try (SurfaceControl.Transaction tx = new SurfaceControl.Transaction()) {
+            for (Panel panel : panels.values())
+                tx.setVisibility(panel.leash,panel.visible && panel.owner == owner);
+            tx.apply();
+        }
+    }
+
     private ArrayList<Panel> topFirst() {
         ArrayList<Panel> ordered = new ArrayList<>(panels.values());
+        ordered.removeIf(panel -> panel.owner != topToken());
         java.util.Collections.reverse(ordered);
         return ordered;
     }
@@ -202,7 +247,7 @@ final class LocalWindows {
             }
         }
         boolean handled = swallowGesture;
-        if (gesture != null && panels.containsKey(token(gesture.window))) {
+        if (gesture != null && gesture.owner == topToken() && panels.containsKey(token(gesture.window))) {
             View view = gesture.view();
             if (view != null) deliver(gesture,view,event,action);
         }

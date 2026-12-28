@@ -63,7 +63,9 @@ python3 tests/local_sf/activity.py "$serial" --reuse-runtime
 
 2026-12-28，marble / Android 13，`--verify-fossify` 在 `untrusted_app` 域验证：三点菜单 → BACK 仅关闭菜单 → 重开 → Settings → BACK 恢复原 MainActivity → `7 + 8 = 15` → 根 BACK。该次运行 135 帧、17 个输入事件，销毁确认后 7 个客体进程退出。回归检查了菜单、设置页、恢复页和计算结果的实际输出哈希；依赖该版本默认主题、语言和设置。更新图形库后先重新打包并更新开发模式切片，再用 `--reuse-runtime`。打包版内置双页示例另测通过了冷启动恢复。
 
-[客体子窗口](tests/local_sf/activity/LocalWindows.java) 使用 Android 13 WindowLayout 和独立 BLAST 图层。ViewRoot 使用软件 Canvas，客体 SurfaceFlinger 通过宿主 GLES 合成。非整屏弹窗使用限制尺寸的共享内存，经一次复制上传到临时 AHB，不占主窗口固定槽位。合成帧不能与主窗口像素直接比较，仍校验主窗口来源、目标、栅栏和呈现；无弹窗时保留逐帧主窗口校验。仅验证了该菜单路径，未覆盖通用对话框、全屏子窗口或应用端 HWUI。剪贴板限当前客体进程，输入法跟踪关闭。
+[客体子窗口](tests/local_sf/activity/LocalWindows.java) 使用 Android 13 WindowLayout 和独立 BLAST 图层。ViewRoot 使用软件 Canvas，客体 SurfaceFlinger 通过宿主 GLES 合成。非整屏弹窗使用限制尺寸的共享内存，经一次复制上传到临时 AHB，不占主窗口固定槽位。合成帧不能与主窗口像素直接比较，仍校验主窗口来源、目标、栅栏和呈现；无弹窗时保留逐帧主窗口校验。普通 Dialog 校验前台 Activity token，按窗口归属分发输入。首次绘制时同时提交对话框和 `FLAG_DIM_BEHIND` 遮罩。尚未覆盖额外的全屏窗口或应用端 HWUI。剪贴板限当前客体进程，输入法跟踪关闭。
+
+`--verify-fossify` 还会进入 Settings → Customize appearance → App font，检查[选择框与放弃修改确认框](evidence/2026-12-28-marble-fossify-dialogs.webp)的合成画面。依次用 BACK、窗外触摸关闭选择框，再选当前字体、返回并点 Discard，逐级恢复原 Settings 和 MainActivity，算出 15 后退出。2026-12-28 真机最终一轮 282 帧、33 个输入事件，7 个子进程全部回收。只在自动验证期间请求宿主窗口保持亮屏。
 
 已验证标准 Java/XML 双页计算器和原版 Fossify Calculator。启动器使用这版 Android 13 的内部接口和进程内服务适配，未启动 zygote、system_server、完整 AMS/PMS/WMS 或 InputFlinger。当前返回栈只支持同一 APK 内的显式启动；分包、JNI 应用库安装、输入法和后台服务尚未支持；未实现的服务请求会报错。客体仍依赖兼容镜像的 Binder 和框架，未证明任意 APK 兼容。
 

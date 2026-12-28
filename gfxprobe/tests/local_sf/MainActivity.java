@@ -106,7 +106,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         } else live = getIntent().getBooleanExtra("live", false);
         if (getIntent().getBooleanExtra("activity", false)) activity = live = true;
         sketch = live || getIntent().getBooleanExtra("sketch", false);
-        if (!live) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (!live || getIntent().getBooleanExtra("verify",false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         verifyTouch = getIntent().getBooleanExtra("verifyTouch", false);
         view = new SurfaceView(this) {
             @Override protected void onMeasure(int width, int height) {
