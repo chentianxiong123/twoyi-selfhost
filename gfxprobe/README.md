@@ -32,6 +32,8 @@
 
 HWUI 开发入口显式使用 `--ez hwui true`；原版 Fossify 已连上独立应用 GPU 端点，宿主 EGL 初始化成功并完成配置查询，随后因未完成窗口配置/缓冲接口而失败，未完成硬件绘制。普通入口继续用软件 Canvas。下一步补齐 EGL window surface、窗口 GPU 缓冲与 Skia 所需 GLES，见[连接检查点](evidence/2026-12-29-marble-app-gpu-channel.txt)。
 
+公开 GLES 编解码组件已落在 [codec/](codec/README.md)：真实 protobuf-lite、Android arm64 两端共享库完整链接，以及本机 VBO/IBO、纹理子更新、stencil/client arrays 像素往返和分片传输均通过。该组件尚未接入运行驱动或上机；应用 HWUI 首帧仍以窗口/AHB producer 与每-context 桥接为下一主攻。
+
 这条入口沿用同一个宿主 APK。自研 Bootstrap 启动原镜像 SystemServer，自研 container-zygote 以真正的 ART Zygote 模式接入原版 ZygoteServer 命令循环；客体 SF、三个图形 HAL、两个服务管理器和独立 Binder 客户端同跑，共九个直接子进程，应用由客体 Zygote 继续派生。入口使用 `files/b` 临时目录和单独的 `local-system.zip`，每次重建该目录；原图形专用应用列表使用 `files/r`。投放系统 ZIP 后，从宿主首页点“启动 Android 桌面”；可见模式没有固定运行期限，通过“退出容器”结束。无界面仪器入口仍保留作有界观察，两种入口使用前均应先退出原会话。
 
 输入桥等待客体启动完成并同步 WMS 输入窗口，宿主同时确认实际呈现后才移除启动遮罩。当前关闭客体任务快照与转场特效：Android 13 的边缘扩展转场调用 SystemServer 的 `lockHardwareCanvas`，尚缺独立 HWUI 通道。框架、JAR 和目标 APK 没有为此改写；基本启动、窗口、输入和返回继续经过真实系统服务。可见会话仅持有客体亮屏锁与宿主 Activity 亮屏标志，不修改手机设置。宿主对 READ_PIXELS 的拒绝保留，最终交互无需读回构图。

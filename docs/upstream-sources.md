@@ -1,5 +1,7 @@
 # 上游源码（不在本仓库）
 
+GLES codec 构建使用完整外部 gfxstream `/mnt/shared/gfxstream/`，固定 `f2a035a1d2cbc05f77c235b4ea6654f0c2610ae5`；外部 Mesa guest IOStream 头 `/mnt/shared/mesa-iostream/include/` 固定文件 SHA；真实 protobuf v21.12 在 `~/.cache/android-container/codec/`。源码包 SHA、构建方法及边界见 [codec README](../gfxprobe/codec/README.md)，实际结果见[构建与往返记录](android-container/2026-12-29-gles-codec.md)。上游及生成代码、二进制均不入库。
+
 2026-12-29 路径更新：下文历史路径 `/mnt/shared/ref-project/twoyi/source-evidence/` 在当前环境已迁到 `/mnt/shared/ref-project/virtualization/twoyi/source-evidence/`。Oronix 在 `/mnt/shared/ref-project/oronix/`；本轮 gfxstream/libhybris 选段在 `/home/a1/android-container-reference/graphics/`。版本、阅读结论与待办见 [HWUI 参考记录](android-container/2026-12-29-hwui-reference.md)。
 
 按用户要求，**上游项目源码不纳入本仓库**。包括两类，均在仓库外：
