@@ -23,7 +23,7 @@ final class GuestSession extends ContextWrapper {
     private static final AtomicBoolean running = new AtomicBoolean();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
-    private final boolean live, sketch, activity, bundled, system;
+    private final boolean live, sketch, activity, bundled, system, appHwui;
     private final String targetPackage;
     private MainActivity owner;
     private SurfaceView display;
@@ -38,6 +38,7 @@ final class GuestSession extends ContextWrapper {
         Intent intent = host.getIntent();
         this.live = live;
         system = intent.getBooleanExtra("system", false);
+        appHwui = system && intent.getBooleanExtra("hwui", false);
         this.activity = activity && !system;
         this.bundled = bundled && !system;
         sketch = live || intent.getBooleanExtra("sketch", false);
@@ -51,6 +52,7 @@ final class GuestSession extends ContextWrapper {
         live = sketch = true;
         activity = bundled = false;
         system = true;
+        appHwui = false;
         targetPackage = null;
         if (!rememberMainStack()) throw new IllegalStateException("main stack unavailable");
     }
@@ -264,6 +266,9 @@ final class GuestSession extends ContextWrapper {
             }
         }
         if (system) {
+            // Explicit development session only; ordinary launches retain the
+            // verified software producer until the app HWUI path is complete.
+            if (appHwui) Files.write(new File(root, "data/app-hwui").toPath(), new byte[]{1});
             File[] apps = new File(getFilesDir(), "apps").listFiles((dir, name) -> name.endsWith(".apk"));
             if (apps != null) for (File apk : apps) {
                 android.content.pm.PackageInfo info = HomeActivity.inspect(getPackageManager(), apk);

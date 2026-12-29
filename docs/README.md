@@ -6,7 +6,7 @@
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。
-3. **当前主线：** [真实系统桌面与原版第三方 APK](2026-12-29-m5-system-desktop.md) · [Fossify 真机结果与边界](../gfxprobe/evidence/2026-12-29-marble-system-fossify.txt) · [构建与复现](../gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29)。已通过真实 PackageInstaller 安装原版 Fossify、PMS/AMS/Zygote 启动、菜单、设置、计算、返回 HOME 和退出回收。应用当前用软件 Canvas，SF 使用宿主 GPU；下一步补齐应用端 HWUI 通道。此前阶段：[图形专用标准 Activity](2026-12-26-m5-standard-activity.md) · [原应用列表与数据持久化](../gfxprobe/README.md#手机主入口一个-apk-与应用列表) · [画板](../gfxprobe/evidence/2026-12-26-marble-local-sketch.txt) · [双图层与 GPU acquire fence](android-container/2026-12-26-m5-gpu-acquire.md)。
+3. **当前主线：** [真实系统桌面与原版第三方 APK](2026-12-29-m5-system-desktop.md) · [Fossify 真机结果与边界](../gfxprobe/evidence/2026-12-29-marble-system-fossify.txt) · [构建与复现](../gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29)。已通过真实 PackageInstaller 安装原版 Fossify、PMS/AMS/Zygote 启动、菜单、设置、计算、返回 HOME 和退出回收。应用当前用软件 Canvas，SF 使用宿主 GPU；下一步补齐应用端 HWUI 的窗口与 GPU 缓冲接口。此前阶段：[图形专用标准 Activity](2026-12-26-m5-standard-activity.md) · [原应用列表与数据持久化](../gfxprobe/README.md#手机主入口一个-apk-与应用列表) · [画板](../gfxprobe/evidence/2026-12-26-marble-local-sketch.txt) · [双图层与 GPU acquire fence](android-container/2026-12-26-m5-gpu-acquire.md)。
 4. [M5 共享 backing 验证](2026-12-16-m5-vulkan-shared-backing.md)：共享内存跨进程读回实验，作为 M5 证据补充。
 5. [交接提示词](GPT-handoff-prompt.md)：供新会话接管使用；其中较早章节可能保留历史状态，须以本节第 3 项及其引用证据为准。
 

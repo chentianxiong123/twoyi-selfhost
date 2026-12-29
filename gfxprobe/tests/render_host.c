@@ -24,10 +24,12 @@
 #define LOG(...) fprintf(stderr, __VA_ARGS__)
 #endif
 
-static EGLDisplay display;
-static EGLConfig config;
-static EGLContext context;
-static EGLSurface surface;
+// SF and every app connection own a different worker and context. GLES object
+// names and the executor's client arrays must never cross these connections.
+static _Thread_local EGLDisplay display;
+static _Thread_local EGLConfig config;
+static _Thread_local EGLContext context;
+static _Thread_local EGLSurface surface;
 static bool init(void) {
     display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     EGLint n, attrs[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_SURFACE_TYPE,

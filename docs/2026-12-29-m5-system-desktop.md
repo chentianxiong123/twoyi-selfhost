@@ -31,6 +31,27 @@ python3 -u tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify
 系统 ZIP 存在时宿主应用列表也走同一路径。应用库保留，但 `files/b` 每次重建，
 系统模式的应用数据尚未跨冷启动保留。以下保留本日较早的自研计算器里程碑。
 
+### HWUI 后续：独立连接已接通，窗口接口尚未完成
+
+开发入口增加 `--ez hwui true`，普通启动继续使用已通过的软件 Canvas。
+应用在 Zygote specialization 后自行连接客体私有 `app_gpu` socket；
+宿主按 SO_PEERCRED 与 PID+starttime 身份表验证来者，为各连接分配独立线程，
+EGL 状态和 GLES 客户端数组均按线程分离，最多 8 个连接，退出统一回收。
+SF 原通道与显示目标不能从应用端点操作。
+
+直接使用原版 Fossify 的真实 AMS/Zygote 启动实测：guest UID10010 / Linux UID10227
+的应用 PID4595 已连接，真实宿主 EGL 初始化返回成功，完成 21 条请求后
+在 HWUI 创建 context 时报告 `EGL_BAD_MATCH`，应用未完成硬件绘制。
+对照 AOSP Android 13 EglManager：其窗口配置要求 WINDOW_BIT 和 stencil；
+当前驱动只提供 SF 使用的 PBUFFER 配置，也没有应用的 window surface /
+dequeue / queue GPU 生产路径。下一步集中补齐这一接口及 Skia 所需 GLES，
+不能通过只改能力声明或打开硬件加速开关来宣称完成。
+
+退出该开发会话后全部 14 个客体 PID 回收。
+加入新原生通道后的普通路径完整回归仍 exit 0：270 帧、19 条输入、原版应用
+菜单/设置/计算/返回全部通过，退出回收 14 PID；手机最终保留普通配置并停止客体。
+[HWUI 连接检查点与复现](../gfxprobe/evidence/2026-12-29-marble-app-gpu-channel.txt)。
+
 ## 此前自研计算器里程碑
 
 真实客体 PMS/AMS/Zygote/WMS 启动自研 HOME；SurfaceFlinger 经宿主 GPU 和

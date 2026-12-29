@@ -12,7 +12,7 @@
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。
-- **当前阶段：M5 原版第三方 APK 的真实系统闭环已通。** 宿主私有应用库经客体真实 PackageInstaller 安装原版 Fossify，PMS/AMS/Zygote/WMS 管理启动和窗口；菜单、设置、`7 + 8 = 15`、BACK 返回 HOME 与退出回收 14 个客体进程均通过真机回归。安装后的 APK 与原包 SHA256 一致，原应用 SQLite 保存 `7+8 → 15`。应用采用软件 Canvas，SF 经宿主 GPU 上屏；下一主攻点是应用端独立 HWUI 渲染通道。仍依赖兼容镜像 framework/ART/socket Binder，共享宿主 Linux UID；完整 SystemUI、任务快照、转场和系统数据跨冷启动保留尚未完成。见[真机记录与边界](gfxprobe/evidence/2026-12-29-marble-system-fossify.txt)。
+- **当前阶段：M5 原版第三方 APK 的真实系统闭环已通。** 宿主私有应用库经客体真实 PackageInstaller 安装原版 Fossify，PMS/AMS/Zygote/WMS 管理启动和窗口；菜单、设置、`7 + 8 = 15`、BACK 返回 HOME 与退出回收 14 个客体进程均通过真机回归。安装后的 APK 与原包 SHA256 一致，原应用 SQLite 保存 `7+8 → 15`。应用采用软件 Canvas，SF 经宿主 GPU 上屏；下一主攻点是应用端 HWUI 的窗口配置与 GPU 缓冲接口。仍依赖兼容镜像 framework/ART/socket Binder，共享宿主 Linux UID；完整 SystemUI、任务快照、转场和系统数据跨冷启动保留尚未完成。见[真机记录与边界](gfxprobe/evidence/2026-12-29-marble-system-fossify.txt)。
 - 项目目标与硬约束：[交接书](docs/01-交接书-Agent原生OS.md)。资产位置：[资产索引](docs/00-资产位置索引.md)。
 
 > 目录说明：本仓库是唯一聚合目录。原桌面路径

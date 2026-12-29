@@ -38,11 +38,12 @@ public final class GuestZygote {
         field = type.getDeclaredField("mCloseSocketFd");
         field.setAccessible(true);
         field.setBoolean(server, true);
-        // SF owns the GPU channel in this profile. Inherit ViewRootImpl's
-        // software path before specialization applies the target SDK's hidden
-        // API policy. Target APKs and their manifests remain unchanged.
-        Class.forName("android.view.ThreadedRenderer").getField("sRendererEnabled").setBoolean(null, false);
-        System.err.println("GuestZygote: app renderer=software compositor=gpu");
+        // The default uses software ViewRootImpl producers. The explicit HWUI
+        // session gives apps separate GPU connections. Set this before the
+        // target SDK's hidden API policy; target APKs/manifests stay unchanged.
+        boolean hwui = new java.io.File("/data/app-hwui").isFile();
+        Class.forName("android.view.ThreadedRenderer").getField("sRendererEnabled").setBoolean(null, hwui);
+        System.err.println("GuestZygote: app renderer=" + (hwui ? "hwui" : "software") + " compositor=gpu");
         System.err.println("GuestZygote: accepting arm64-v8a pid=" + Process.myPid());
         try {
             Runnable child = (Runnable) method(type, "runSelectLoop", String.class)

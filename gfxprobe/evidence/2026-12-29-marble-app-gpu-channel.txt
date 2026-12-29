@@ -1,0 +1,90 @@
+2026-12-29: independent app GPU transport, real Fossify HWUI attempt
+
+Result boundary: channel initialization passed; HWUI rendering FAILED.
+No successful app GPU context creation, window surface, app GPU draw or swap is claimed.
+Normal launch continues using the separately verified software Canvas path.
+
+Environment: marble Android13 Adreno725, host io.androidcontainer.localsf UID10227.
+Ordinary untrusted_app, app has no su grant. All device writes only under /data.
+No system partition, SELinux, host-setting, loader-shim or Debian changes.
+
+Build (cwd gfxprobe):
+  bash tests/build_hidl.sh /home/a1/android-container-reference/guest13/erofs_out
+  bash tests/local_sf/build.sh --bundle
+  python3 tests/local_sf/pack.py /home/a1/android-container-reference/guest13/erofs_out --system
+Install non-incrementally with -r and stage system ZIP as in system_ui.py.
+Explicit development launch:
+  adb -s 192.168.31.124:5555 shell am start -W -n io.androidcontainer.localsf/.MainActivity --ez system true --ez hwui true --es package org.fossify.math
+
+Real PMS installation and AMS/Zygote launch use the original Fossify APK.
+Selected original Zygote stderr:
+GuestZygote: app renderer=hwui compositor=gpu
+GuestZygote: accepting arm64-v8a pid=3709
+GuestZygote: fork request uid=10009 gid=10009 name=com.android.permissioncontroller flags=0x1280000
+GuestZygote: fork result pid=3920 slot=2 accepted=1
+GuestZygote: child pid=3920 Linux uid=10227 guest uid=10009
+GuestZygote: fork request uid=10005 gid=10005 name=io.androidcontainer.home flags=0x1282000
+GuestZygote: fork result pid=4014 slot=3 accepted=1
+GuestZygote: child pid=4014 Linux uid=10227 guest uid=10005
+GuestZygote: fork request uid=10008 gid=10008 name=android.ext.services flags=0x1280000
+GuestZygote: fork result pid=4524 slot=4 accepted=1
+GuestZygote: child pid=4524 Linux uid=10227 guest uid=10008
+GuestZygote: fork request uid=10002 gid=10002 name=com.android.packageinstaller flags=0x1280000
+GuestZygote: fork result pid=4536 slot=5 accepted=1
+GuestZygote: child pid=4536 Linux uid=10227 guest uid=10002
+GuestZygote: fork request uid=10010 gid=10010 name=org.fossify.math flags=0x1082000
+GuestZygote: fork result pid=4595 slot=6 accepted=1
+GuestZygote: child pid=4595 Linux uid=10227 guest uid=10010
+Render driver: app channel pid=4595
+Failed to create context, error = EGL_BAD_MATCH
+
+Selected original host journal:
+app gpu accepted pid=4595 uid=10010 slot=0
+app gpu pid=4595 uid=10010 op=1 result=1
+app gpu closed pid=4595 uid=10010 commands=21
+system input ready
+
+Selected original guest native error:
+3 libEGL: loaded /vendor/lib64/egl/libGLES_container.so
+5 OpenGLRenderer: Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+5 OpenGLRenderer: Failed to initialize 101010-2 format, error = EGL_SUCCESS
+7 OpenGLRenderer: Failed to create context, error = EGL_BAD_MATCH
+
+Observed: authenticated guest UID10010 / Linux UID10227 PID4595 connected after
+Zygote specialization. Real host eglInitialize succeeded; 21 total requests
+(INIT plus config queries) completed, then guest HWUI aborted with EGL_BAD_MATCH.
+There was no CONTEXT request to the host in this run.
+Host exit reclaimed all 14 tracked guest PIDs:
+system closed frames=47 inputs=0 reason=host
+
+Implementation:
+  One app connection per worker. EGL state and GLES client arrays are thread-local.
+  SO_PEERCRED plus PID/starttime identity lookup; up to 8 app connections.
+  Application endpoint rejects SF display-target operations and unregistered FDs.
+  Idle connections survive the receive timeout; shutdown joins workers and releases EGL.
+  Actual simultaneous app-context rendering is not verified yet.
+
+Next interface, from code review / Android13 EglManager reference:
+  Current guest eglGetConfigAttrib reports only EGL_PBUFFER_BIT, and the host
+  selects a pbuffer config without requesting stencil. Android13 HWUI requests
+  an EGL_WINDOW_BIT config and stencil storage. Guest eglCreateContext rejects
+  the missing/null config; the runtime error above is consistent with this gap.
+  Implement a real EGL window surface, dequeue/queue ownership, validated GPU
+  buffer binding and Skia-required GLES. Do not just advertise WINDOW_BIT or
+  stencil support; the current driver has no producer window rendering path.
+
+AOSP comparison reference (stored outside repository):
+https://github.com/aosp-mirror/platform_frameworks_base/blob/android-13.0.0_r1/libs/hwui/renderthread/EglManager.cpp
+Reference SHA256 dcbf3e4a756ff40bb119468adedc141b387621b0226a07d818b7c2d8b7e52ab0
+Local ignored logs: out/local/hwui-20261229-181114/
+No source-image or target-APK modification.
+
+Final default-path regression after the new native host/driver build: exit 0.
+  python3 -u tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify
+  Fossify main / popup / Settings: cf64f6a873d954f6 b3f66e27f0944b7c d7f4bf1e805ab383
+  domain: u:r:untrusted_app:s0:c227,c256,c512,c768 u0_a227 6631 guest processes: 14
+  HOME / 7 + 8 = 15: b39065e1ab600e77 5e92cc88d5f18901
+  BACK restored HOME; host exit reclaimed all 14 guest processes.
+  system closed frames=270 inputs=19 reason=host
+  Saved: out/local/system-ui-20261229-181452/
+The phone is left on this normal configuration with the guest stopped.

@@ -4,6 +4,7 @@
 #include "properties.h"
 #include "window_step.h"
 #include "identities.h"
+#include "app_render.h"
 #include "../../jni/render_executor.h"
 #include "frame_protocol.h"
 #include <android/log.h>
@@ -58,7 +59,8 @@ static const char *const channel[CHILDREN] = {[SM]="AC_REGISTRY_FD", [ALLOC]="AC
 
 typedef struct {
     pid_t child[CHILDREN];
-    int pair[CHILDREN][2], prop, dir, logdw, log, journal, identity, zygote;
+    int pair[CHILDREN][2], prop, dir, logdw, log, journal, identity, zygote, app_gpu;
+    AppRenderGroup *app_render;
     GuestIdentities *identities;
     const char *root;
     char boot[4096], server[4096], standalone[4096], classpath[4096];
@@ -126,6 +128,7 @@ static bool spawn(Run *r, int role) {
         if (r->identities) munmap(r->identities, sizeof(*r->identities));
         if (r->identity >= 0 && !(r->system && (java || role == SM))) close(r->identity);
         if (r->zygote >= 0 && role != ZYGOTE) close(r->zygote);
+        if (r->app_gpu >= 0) close(r->app_gpu);
         int out = open(log,O_WRONLY|O_TRUNC|O_CREAT|O_CLOEXEC,0600);
         if (out < 0 || dup2(out, 2) < 0 || dup2(out, 1) < 0) _exit(121);
         close(out);
@@ -183,7 +186,7 @@ static int service_socket(const char *root, const char *name, int type) {
         (int)sizeof(addr.sun_path)) return -1;
     int fd = socket(AF_UNIX,type|SOCK_CLOEXEC,0);
     if (fd >= 0 && (bind(fd,(struct sockaddr *)&addr,sizeof(addr)) ||
-                    (type == SOCK_STREAM && listen(fd,16)))) { close(fd); return -1; }
+                    (type != SOCK_DGRAM && listen(fd,16)))) { close(fd); return -1; }
     return fd;
 }
 
@@ -472,7 +475,8 @@ static bool render(Run *r,DirectDisplay *display) {
 #define CHECK_LOOP(x) do { if (!(x)) { dprintf(r->journal,"failed line=%d %s errno=%d\n",__LINE__,#x,errno); return false; } } while (0)
     int gl=r->pair[SF][0];
     struct pollfd p[]={{gl,POLLIN,0},{r->pair[HWC][0],POLLIN,0},{r->prop,POLLIN,0},{r->logdw,POLLIN,0},
-                       {r->pair[ALLOC][0],POLLIN,0},{r->apk || r->system ? r->pair[SCENE][0] : -1,POLLIN,0}};
+                       {r->pair[ALLOC][0],POLLIN,0},{r->apk || r->system ? r->pair[SCENE][0] : -1,POLLIN,0},
+                       {r->app_gpu,POLLIN,0}};
     unsigned ready=0, frame=0, commands=0;
     struct timespec start, now;
     // Screen-off suspend must not extend a headless probe past the ADB deadline.
@@ -496,7 +500,8 @@ static bool render(Run *r,DirectDisplay *display) {
         // Choreographer can schedule zero or many frames for a touch. Keep
         // servicing GPU and HWC traffic even when there is no new input.
         CHECK_LOOP(alive(r));
-        CHECK_LOOP(TEMP_FAILURE_RETRY(poll(p,6,r->apk ? 16 : 100))>=0);
+        CHECK_LOOP(TEMP_FAILURE_RETRY(poll(p,7,r->apk ? 16 : 100))>=0);
+        if (p[6].revents) CHECK_LOOP(app_render_accept(r->app_render,r->app_gpu));
         // The guest can finish its last Activity or the owner can explicitly
         // close the session. Losing just the display does neither.
         if (p[5].revents) {
@@ -579,7 +584,7 @@ static bool read_classpath(int dir, const char *path, const char *prefix, char *
 JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
         JNIEnv *env,jobject self,jstring root,jboolean sketch,jboolean live,jboolean apk,jboolean system,jint seconds) {
     if (system && seconds && (seconds < 30 || seconds > 180)) return false;
-    Run r = {.system=system,.system_seconds=seconds,.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.identity=-1,.zygote=-1,.env=env,.activity=self};
+    Run r = {.system=system,.system_seconds=seconds,.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.identity=-1,.zygote=-1,.app_gpu=-1,.env=env,.activity=self};
     memset(r.pair,-1,sizeof(r.pair));
     memset(r.leases,-1,sizeof(r.leases));
     bool ok=false;
@@ -607,6 +612,10 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
         r.identities->magic = GUEST_IDENTITY_MAGIC;
         r.zygote = service_socket(r.root, "zygote", SOCK_STREAM);
         REQUIRE(r.zygote >= 0);
+        if (!faccessat(r.dir, "data/app-hwui", F_OK, 0)) {
+            r.app_gpu = service_socket(r.root, "app_gpu", SOCK_SEQPACKET);
+            REQUIRE(r.app_gpu >= 0);
+        }
     }
     r.prop=service_socket(r.root,"property_service",SOCK_STREAM);
     r.logdw=service_socket(r.root,"logdw",SOCK_DGRAM);
@@ -622,10 +631,16 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
     size_t bytes = (system ? 3 : 2) * sizeof(pid_t);
     REQUIRE(send(r.pair[SM][0],peers,bytes,MSG_NOSIGNAL)==(ssize_t)bytes);
     if (system) REQUIRE(spawn(&r,ZYGOTE) && spawn(&r,OBSERVER));
+    if (r.app_gpu >= 0) {
+        r.app_render = app_render_open(r.journal, r.identities);
+        REQUIRE(r.app_render);
+    }
     display=direct_open(NULL);
     REQUIRE(display && render(&r,display));
     ok=true;
 done:
+    app_render_close(r.app_render);
+    if (r.app_gpu >= 0) close(r.app_gpu);
     if (!alive(&r)) ok=false;
     // The original Zygote moves app children to SystemServer's private group.
     // Both groups were created above; neither includes the host APK process.

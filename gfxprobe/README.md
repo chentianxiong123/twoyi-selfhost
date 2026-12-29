@@ -30,6 +30,8 @@
 
 宿主私有 `files/apps/*.apk` 在每次系统启动时经真实 PackageInstaller 导入客体；系统 ZIP 存在时，宿主应用列表按钮也使用此系统路径并自动打开所选应用。没有改写目标 APK、manifest 或 framework/JAR。父 Zygote 在应用 specialization 前关闭 ThreadedRenderer，使子进程继承软件 Canvas。系统工作树仍每次重建，应用库保留，但系统模式下的应用数据尚不跨冷启动保留。原版 Fossify 回归：`python3 -u tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify`，需要本机 `out/local/fossify.apk`，固定 SHA 见证据文件。
 
+HWUI 开发入口显式使用 `--ez hwui true`；原版 Fossify 已连上独立应用 GPU 端点，宿主 EGL 初始化成功并完成配置查询，随后因未完成窗口配置/缓冲接口而失败，未完成硬件绘制。普通入口继续用软件 Canvas。下一步补齐 EGL window surface、窗口 GPU 缓冲与 Skia 所需 GLES，见[连接检查点](evidence/2026-12-29-marble-app-gpu-channel.txt)。
+
 这条入口沿用同一个宿主 APK。自研 Bootstrap 启动原镜像 SystemServer，自研 container-zygote 以真正的 ART Zygote 模式接入原版 ZygoteServer 命令循环；客体 SF、三个图形 HAL、两个服务管理器和独立 Binder 客户端同跑，共九个直接子进程，应用由客体 Zygote 继续派生。入口使用 `files/b` 临时目录和单独的 `local-system.zip`，每次重建该目录；原图形专用应用列表使用 `files/r`。投放系统 ZIP 后，从宿主首页点“启动 Android 桌面”；可见模式没有固定运行期限，通过“退出容器”结束。无界面仪器入口仍保留作有界观察，两种入口使用前均应先退出原会话。
 
 输入桥等待客体启动完成并同步 WMS 输入窗口，宿主同时确认实际呈现后才移除启动遮罩。当前关闭客体任务快照与转场特效：Android 13 的边缘扩展转场调用 SystemServer 的 `lockHardwareCanvas`，尚缺独立 HWUI 通道。框架、JAR 和目标 APK 没有为此改写；基本启动、窗口、输入和返回继续经过真实系统服务。可见会话仅持有客体亮屏锁与宿主 Activity 亮屏标志，不修改手机设置。宿主对 READ_PIXELS 的拒绝保留，最终交互无需读回构图。

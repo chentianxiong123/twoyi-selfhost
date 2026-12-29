@@ -1,5 +1,7 @@
 # 交接提示词：请接管「自研现代 Android 沙箱 / Agent 原生 OS」技术主导
 
+> **2026-12-29 HWUI 后续检查点**：新增显式 `--ez hwui true` 开发会话，普通启动仍用已通过的软件 Canvas。真实 AMS/Zygote 启动原版 Fossify 后，PID4595 / guest UID10010 成功连接独立 app_gpu 端点，宿主 EGL 初始化成功并处理 21 条请求；随后 HWUI 创建 context 报 `EGL_BAD_MATCH`，**未完成应用硬件绘制，也没有证实应用 GPU context 成功创建**。应用连接各用独立线程与 TLS EGL/GLES 状态，SO_PEERCRED+PID/starttime 认证，不能操作 SF 显示目标；退出 14 PID 全部回收。代码审查与 AOSP13 EglManager 对照定位下一接口：WINDOW_BIT/stencil 配置、window surface 的 dequeue/queue 与 GPU 缓冲绑定，以及 Skia 所需 GLES；当前驱动仅覆盖 SF 的 PBUFFER 合成路径。不要只改能力声明或复测软件路径。见[连接记录](../gfxprobe/evidence/2026-12-29-marble-app-gpu-channel.txt)与[里程碑](2026-12-29-m5-system-desktop.md)。
+
 > **2026-12-29 原版第三方真实系统最新（优先于以下历史快照）**：已完成真实 PackageInstaller 安装未改写的 Fossify 1.4.0，PMS/AMS/Zygote/WMS 启动 MainActivity；菜单、设置、计算、BACK 返回 HOME 与宿主退出回收 14 个客体进程均通过完整回归（278 帧、19 条输入全部 accepted，exit 0）。安装后 APK 与原包 SHA256 一致，原应用 SQLite 保存 `7+8=15`。宿主私有应用库接入同一路径；首页点 Fossify 可自动安装并打开，已补验可见画面及 14 PID 回收。应用使用软件 Canvas：父 Zygote 在 specialization 前关闭 ThreadedRenderer，SF 仍走宿主 GPU；**应用端独立 HWUI 通道是下一主攻点，不能宣称已通 GPU 应用绘制。** 仍依赖兼容镜像 framework/ART/socket Binder、共享 Linux UID，系统工作树 `files/b` 每次重建不保留客体应用数据。手机 Enforcing、普通 untrusted_app / UID10227，应用无 su；所有写入只在 `/data`，不碰 system、宿主配置或假根线，不依赖 Debian。见[里程碑](2026-12-29-m5-system-desktop.md)、[真机结果](../gfxprobe/evidence/2026-12-29-marble-system-fossify.txt)、[回归脚本](../gfxprobe/tests/local_sf/system_ui.py)（`--staged --fossify`）。不要重跑已通的 HOME、Provider、原版 APK 软件绘制排障。
 
 > 用法：整段（从下面分隔线开始到文件末尾）复制给强模型。之后由它做技术决策，我（本地执行者）负责动手执行并回报原始数据。

@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #include "frame_protocol.h"
@@ -62,8 +63,22 @@ EGLint eglGetError(void) { EGLint e = error; error = EGL_SUCCESS; return e; }
 EGLDisplay eglGetDisplay(EGLNativeDisplayType id) { return id == EGL_DEFAULT_DISPLAY ? &display : NULL; }
 EGLBoolean eglInitialize(EGLDisplay d, EGLint *major, EGLint *minor) {
     const char *fd = getenv("AC_RENDER_FD");
-    if (d != &display || !fd) return bad(EGL_BAD_DISPLAY);
-    channel = atoi(fd);
+    if (d != &display) return bad(EGL_BAD_DISPLAY);
+    if (channel < 0) {
+        if (fd) channel = atoi(fd);
+        else {
+            // Zygote children connect after specialization. Never inherit SF's
+            // socket, command stream, mutex or GLES namespace across a fork.
+            struct sockaddr_un addr = {.sun_family=AF_UNIX, .sun_path="/dev/socket/app_gpu"};
+            int app = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+            if (app < 0) return bad(EGL_NOT_INITIALIZED);
+            if (connect(app, (struct sockaddr *)&addr, sizeof(addr))) {
+                close(app); return bad(EGL_NOT_INITIALIZED);
+            }
+            channel = app;
+            fprintf(stderr, "Render driver: app channel pid=%d\n", getpid());
+        }
+    }
     direct_targets = getenv("AC_RENDER_DIRECT") != NULL;
     if (!CALL(INIT, 0)) return bad(EGL_NOT_INITIALIZED);
     if (major) *major = 1;
