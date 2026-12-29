@@ -25,8 +25,9 @@ build() {
     "$bt/apksigner" verify "$out/$2.apk"
 }
 case ${1:-all} in
-    all) build calculator calculator; build activity runner ;;
+    all) build calculator calculator; build activity runner; build home home ;;
     runner) build activity runner ;;
     calculator) build calculator calculator ;;
+    home) build home home ;;
     *) exit 2 ;;
 esac

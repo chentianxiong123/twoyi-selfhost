@@ -70,6 +70,8 @@ if activity:
 if system:
     files['system/lib64/libcontainer_server.so'] = OUT / 'libcontainer_server.so'
     files['data/container-zygote'] = OUT / 'container-zygote'
+    files['system/app/ContainerHome/ContainerHome.apk'] = OUT / 'local/home.apk'
+    files['system/app/ContainerCalculator/ContainerCalculator.apk'] = OUT / 'local/calculator.apk'
     SEEDS += ['system/lib64/libandroid_servers.so', 'system/lib64/libalarm_jni.so']
     LIBS.append('apex/com.android.adbd/lib64/')
 
@@ -78,7 +80,7 @@ for path in SEEDS:
                                   any(include(d + Path(path).name) for d in LIBS)):
         raise SystemExit('missing ' + path)
 # Keep the system and vendor namespace variants distinct, including VNDK.
-seen = {OUT / 'local/sketch.apk'}
+seen = {path for path in files.values() if path.suffix == '.apk'}
 while pending := set(files.values()) - seen:
     for src in pending:
         seen.add(src)

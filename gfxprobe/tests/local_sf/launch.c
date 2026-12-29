@@ -319,7 +319,7 @@ static bool command(Run *r, DirectDisplay *display, int gl) {
              matches_buffer(&r->inputs[i],&info,fd) && render_sample_ahb(r->windows[i]);
         if (ok) { r->sampled = i; ++r->imports; r->frame_slots |= 1u << i; r->used |= 1u << i; }
     } else if (ok && m.op == IMPORT_PANEL) {
-        ok = r->apk && !m.size && count == 1 && sample_panel(fd,m.a[0],m.a[1],m.a[2]);
+        ok = (r->apk || r->system) && !m.size && count == 1 && sample_panel(fd,m.a[0],m.a[1],m.a[2]);
         if (ok) {
             ++r->panel_imports;
             if (m.a[0] == WIDTH && m.a[1] == HEIGHT) ++r->full_panels;
@@ -373,7 +373,8 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     int fds[MAX_FDS], hwc = r->pair[HWC][0];
     int count = receive_packet(hwc,&p,fds);
     if (count < 0) return false;
-    bool cached = r->apk && !r->frame_slots && !r->panel_imports;
+    bool windowed = r->apk || r->system;
+    bool cached = windowed && !r->frame_slots && !r->panel_imports;
     bool valid = p.info.slot < SLOT_COUNT && p.action == KEEP && (r->frame_slots || r->full_panels || cached);
     if (!valid) LOG("invalid target frame=%u seq=%u slot=%u action=%u imports=%u last=%u panels=%u",
                     frame,p.sequence,p.info.slot,p.action,r->imports,r->last_imports,r->panel_imports);
@@ -393,7 +394,7 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     }
     uint64_t hash, expected=14695981039346656037ull;
     memcpy(&hash,post.a+2,sizeof(hash));
-    bool composite = r->panel_imports || (r->apk && __builtin_popcount(r->frame_slots) > 1);
+    bool composite = r->panel_imports || (windowed && __builtin_popcount(r->frame_slots) > 1);
     if (cached) {
         if (frame<JOURNAL_FRAMES) dprintf(r->journal,"cached frame=%u slot=%u\n",frame,p.info.slot);
     } else if (composite) {
@@ -431,7 +432,7 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     // Cached posts were checked against the last sealed hash by direct_repost.
     bool pixels_ok = cached || composite || hash == expected;
     if (!pixels_ok) LOG("mismatch frame=%u slot=%u hash=%llx want=%llx",frame,p.info.slot,(unsigned long long)hash,(unsigned long long)expected);
-    if (!r->live || !frame || (r->apk && frame<JOURNAL_FRAMES)) dprintf(r->journal,"%s frame=%u slot=%u latch=%lld hash=%llx\n",
+    if (!r->live || !frame || (windowed && frame<JOURNAL_FRAMES)) dprintf(r->journal,"%s frame=%u slot=%u latch=%lld hash=%llx\n",
             direct_latch(display) ? "HWC" : "offscreen",frame,p.info.slot,(long long)direct_latch(display),(unsigned long long)hash);
     r->frame_slots = r->panel_imports = r->full_panels = 0;
     Packet reply = {.type=COMPLETE,.sequence=frame,.info.slot=p.info.slot};

@@ -8,7 +8,7 @@ def permission_checkpoint(pid, guest, roles_xml, runtime_xml):
     checks = {
         'app_domain_child': pid is not None,
         'service_started': bool(pid and re.search(
-            rf'ActivityManager: Start proc {re.escape(pid)}:com[.]android[.]permissioncontroller/u0a7 for service ', guest)),
+            rf'ActivityManager: Start proc {re.escape(pid)}:com[.]android[.]permissioncontroller/u0a[0-9]+ for service ', guest)),
         'phase_550': 'SystemServerTiming: OnBootPhase_550 took to complete:' in guest,
         'phase_600': 'SystemServerTiming: OnBootPhase_600 took to complete:' in guest,
         'permissions_updated': 'PermissionControllerServiceImpl: Updating user sensitive for user 0' in guest,

@@ -15,8 +15,11 @@ parser.add_argument('--staged', action='store_true', help='reuse the private sys
 parser.add_argument('--window', action='store_true', help='also require WMS initialization and a display-size transaction')
 parser.add_argument('--permission', action='store_true', help='also require a real app-domain PermissionController child, phases 550/600 and persisted permissions/role')
 parser.add_argument('--location', action='store_true', help='also require real location providers and time-zone detector; implies --permission')
+parser.add_argument('--home', action='store_true', help='also require a Zygote-forked HOME activity and SurfaceFlinger output; implies --location')
 parser.add_argument('--seconds', type=int, default=60, help='observation duration, 30..180 seconds (default 60)')
 args = parser.parse_args()
+if args.home:
+    args.location = True
 if args.location:
     args.permission = True
 if not 30 <= args.seconds <= 180:
@@ -48,11 +51,13 @@ if not args.staged:
 private('test -r files/local-system.zip && rm -f files/b/data/presents.log')
 verified = False
 permission_pid = None
+home_pid = None
 with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'seconds', str(args.seconds), HOST + '/.SystemBoot'],
                       stdout=subprocess.PIPE, text=True) as run:
     deadline = time.monotonic() + args.seconds + 60
     try:
-        while run.poll() is None and not (verified and (not args.permission or permission_pid)) and time.monotonic() < deadline:
+        while run.poll() is None and not (verified and (not args.permission or permission_pid) and
+                                         (not args.home or home_pid)) and time.monotonic() < deadline:
             time.sleep(1)
             journal = private('cat files/b/data/presents.log 2>/dev/null || true')
             peers = dict(re.findall(r'^role=(\d+) pid=(\d+) ', journal, re.M))
@@ -71,13 +76,22 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
                     print('domain:', *parent[:3], 'guest pids:', *peers.values(), flush=True)
                 if args.permission:
                     zygote = private('cat files/b/data/8.log 2>/dev/null || true')
-                    if 'name=com.android.permissioncontroller ' in zygote:
+                    request = re.search(r'^GuestZygote: fork request uid=(\d+) gid=\d+ name=com.android.permissioncontroller ', zygote, re.M)
+                    if request and not permission_pid:
                         for child, linux_uid in re.findall(
-                                r'^GuestZygote: child pid=(\d+) Linux uid=(\d+) guest uid=10007$', zygote, re.M):
+                                rf'^GuestZygote: child pid=(\d+) Linux uid=(\d+) guest uid={request[1]}$', zygote, re.M):
                             row = rows.get(child)
                             if row and row[:2] == parent[:2] and row[3] == peers['8'] and int(linux_uid) >= 10000:
                                 permission_pid = child
-                                print('PermissionController domain:', *row[:4], 'guest uid=10007', flush=True)
+                                print('PermissionController domain:', *row[:4], 'guest uid=' + request[1], flush=True)
+                    request = re.search(r'^GuestZygote: fork request uid=(\d+) gid=\d+ name=io.androidcontainer.home ', zygote, re.M)
+                    if args.home and request and not home_pid:
+                        for child, linux_uid in re.findall(
+                                rf'^GuestZygote: child pid=(\d+) Linux uid=(\d+) guest uid={request[1]}$', zygote, re.M):
+                            row = rows.get(child)
+                            if row and row[:2] == parent[:2] and row[3] == peers['8'] and int(linux_uid) >= 10000:
+                                home_pid = child
+                                print('HOME domain:', *row[:4], 'guest uid=' + request[1], flush=True)
         result = run.communicate(timeout=max(1, deadline - time.monotonic()))[0]
     finally:
         if run.poll() is None:
@@ -133,6 +147,17 @@ if args.location and not (
         'SystemServerTiming: StartLocationManagerService took to complete:' in guest and
         'BOOT FAILURE starting TimeZoneDetectorService' not in guest):
     raise SystemExit('Location / time-zone checkpoint incomplete; inspect files/b/data/{guest,7}.log')
+if args.home:
+    frames = re.search(r'^observation complete frames=(\d+) ', journal, re.M)
+    if not (home_pid and frames and int(frames[1]) > 0 and
+            re.search(r'^4 ContainerHome: created pid=' + home_pid + r' uid=\d+ launchable=[1-9]\d*$', guest, re.M) and
+            '4 ContainerHome: resumed' in guest and '4 ContainerHome: first draw ' in guest and
+            'No home screen found' not in guest and
+            re.search(r'^(?:offscreen|HWC) frame=\d+ slot=\d+ latch=\d+ hash=[0-9a-f]+$', journal, re.M)):
+        raise SystemExit('HOME / SurfaceFlinger checkpoint incomplete; inspect files/b/data/{guest,8,presents}.log')
+    print('HOME activity and SurfaceFlinger output passed in the app domain; '
+          'system boot completion and interactive desktop not tested.')
+    raise SystemExit(0)
 print(('Location, PermissionController and full bootstrap observation' if args.location else
        'PermissionController and full bootstrap observation' if args.permission else
        'Window checkpoint' if args.window else 'Core checkpoint') +

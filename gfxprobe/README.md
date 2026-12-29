@@ -34,7 +34,9 @@
 
 **本日后续已证：LocationManager 空指针已解除，60 秒完整服务观察通过。** 切片启用镜像现有的 ro.twoyi.hal.gps 服务开关，并补入原版 FusedLocation.apk，按原顺序启动真实 LocationManager、CountryDetector、Twilight 与时区检测服务。这个开关控制服务启动，不代表实现 GNSS HAL。切片不提供 GNSS，因此只从生成的 VINTF 清单移除其声明，避免原生探测因虚报服务而无限等待；源镜像不改。独立 Binder 客户端实查 passive、fused 两个 provider，gps=0，用户 0 的定位设置 enabled=1；时区服务响应。阶段 550/600 分别在 4345ms、81ms 返回，PermissionController 的八项判定全部通过。60 秒内无致命异常或系统 ANR，脚本 exit 0，结束后本轮十个客体 PID 全部回收。[本轮真机记录](evidence/2026-12-29-marble-location-bootstrap.txt)。
 
-**当前边界：还没有系统桌面。** 系统已请求 HOME，但切片没有 HOME 应用或 SystemUI；日志明确记录 No home screen found，BOOT_COMPLETED 仍延后，观察期显示帧为 0，未到阶段 1000。下一主线是系统 HOME 启动与真实桌面帧。另有 KeyChain、contacts、libicing 与 keystore-authorization 依赖未齐，当前为非致命错误；60 秒服务观察通过不代表完整 Android 启动完成。
+**最近真机结果的边界：还没有系统桌面。** 已测切片没有 HOME 应用或 SystemUI；日志明确记录 No home screen found，BOOT_COMPLETED 仍延后，观察期显示帧为 0，未到阶段 1000。下一主线是系统 HOME 启动与真实桌面帧。另有 KeyChain、contacts、libicing 与 keystore-authorization 依赖未齐，当前为非致命错误；60 秒服务观察通过不代表完整 Android 启动完成。
+
+**HOME 实现已备，尚未真机验收。** 新增自研 io.androidcontainer.home，声明标准 MAIN/HOME/DEFAULT 入口，调用客体 PMS 列出可启动应用，由真实 AMS/Zygote/WMS 启动；不使用镜像的 TwoyiLauncher。系统切片加入该 HOME 与自研计算器，两者明确使用软件 Canvas；宿主放开此系统入口已有的多窗口导入与合成缓存路径。BOOT_COMPLETED 接收器仅记录框架广播，不写启动完成属性。--home 检查 Zygote 子进程的普通应用域、HOME 的创建/恢复/绘制与 SF 输出帧，同时保留定位和权限链检查；只证明离屏输出，不代表已显示交互桌面。新增应用后 PermissionController 的客体 UID 可能变化，检查改为读取本轮真实派生请求，原日志与变更 UID/错误 PID 检查均通过。本地宿主/客体编译、签名和打包通过，系统包 601 文件 / 152132918 字节。安装前 ADB 从在线变为 offline，重连报 No route to host，未写入手机；恢复后按下列 --home 命令继续。
 
 libcontainer_server.so 只进入客体 SystemServer / Zygote ART，适配 Java 本地身份与真实 fork 后的应用身份；内核 UID 和宿主 JVM 不变。身份表以 PID 与 /proc/PID/stat 的启动时间绑定，避免复用 PID 继承身份。自研 registry 在私有 socket Binder 的接收端，先以 SO_PEERCRED 校验真实 PID/UID，再把已登记客体 UID 写入传输头，保留原框架权限检查。oneway 的 sender_pid=0 仍保持原语义，权限判断使用已认证的 sender_euid，不能把 PID 0 当作系统。图形专用模式没有身份表时保持原凭据。共享宿主 UID 的客体进程仍不构成独立 Linux 安全隔离。
 
@@ -50,6 +52,8 @@ Bootstrap 参照 AOSP 预建六个模块 ClassLoader，Zygote 复用原镜像的
 python3 tests/local_sf/pack.py "$root" --system
 # 手机只做完整安装（--no-incremental -r）；已安装当前宿主时省略 --install
 python3 tests/local_sf/system.py "$serial" --install --location --seconds 60
+# 下一检查点（新 HOME 尚未实测，使用本轮重新构建的宿主）
+python3 tests/local_sf/system.py "$serial" --install --home --seconds 60
 # 凭据边界的本机回归（无需手机）
 c++ -std=c++17 -Wall -Wextra -Werror tests/local_sf/binder_identity_test.cpp -o out/binder-identity-test
 out/binder-identity-test
