@@ -83,20 +83,24 @@ static bool seal(DirectDisplay *d, unsigned slot, GLuint fbo, GLuint texture) {
 
 // Test-only CPU read of the same AHB, never used to construct the displayed
 // image. Only the 64-bit result travels back to the HWC verifier.
-bool direct_checksum(AHardwareBuffer *buffer, uint64_t *value) {
+bool direct_checksum_oriented(AHardwareBuffer *buffer, uint64_t *value, bool flip_y) {
     AHardwareBuffer_Desc desc;
     AHardwareBuffer_describe(buffer, &desc);
     void *address = NULL;
-    if (desc.stride < WIDTH || AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_RARELY,
+    if (desc.width != WIDTH || desc.height != HEIGHT || desc.stride < WIDTH ||
+        AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_RARELY,
                                                    -1, NULL, &address)) return false;
     const uint32_t *pixels = address;
     // The X byte is undefined in RGBX memory; external sampling supplies alpha 1.
     uint32_t alpha = desc.format == AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM ? 0xff000000u : 0;
     uint64_t hash = 14695981039346656037ull;
     for (unsigned y = 0; y < HEIGHT; ++y) for (unsigned x = 0; x < WIDTH; ++x)
-        hash = (hash ^ (pixels[y*desc.stride+x] | alpha)) * 1099511628211ull;
+        hash = (hash ^ (pixels[(flip_y ? HEIGHT-1-y : y)*desc.stride+x] | alpha)) * 1099511628211ull;
     *value = hash;
     return !AHardwareBuffer_unlock(buffer, NULL);
+}
+bool direct_checksum(AHardwareBuffer *buffer, uint64_t *value) {
+    return direct_checksum_oriented(buffer,value,false);
 }
 
 static void completed(void *data, ASurfaceTransactionStats *stats) {

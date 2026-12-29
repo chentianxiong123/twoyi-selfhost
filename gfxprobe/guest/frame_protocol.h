@@ -2,13 +2,16 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 // Private transport between the test composer and the APK, not an HIDL wire format.
 enum { SLOT_COUNT = 2, WIDTH = 480, HEIGHT = 800, FRAME_COUNT = 180, FORMAT_RGBA8888 = 1, FORMAT_RGBX8888 = 2 };
 static inline bool window_format(uint32_t f) { return f == FORMAT_RGBA8888 || f == FORMAT_RGBX8888; }
 enum { OVERLAY_W = 256, OVERLAY_H = 128, POOL_SIZE = 2 * SLOT_COUNT, MAX_FDS = 4 };
 // Local SF window inputs never overlap display targets or overlay slots.
-enum { WINDOW_FIRST = POOL_SIZE, WINDOW_COUNT = 8 };
+enum { WINDOW_FIRST = POOL_SIZE, WINDOW_COUNT = 24 };
 static inline bool window_slot(uint32_t slot) { return slot - WINDOW_FIRST < WINDOW_COUNT; }
 // Size-sealed software subwindows live as long as their gralloc FDs. Allow
 // bounded surface insets beyond the display, but never import them as targets.
@@ -59,3 +62,6 @@ bool matches_buffer(const RegisteredBuffer *slot, const BufferInfo *info, int fd
 // Validate the entire batch before giving any FD to SurfaceControl.
 bool match_frame(const Packet *p, const int *fds, int count, unsigned sequence,
                  const RegisteredBuffer pool[POOL_SIZE], int current_overlay);
+#ifdef __cplusplus
+}
+#endif

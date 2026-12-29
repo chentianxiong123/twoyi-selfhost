@@ -247,6 +247,13 @@ static int exercise() {
     if (max_tex <= 0) { fprintf(stderr, "FAIL GL_MAX_TEXTURE_SIZE=%d\n", max_tex); return 1; }
 
     E->glDisable(E, GL_STENCIL_TEST);
+    E->glBindFramebuffer(E,GL_FRAMEBUFFER,0);
+    GLint guest_fbo=-1;
+    E->glGetIntegerv(E,GL_FRAMEBUFFER_BINDING,&guest_fbo);
+    if (guest_fbo!=0 || E->glCheckFramebufferStatus(E,GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE) {
+        fprintf(stderr,"FAIL window framebuffer zero mapping\n"); return 1;
+    }
+    E->glClearColor(E,0,0,1,1); E->glClear(E,GL_COLOR_BUFFER_BIT);
     E->glFinish(E);
     if (!check_no_error("final")) return 1;
 

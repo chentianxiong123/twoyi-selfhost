@@ -31,8 +31,9 @@ static int decode(buffer_handle_t h, ClientHandle *out) {
 #else
     if (b.slot >= POOL_SIZE) return -EINVAL;
 #endif
-    if (b.width != (base ? WIDTH : OVERLAY_W) ||
-        b.height != (base ? HEIGHT : OVERLAY_H) || (window_slot(b.slot) ? !window_format(b.format) : b.format != FORMAT_RGBA8888) ||
+    if ((window_slot(b.slot) ? !panel_size(b.width,b.height) :
+        (b.width != (base ? WIDTH : OVERLAY_W) || b.height != (base ? HEIGHT : OVERLAY_H))) ||
+        (window_slot(b.slot) ? !window_format(b.format) : b.format != FORMAT_RGBA8888) ||
         b.stride < b.width || b.stride > 16384 || fstat(out->fd, &st) ||
         st.st_size < (off_t)b.stride * b.height * 4) return -EINVAL;
     return 0;
@@ -154,20 +155,28 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
     bool supported_format = format == FORMAT_RGBA8888;
 #ifdef AC_OFFLINE_SHM
 #ifdef AC_LOCAL_WINDOW
-    bool window = (usage & GRALLOC_USAGE_SW_WRITE_MASK) && !(usage & GRALLOC_USAGE_HW_FB);
+    bool gpu = (usage & GRALLOC_USAGE_HW_RENDER) && !(usage & GRALLOC_USAGE_HW_FB);
+    // BLAST may preallocate with consumer-only usage (HW_COMPOSER|HW_TEXTURE)
+    // before EGL attaches and adds HW_RENDER. These are still producer windows.
+    bool window = (gpu || (usage & (GRALLOC_USAGE_SW_WRITE_MASK | GRALLOC_USAGE_HW_COMPOSER))) &&
+                  !(usage & GRALLOC_USAGE_HW_FB);
     if (window) supported_format = window_format(format);
     bool panel = window && (w != WIDTH || height != HEIGHT) && panel_size(w,height);
 #else
     bool panel = false;
+    bool gpu = false;
 #endif
     // RenderEngine placeholder and small scene inputs are private allocations.
     // Never consume (or impersonate) a presentable slot for it.
-    if ((panel || (w > 0 && w <= 64 && height > 0 && height <= 64)) && supported_format && out && stride &&
+    if (!gpu && (panel || (w > 0 && w <= 64 && height > 0 && height <= 64)) && supported_format && out && stride &&
         !(usage & GRALLOC_USAGE_PROTECTED)) {
         return private_buffer(panel,w,height,format,out,stride);
     }
 #endif
     bool supported = w == WIDTH && height == HEIGHT;
+#ifdef AC_LOCAL_WINDOW
+    supported |= gpu && panel_size(w,height);
+#endif
 #ifdef AC_FRAME_ALLOCATOR
     supported |= w == OVERLAY_W && height == OVERLAY_H;
 #endif
@@ -184,14 +193,15 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
 #ifdef AC_LOCAL_WINDOW
     // Consumer framebuffer targets and producer windows may have identical
     // dimensions. A CPU-locked window needs a real, coherent sampled dma-buf.
-    Packet request = {.type = window ? ALLOC_WINDOW : ALLOC_TARGET, .info.format=format};
+    Packet request = {.type = window ? ALLOC_WINDOW : ALLOC_TARGET,
+        .info={.width=w,.height=height,.format=format},.action=gpu};
     static pthread_mutex_t loans = PTHREAD_MUTEX_INITIALIZER;
     pthread_mutex_lock(&loans);
     int count = send_packet((int)fd, &request, NULL, 0) ? receive_packet((int)fd, &p, fds) : -1;
     pthread_mutex_unlock(&loans);
     // All direct slots may still be held by live windows. Only software
     // producers may fall back to a private size-sealed buffer.
-    if (window && !count && p.type == ALLOC_PANEL) return private_buffer(true,w,height,format,out,stride);
+    if (window && !gpu && !count && p.type == ALLOC_PANEL) return private_buffer(true,w,height,format,out,stride);
     if (window) expected = 2;
     unsigned type = window ? BUFFER : SHARED_MEMORY;
     if (count == expected && (window ? !window_slot(p.info.slot) : p.info.slot >= SLOT_COUNT)) {

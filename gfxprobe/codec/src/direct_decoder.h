@@ -27,11 +27,20 @@ public:
     GLDecoderContextData* contextData() { return &context_data_; }
     void setPendingError(GLenum e) { if (!pending_error_) pending_error_ = e; }
     GLenum takePendingError();
+    void setDefaultFramebuffer(GLuint framebuffer);
+    GLuint defaultFramebuffer() const { return default_framebuffer_; }
+    GLuint guestFramebuffer() const { return guest_framebuffer_; }
+    void bindFramebuffer(GLenum target, GLuint framebuffer);
+    void getInteger(GLenum key, GLint *value);
+    static DirectGles2Decoder *active();
 
 private:
     GLDecoderContextData context_data_;
     GLenum pending_error_ = GL_NO_ERROR;
     const char* protocol_fault_ = nullptr;
+    GLuint default_framebuffer_ = 0, guest_framebuffer_ = 0;
+    decltype(glBindFramebuffer) native_bind_framebuffer_ = nullptr;
+    decltype(glGetIntegerv) native_get_integer_ = nullptr;
 };
 
 // Resolve a native EGL/GLES entry point for the current host process.

@@ -30,9 +30,9 @@
 
 宿主私有 `files/apps/*.apk` 在每次系统启动时经真实 PackageInstaller 导入客体；系统 ZIP 存在时，宿主应用列表按钮也使用此系统路径并自动打开所选应用。没有改写目标 APK、manifest 或 framework/JAR。父 Zygote 在应用 specialization 前关闭 ThreadedRenderer，使子进程继承软件 Canvas。系统工作树仍每次重建，应用库保留，但系统模式下的应用数据尚不跨冷启动保留。原版 Fossify 回归：`python3 -u tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify`，需要本机 `out/local/fossify.apk`，固定 SHA 见证据文件。
 
-HWUI 开发入口显式使用 `--ez hwui true`；原版 Fossify 已连上独立应用 GPU 端点，宿主 EGL 初始化成功并完成配置查询，随后因未完成窗口配置/缓冲接口而失败，未完成硬件绘制。普通入口继续用软件 Canvas。下一步补齐 EGL window surface、窗口 GPU 缓冲与 Skia 所需 GLES，见[连接检查点](evidence/2026-12-29-marble-app-gpu-channel.txt)。
+**后续 HWUI 已打通同一原版 Fossify 场景**：公开 gfxstream GL2Encoder/client state/shared group 与自研 EGL/window/AHB 桥接后，真实 HWUI 主界面、菜单、设置、`7+8=15`、BACK 和退出回收通过。应用 codec 完成 188 帧 / 20,952 个 GLES 包，SF/HWC 呈现 282 帧，19 条输入全部 accepted，14 个客体 PID 全部回收。窗口方向正确，全屏像素仍逐一校验。见 [HWUI 里程碑](../docs/2026-12-29-m5-hwui.md)、[真机记录](evidence/2026-12-29-marble-hwui.txt)和 [codec 构建](codec/README.md)。
 
-公开 GLES 编解码组件已落在 [codec/](codec/README.md)：真实 protobuf-lite、Android arm64 两端共享库完整链接，以及本机 VBO/IBO、纹理子更新、stencil/client arrays 像素往返和分片传输均通过。该组件尚未接入运行驱动或上机；应用 HWUI 首帧仍以窗口/AHB producer 与每-context 桥接为下一主攻。
+HWUI 使用 `--ez hwui true`；完整复跑为 `python3 tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify --hwui`。普通入口保持上述软件 Canvas。应用侧当前开放 ES2 + 宿主确认的 RGB8/RGBA8，SystemServer HWUI、应用 EGLImage、ES3 和异步 native fence 尚未验收；不依赖两仪私有图形服务。
 
 这条入口沿用同一个宿主 APK。自研 Bootstrap 启动原镜像 SystemServer，自研 container-zygote 以真正的 ART Zygote 模式接入原版 ZygoteServer 命令循环；客体 SF、三个图形 HAL、两个服务管理器和独立 Binder 客户端同跑，共九个直接子进程，应用由客体 Zygote 继续派生。入口使用 `files/b` 临时目录和单独的 `local-system.zip`，每次重建该目录；原图形专用应用列表使用 `files/r`。投放系统 ZIP 后，从宿主首页点“启动 Android 桌面”；可见模式没有固定运行期限，通过“退出容器”结束。无界面仪器入口仍保留作有界观察，两种入口使用前均应先退出原会话。
 
@@ -50,7 +50,7 @@ HWUI 开发入口显式使用 `--ez hwui true`；原版 Fossify 已连上独立�
 
 HOME 是自研 io.androidcontainer.home，使用标准 MAIN/HOME/DEFAULT 入口与真实客体 PMS 应用列表，不使用镜像的 TwoyiLauncher。系统切片含该 HOME 和自研计算器，两者显式软件绘制；SF RenderEngine 沿用宿主 GPU 合成。首次真机运行发现 SettingsProvider 被误判死亡：AMS 比较 ProcessRecord 的 guest UID1000 与 Process.getUidForPid 读到的 Linux UID10227，导致 HOME 创建窗口前超时崩溃。修复在客体 Process.readProcLines 调用原平台解析器后，仅对精确 /proc/PID/status 的 Uid: 查询应用现有 PID+starttime 身份表，且要求原值匹配宿主应用 Linux UID。其他值、进程状态、未知/失效 PID 及错误均保留；/proc 文件内容、内核身份和框架权限检查不变。Bootstrap 另断言自身 getUidForPid=1000。修复后第二轮通过，系统包 601 文件 / 152133915 字节。
 
-**当前边界：真实系统桌面已完成上述可见交互，尚未验收原版第三方 APK。** 自研 HOME 与计算器显式软件绘制，SystemServer/应用端通用 HWUI、SystemUI、任务快照和转场特效未完成。KeyChain/contacts/downloads/libicing/keystore-authorization 未齐；com.android.shell 因当前 Zygote 的 uid>=10000 限制未启动。系统模式数据每次重建，暂未跨冷启动保留；旧图形专用模式的数据保留不变。下一主线是在相同真实系统路径运行原版第三方 APK。
+**此前离屏 HOME 检查点的边界（已被上方 Fossify/HWUI 结果推进）：当时尚未验收原版第三方 APK。** 自研 HOME 与计算器显式软件绘制，SystemServer/应用端通用 HWUI、SystemUI、任务快照和转场特效未完成。KeyChain/contacts/downloads/libicing/keystore-authorization 未齐；com.android.shell 因当前 Zygote 的 uid>=10000 限制未启动。系统模式数据每次重建，暂未跨冷启动保留；旧图形专用模式的数据保留不变。下一主线是在相同真实系统路径运行原版第三方 APK。
 
 libcontainer_server.so 只进入客体 SystemServer / Zygote ART，适配 Java 本地身份与真实 fork 后的应用身份；内核 UID 和宿主 JVM 不变。身份表以 PID 与 /proc/PID/stat 的启动时间绑定，避免复用 PID 继承身份。自研 registry 在私有 socket Binder 的接收端，先以 SO_PEERCRED 校验真实 PID/UID，再把已登记客体 UID 写入传输头，保留原框架权限检查。oneway 的 sender_pid=0 仍保持原语义，权限判断使用已认证的 sender_euid，不能把 PID 0 当作系统。图形专用模式没有身份表时保持原凭据。共享宿主 UID 的客体进程仍不构成独立 Linux 安全隔离。
 

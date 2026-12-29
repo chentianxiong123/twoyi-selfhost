@@ -78,6 +78,7 @@ typedef struct {
     int px, py;
     RegisteredBuffer pool[POOL_SIZE], inputs[WINDOW_COUNT];
     AHardwareBuffer *windows[WINDOW_COUNT];
+    bool gpu_windows[WINDOW_COUNT];
     unsigned targets, allocated, imports, used, last_imports;
 } Run;
 
@@ -218,10 +219,12 @@ static bool managers(Run *r) {
 }
 
 static void drop_window(Run *r, unsigned i) {
+    app_codec_forget(app_render_codecs(r->app_render),WINDOW_FIRST+i);
     if (r->leases[i] >= 0) close(r->leases[i]);
     r->leases[i] = -1;
     if (r->windows[i]) AHardwareBuffer_release(r->windows[i]);
     r->windows[i] = NULL;
+    r->gpu_windows[i] = false;
 }
 
 // Never reuse a slot on allocator free alone. HIDL, BLAST and EGL may
@@ -248,7 +251,8 @@ static bool loan(Run *r) {
     RegisteredBuffer *slot;
     int writer = -1;
     if (request.type == ALLOC_WINDOW) {
-        if (!window_format(request.info.format) || !retire_windows(r)) return false;
+        if (request.action>1 || !window_format(request.info.format) ||
+            !panel_size(request.info.width,request.info.height) || !retire_windows(r)) return false;
         unsigned i = 0;
         while (i<WINDOW_COUNT && r->windows[i]) ++i;
         if (i == WINDOW_COUNT) {
@@ -262,15 +266,23 @@ static bool loan(Run *r) {
         r->leases[i] = lease[0];
         writer = lease[1];
         ++r->allocated;
-        AHardwareBuffer_Desc desc = {.width=WIDTH,.height=HEIGHT,.layers=1,
+        AHardwareBuffer_Desc desc = {.width=request.info.width,.height=request.info.height,.layers=1,
             .format=request.info.format == FORMAT_RGBX8888 ? AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM :
                     AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
             .usage=AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+                   (request.action ? AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER : 0) |
                    (r->sketch ? AHARDWAREBUFFER_USAGE_CPU_READ_RARELY : 0)};
-        if (AHardwareBuffer_allocate(&desc,&r->windows[i])) { close(writer); return false; }
+        int error=AHardwareBuffer_allocate(&desc,&r->windows[i]);
+        if (error) {
+            dprintf(r->journal,"window allocation failed size=%ux%u usage=%llu error=%d\n",
+                desc.width,desc.height,(unsigned long long)desc.usage,error);
+            close(writer); return false;
+        }
         slot = &r->inputs[i];
-        slot->info = (BufferInfo){WINDOW_FIRST+i,WIDTH,HEIGHT,0,request.info.format};
+        r->gpu_windows[i] = request.action != 0;
+        slot->info = (BufferInfo){WINDOW_FIRST+i,desc.width,desc.height,0,request.info.format};
         fd = export_linear_buffer(r->windows[i],&slot->info);
+        if (fd<0) dprintf(r->journal,"window export failed size=%ux%u stride=%u\n",desc.width,desc.height,slot->info.stride);
         reply.type = BUFFER;
     } else if (request.type == ALLOC_TARGET && r->targets < SLOT_COUNT) {
         unsigned i = r->targets++;
@@ -286,7 +298,10 @@ static bool loan(Run *r) {
     }
     reply.info = slot->info;
     int rights[] = {fd,writer};
-    bool ok = fd >= 0 && !fstat(fd,&slot->identity) && send_packet(channel,&reply,rights,writer >= 0 ? 2 : 1);
+    bool ok = fd >= 0 && !fstat(fd,&slot->identity);
+    if (ok && writer>=0 && r->app_render)
+        ok=app_codec_publish(app_render_codecs(r->app_render),r->windows[slot->info.slot-WINDOW_FIRST],slot,writer);
+    ok = ok && send_packet(channel,&reply,rights,writer >= 0 ? 2 : 1);
     if (writer >= 0) close(writer);
     if (fd >= 0) close(fd);
     LOG("loan slot=%u stride=%u inode=%llu",slot->info.slot,slot->info.stride,(unsigned long long)slot->identity.st_ino);
@@ -417,7 +432,7 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
         // SF holds the sampled buffer through this synchronous HWC present.
         // Activity frames have an independent input sequence and may repeat.
         AHardwareBuffer *input = r->windows[r->sampled];
-        if (!direct_checksum(input, &expected)) return false;
+        if (!direct_checksum_oriented(input, &expected,r->gpu_windows[r->sampled])) return false;
         if (!r->live && (!frame || r->touched || frame+1 == FRAME_COUNT)) {
             // Three points on the fixture stroke, away from the progress strip.
             void *address = NULL;
@@ -640,6 +655,7 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
     ok=true;
 done:
     app_render_close(r.app_render);
+    r.app_render=NULL;
     if (r.app_gpu >= 0) close(r.app_gpu);
     if (!alive(&r)) ok=false;
     // The original Zygote moves app children to SystemServer's private group.

@@ -1,0 +1,55 @@
+2026-12-29 原版 Fossify / HWUI / marble 真机结果
+
+命令: python3 tests/local_sf/system_ui.py 192.168.31.124:5555 --fossify --hwui
+脚本 exit=0；原始日志/截图: gfxprobe/out/local/system-ui-20261229-214040/
+
+Starting: Intent { cmp=io.androidcontainer.localsf/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: io.androidcontainer.localsf/.MainActivity
+TotalTime: 533
+WaitTime: 542
+Complete
+package=org.fossify.math session=2115720018 status=0 message=INSTALL_SUCCEEDED: Session installed
+installed=org.fossify.math path=/data/app/~~MNHLHBy2kBjUw_KTgW4zhQ==/org.fossify.math-MhIT84xGIyvXfZ0_xSNxYA==/base.apk uid=10010
+Fossify main / popup / Settings: 5320ce47774de8e4 1160b22ae3ee29e6 d2d91e32919538bb
+domain: u:r:untrusted_app:s0:c227,c256,c512,c768 u0_a227 10933 guest processes: 14
+HOME / 7 + 8 = 15: b39065e1ab600e77 79e5662416f4a61e
+BACK restored HOME; host exit reclaimed all 14 guest processes.
+app codec closed pid=10333 commands=613 packets=20952 frames=188 ok=1
+Saved: /home/a1/twoyi-selfhost/gfxprobe/out/local/system-ui-20261229-214040
+
+补充: system closed frames=282 inputs=19 reason=host
+SELinux Enforcing；普通 untrusted_app / Linux UID10227；应用无 su；所有手机写入仅 /data。
+
+本机 codec/build.py all --run，exit=0:
+HOST_DECODE packets=128 max_packet=262188
+PIXELS_OK vbo_ibo_offsets texture_subupdate stencil_reject_match client_arrays
+ROUNDTRIP_OK real_caps=1 extensions=none
+HOST_DECODE packets=128 max_packet=262188
+PIXELS_OK vbo_ibo_offsets texture_subupdate stencil_reject_match client_arrays
+ROUNDTRIP_OK real_caps=1 extensions=none
+PROTOCOL_OK clean EOF
+PROTOCOL_OK partial header
+PROTOCOL_OK partial payload
+PROTOCOL_OK length below header
+PROTOCOL_OK oversize before allocation
+PROTOCOL_OK unknown opcode
+PROTOCOL_OK raw pointer opcode
+PROTOCOL_OK foreign EGLImage handle
+PROTOCOL_OK unexposed ES3 opcode
+PROTOCOL_OK missing native entry and callback
+
+最终打包版默认软件 Canvas 回归（同一宿主 so / 当前 system ZIP）:
+container.apk SHA256 d01e42fef1f6ddfbc36d1b5db7e4f0d77761b3d41262d383d076f70c7ee4c9b9
+完整更新: adb install --no-incremental -r out/local/container.apk
+命令: python3 tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify
+exit=0；原始日志/截图: gfxprobe/out/local/system-ui-20261229-215539/
+Fossify main / popup / Settings: cf64f6a873d954f6 b3f66e27f0944b7c d7f4bf1e805ab383
+HOME / 7 + 8 = 15: b39065e1ab600e77 5e92cc88d5f18901
+BACK restored HOME; host exit reclaimed all 14 guest processes.
+system closed frames=270 inputs=19 reason=host
+
+保留失败: 前一次默认模式 system-ui-20261229-215034 在首帧前停于
+Permission_callback_waiting-0，PermissionController 抛出 DeadSystemException，
+InputBridge 90秒等待 sys.boot_completed 超时。未改代码的重跑通过；根因未定位，未宣称已修复。

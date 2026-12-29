@@ -25,7 +25,7 @@ static bool matches(int fd, const BufferInfo *info) {
     if (ok) {
         for (unsigned y = 0; y < info->height; ++y) {
             const uint32_t *row = map + y * info->stride;
-            if (row[0] != cookie(info->slot, y) || row[info->width-1] != ~row[0]) {
+            if (row[0] != cookie(info->slot, y) || (info->width>1 && row[info->width-1] != ~row[0])) {
                 ok = false;
                 break;
             }
@@ -48,7 +48,7 @@ int export_linear_buffer(AHardwareBuffer *buffer, BufferInfo *info) {
         for (unsigned y = 0; y < info->height; ++y) {
             uint32_t *row = (uint32_t *)bits + y * info->stride;
             row[0] = cookie(info->slot, y);
-            row[info->width-1] = ~row[0];
+            if (info->width>1) row[info->width-1] = ~row[0];
         }
     }
     if (AHardwareBuffer_unlock(buffer, NULL) || !linear) return -1;

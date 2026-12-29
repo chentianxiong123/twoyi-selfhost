@@ -61,5 +61,9 @@ done
 cc -std=c11 -Wall -Wextra -Werror -Iguest tests/hidl_peer.c guest/frame_protocol.c -o out/hidl-peer
 
 "$cc" -std=c11 "${flags[@]}" -fPIC -shared -Wl,-z,defs -Wl,-Bsymbolic \
-    guest/render_driver.c guest/frame_protocol.c -o out/libGLES_container.so
+    guest/render_driver.c guest/frame_protocol.c -o out/libGLES_sf.so
+python3 codec/build.py ndk
+python3 codec/tools/gen_vendor_dispatch.py "$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include" out/egl_dispatch.c
+"$cc" -std=gnu11 -O2 -Wall -Wextra -Werror -fPIC -shared -Wl,-z,defs -Wl,-Bsymbolic \
+    out/egl_dispatch.c -ldl -o out/libGLES_container.so
 cc -std=c11 -Wall -Wextra -Werror -Iguest tests/render_host.c jni/render_executor.c -lEGL -lGLESv2 -o out/render-host

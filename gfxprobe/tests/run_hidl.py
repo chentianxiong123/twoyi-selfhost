@@ -88,7 +88,7 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None, frames=1, 
         cmd += ['--ro-bind', root / 'system/vendor/lib64/hw' / lib, hw + lib]
     if render:
         cmd += ['--ro-bind', OUT / 'sf-scene', '/data/sf-scene']
-        cmd += ['--tmpfs', '/vendor/lib64/egl', '--ro-bind', OUT / 'libGLES_container.so',
+        cmd += ['--tmpfs', '/vendor/lib64/egl', '--ro-bind', OUT / 'libGLES_sf.so',
                 '/vendor/lib64/egl/libGLES_container.so']
     elif sf:
         driver = vulkan or root / 'system/vendor/lib64/hw/vulkan.twoyi.so'

@@ -102,8 +102,24 @@ extern "C" int host_roundtrip_server(int fd, char* err, size_t err_size) {
         snprintf(err, err_size, "DirectGles2Decoder::initialize failed (missing native GLES entry point)");
         return 0;
     }
+    // Exercise a nonzero native default FBO, as used by an AHB window.
+    GLuint window_fbo=0,window_color=0;
+    glGenFramebuffers(1,&window_fbo); glBindFramebuffer(GL_FRAMEBUFFER,window_fbo);
+    glGenTextures(1,&window_color); glBindTexture(GL_TEXTURE_2D,window_color);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,16,16,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,window_color,0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE) return 0;
+    decoder.setDefaultFramebuffer(window_fbo);
     DecodeStats stats;
     bool ok = serveDecoder(fd, decoder, &stats, err, err_size);
+    uint8_t pixel[4]{};
+    glBindFramebuffer(GL_FRAMEBUFFER,window_fbo);
+    glReadPixels(8,8,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+    if (pixel[0]!=0 || pixel[1]!=0 || pixel[2]!=255 || pixel[3]!=255) {
+        snprintf(err,err_size,"guest framebuffer zero did not draw to the host window FBO");
+        ok=false;
+    }
+    glDeleteFramebuffers(1,&window_fbo); glDeleteTextures(1,&window_color);
     fprintf(stderr, "HOST_DECODE packets=%llu max_packet=%u\n",
             static_cast<unsigned long long>(stats.packets), stats.max_packet);
     return ok ? 1 : 0;

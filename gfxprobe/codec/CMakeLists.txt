@@ -70,12 +70,26 @@ target_include_directories(codec_host PUBLIC
     PRIVATE "${GEN}")
 target_link_libraries(codec_host PUBLIC codec_common EGL GLESv2 dl Threads::Threads)
 if(ANDROID)
+    set(VNDK_INCLUDE "$ENV{HOME}/.cache/android-container/vndk33/arm64/include" CACHE PATH "VNDK33 headers")
+    set(WINDOW_HEADERS
+        "${VNDK_INCLUDE}/frameworks/native/libs/nativewindow/include"
+        "${VNDK_INCLUDE}/frameworks/native/libs/nativebase/include"
+        "${VNDK_INCLUDE}/system/core/libcutils/include"
+        "${VNDK_INCLUDE}/system/core/libsystem/include"
+        "${VNDK_INCLUDE}/system/core/libutils/include"
+        "${VNDK_INCLUDE}/frameworks/native/libs/arect/include"
+        "${VNDK_INCLUDE}/hardware/libhardware/include")
     # Link complete components to catch missing upstream dependencies.
-    add_library(container_gles2_guest SHARED "${G}/guest/GLESv2_enc/gl2_entry.cpp")
+    add_library(container_gles2_guest SHARED "${G}/guest/GLESv2_enc/gl2_entry.cpp"
+        src/guest_egl.cpp ../guest/frame_protocol.c)
+    target_include_directories(container_gles2_guest PRIVATE ../guest ${WINDOW_HEADERS})
     target_link_libraries(container_gles2_guest PRIVATE -Wl,--whole-archive codec_guest -Wl,--no-whole-archive)
-    target_link_options(container_gles2_guest PRIVATE -Wl,--no-undefined)
-    add_library(container_gles2_host SHARED src/host_component.cpp)
+    target_link_options(container_gles2_guest PRIVATE -Wl,--no-undefined -Wl,-Bsymbolic)
+    set_target_properties(container_gles2_guest PROPERTIES OUTPUT_NAME GLES_codec)
+    add_library(container_gles2_host SHARED src/host_component.cpp src/app_host.cpp ../guest/frame_protocol.c)
+    target_include_directories(container_gles2_host PRIVATE ../guest)
     target_link_libraries(container_gles2_host PRIVATE -Wl,--whole-archive codec_host -Wl,--no-whole-archive)
+    target_link_libraries(container_gles2_host PRIVATE android)
     target_link_options(container_gles2_host PRIVATE -Wl,--no-undefined)
 else()
     # Exclude gl2_entry so native GLES symbols remain native.

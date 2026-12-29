@@ -2,7 +2,7 @@
 
 复用公开 gfxstream 的 `GL2Encoder + GLClientState + GLSharedGroup` 和配对的 generated decoder；自有代码只做 Unix stream、直接宿主 GLES dispatch 与参数/协议边界适配。第三方源码、生成文件和二进制均在 Git 外。
 
-2026-12-29 已完成 **Android arm64 两端共享库完整链接** 和 **本机 Mesa 实际绘制往返**。尚未接入 `localsf` APK，尚未上机验证此组件，不能据此宣布 HWUI 首帧通过。原有 SF/软件 Canvas 运行路径未修改。
+2026-12-29 已完成 Android arm64 链接、本机真实像素往返，以及 **marble 真机原版 Fossify 的 HWUI 首帧、菜单、设置、`7+8=15`、BACK 和退出回收**。应用 codec 完成 188 帧 / 20,952 个 GLES 包；14 个客体 PID 全部回收。见 [HWUI 里程碑](../../docs/2026-12-29-m5-hwui.md)。默认入口继续软件 Canvas，HWUI 显式开启。
 
 ## 构建
 
@@ -31,10 +31,10 @@ gfxstream 可从 [固定 commit](https://github.com/google/gfxstream/tree/f2a035
 所有产物在忽略目录 `gfxprobe/out/codec/`：
 
 - `host/codec_roundtrip`、`host/codec_protocol_test`。
-- `ndk/libcontainer_gles2_guest.so`、`ndk/libcontainer_gles2_host.so`，以及供后续内嵌链接的静态目标。
+- `ndk/libGLES_codec.so`、`ndk/libcontainer_gles2_host.so`，以及供后续内嵌链接的静态目标。
 - 各自的 `generated/` 保存匹配版本的 proto 与自有 wrapper 生成结果。
 
-两个 Android 共享库均启用 `--no-undefined`。guest 的 ELF NEEDED 不含 protobuf 动态库、EGL/GLES、qemu/goldfish 或两仪私有图形库；host 使用 Android `libEGL` / `libGLESv2`，两端均需 NDK `libc++_shared.so`。这是链接依赖检查，未验证客体 linker namespace 装载。
+两个 Android 共享库均启用 `--no-undefined`。guest 的 ELF NEEDED 不含 protobuf 动态库、EGL/GLES、qemu/goldfish 或两仪私有图形库；host 使用 Android `libEGL` / `libGLESv2`，两端均需 NDK `libc++_shared.so`。客体 vendor namespace 装载已在上述真机 HWUI 链路通过；打包会提供匹配的 NDK libc++。
 
 ## 已跑的测试
 
@@ -42,7 +42,7 @@ gfxstream 可从 [固定 commit](https://github.com/google/gfxstream/tree/f2a035
 
 真实调用链：`GL2Encoder -> GuestUnixStream -> AF_UNIX SOCK_STREAM -> serveDecoder -> generated gles2_dec -> DirectGles2Decoder -> 当前线程真实 EGL/GLES context`。测试创建两个线程，不含 `gl2_entry.cpp`，避免其 guest GL 导出覆盖宿主 native GL；Android guest 共享库另行编译并链接该 entry 文件。
 
-像素判据包括：VBO 前缀 16 字节和 IBO 前缀 4 字节的索引绘制、红色纹理的绿色子更新、RGBA FBO 与真实 stencil renderbuffer、stencil 不匹配拒绝绘制及匹配后 client arrays/client indices 绘制。另上传并读回 256×256 纹理，命令包 262188 字节，大于 64KiB staging buffer。每轮 125 包，完整消费。
+像素判据包括：VBO 前缀 16 字节和 IBO 前缀 4 字节的索引绘制、红色纹理的绿色子更新、RGBA FBO 与真实 stencil renderbuffer、stencil 不匹配拒绝绘制及匹配后 client arrays/client indices 绘制。另上传并读回 256×256 纹理，命令包 262188 字节，大于 64KiB staging buffer。另验证 guest framebuffer 0 映射到宿主非零窗口 FBO，实际清屏像素正确；每轮 128 包，完整消费。
 
 测试先从实际宿主 context 获取 ES2 caps；扩展集合为空。没有沿用草稿里的假扩展或硬编码纹理上限。当前上游 client state 固定使用 16 个 attribute，测试要求宿主实际至少支持 16 个。
 
@@ -54,11 +54,13 @@ gfxstream 可从 [固定 commit](https://github.com/google/gfxstream/tree/f2a035
 
 `GuestUnixStream` 与 `HostUnixStream` 均借用 fd，不关闭它。`commitBuffer` 成功返回 0；同步读回只有在 `< 0` 时失败。传输按 8 字节 `[opcode, packetLen]` 聚合完整包，最大 64MiB，不依赖 recv/flush 边界。
 
-后续主线仍需完成：
+已接入的应用路径位于 `src/guest_egl.cpp` 与 `src/app_host.cpp`：
 
-1. 在 guest EGL 驱动创建每-context encoder/state，注册 `gl2_client_context_t::setContextAccessor`；host 建立对应 context/decoder。共享 context 必须同时共享 `GLSharedGroup` 和真实 host EGL share group；跨线程 current 需互斥。
-2. 保留现有 PID/starttime、SO_PEERCRED、FD/backing/lease 校验，在明确协商后的独立 stream 上使用配对 codec；不能向旧镜像编码器或现有 render_wire 直接发送这些包。测试 caps handshake 也不是生产协议。
-3. `eglCreateWindowSurface -> dequeue -> 已登记 GPU AHB -> 宿主 FBO color+stencil -> glFinish 确认 -> queue(-1)`，包括 cancel、resize 和退出回收。guest framebuffer 0 需映射到当前窗口目标。
-4. EGLImage/AHB 导入、真实 EGLConfig、扩展/caps 与窗口协议单独桥接；不转发 guest 指针或两仪私有 color-buffer ID。
+1. 每 context 独立 encoder/state/decoder 与 TLS current，share context 共享 GLSharedGroup 和真实 host EGL share group。线程归属检查禁止同时 current。此次 Fossify 仅实际创建一个 GL context，多 context/跨线程路径尚未实测。
+2. SO_PEERCRED + PID/starttime 认证控制连接，交接独立 SOCK_STREAM；窗口 bind 校验 BufferInfo、登记 backing 和 lease writer，并持独立 AHB/lease 引用。
+3. BufferQueue dequeue → 等待 acquire → 已登记 GPU AHB → host color FBO + stencil8 → 同步 codec finish/控制 ack → queue(-1)。framebuffer0 重映射保留 guest 查询语义；FLIP_V 随 buffer 交给 SF。
+4. SF 继续使用独立 `libGLES_sf.so`。薄 `libGLES_container.so` 选择 SF 或应用驱动；未重用两仪私有图形协议。
 
-完成标准仍是原版 Fossify 在真实 AMS/Zygote/WMS 系统路径启用 HWUI 后的首帧、交互与退出回收。
+真机只公开 ES2，以及经真实宿主 ES3/扩展能力确认的 `GL_OES_rgb8_rgba8`。该格式扩展是 Skia 接受 RGBA8 窗口目标所需，不引入额外 opcode。本机测试仍故意使用空扩展集合。未开放应用 EGLImage、ES3、异步 native fence、damage/buffer age 等尚未完成的语义。
+
+真机复跑：在 `gfxprobe/` 构建/投放当前 system ZIP 与宿主后运行 `python3 tests/local_sf/system_ui.py 192.168.31.124:5555 --fossify --hwui`。脚本核对实际显示、原 APK SHA、原应用 SQLite、输入、域/父进程与退出回收；只写手机 `/data`。

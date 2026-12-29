@@ -17,7 +17,10 @@ parser.add_argument('serial')
 parser.add_argument('--install', action='store_true', help='full update of container.apk; retain data')
 parser.add_argument('--staged', action='store_true', help='reuse the private system ZIP')
 parser.add_argument('--fossify', action='store_true', help='install and exercise unmodified Fossify Calculator 1.4.0')
+parser.add_argument('--hwui', action='store_true', help='exercise the public GLES codec with the real Fossify HWUI renderer')
 args = parser.parse_args()
+if args.hwui and not args.fossify:
+    parser.error('--hwui requires --fossify')
 command = ['adb', '-s', args.serial]
 saved = OUT / 'local' / time.strftime('system-ui-%Y%m%d-%H%M%S')
 saved.mkdir(parents=True)
@@ -122,7 +125,8 @@ try:
     adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
     adb('shell', f'run-as {HOST} rm -f files/b/data/presents.log')
     print(adb('shell', 'am', 'start', '-W', '-n', HOST + '/.MainActivity',
-              '--ez', 'system', 'true', '--ez', 'verify', 'true').strip(), flush=True)
+              '--ez', 'system', 'true', '--ez', 'verify', 'true',
+              '--ez', 'hwui', str(args.hwui).lower()).strip(), flush=True)
     wait_for(lambda log: 'system input ready' in log and image_hash(log), 120, 'visible boot and input readiness')
     wait_for(lambda log: 'ContainerHome: received android.intent.action.BOOT_COMPLETED' in private('guest.log'),
              30, 'real HOME boot broadcast')
@@ -163,7 +167,8 @@ try:
         stable_hash(initial)
         for point in [(60,455), (420,650), (180,455), (420,755)]:
             tap(*point)
-        result = stable_hash('5e92cc88d5f18901')
+        result = stable_hash(None if args.hwui else '5e92cc88d5f18901')
+        check(result != initial, 'Calculation did not change the actual display')
         screenshot('fossify-15')
         for name in ('calculator.db', 'calculator.db-wal'):
             data = subprocess.check_output(command + ['exec-out', 'run-as', HOST, 'cat',
@@ -192,6 +197,13 @@ try:
     check('FATAL EXCEPTION' not in guest and 'ANR in ' not in guest, 'Guest exception or ANR')
     peers = dict(re.findall(r'^role=(\d+) pid=(\d+) ', private('presents.log'), re.M))
     zygote = private('8.log')
+    if args.hwui:
+        codec = private('presents.log')
+        check('app renderer=hwui compositor=gpu' in zygote and
+              'public encoder ES2 stencil=8' in zygote and
+              re.search(r'app codec pid=\d+ op=131076 context=\d+ result=1 frames=3', codec),
+              'Missing real HWUI encoder, target completion, or GPU frames')
+        check(not re.search(r'app codec (rejected|control rejected)', codec), 'GLES codec rejected a real app command')
     children = set(re.findall(r'^GuestZygote: child pid=(\d+) ', zygote, re.M))
     check(set(peers) == set('012345678'), 'Expected nine system roles')
     process_rows = rows()

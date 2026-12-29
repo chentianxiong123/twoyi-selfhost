@@ -32,6 +32,10 @@ files = {'system/bin/servicemanager': OUT / 'sf-registry',
          'vendor/lib64/hw/gralloc.default.so': OUT / 'gralloc.window.so',
          'vendor/lib64/hw/hwcomposer.default.so': OUT / 'hwcomposer.hidl.so',
          'vendor/lib64/egl/libGLES_container.so': OUT / 'libGLES_container.so',
+         'vendor/lib64/egl/libGLES_sf.so': OUT / 'libGLES_sf.so',
+         'vendor/lib64/egl/libGLES_codec.so': OUT / 'codec/ndk/libGLES_codec.so',
+         'vendor/lib64/libc++_shared.so': Path(os.environ.get('ANDROID_NDK_HOME', '/usr/local/android-sdk/ndk/28.2.13676358')) /
+             'toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so',
          'data/sf-scene': OUT / 'sf-scene'}
 
 
@@ -87,7 +91,7 @@ while pending := set(files.values()) - seen:
         dynamic = subprocess.check_output(['readelf', '-dW', src], text=True)
         for lib in re.findall(r'\(NEEDED\).*?\[(.*?)\]', dynamic):
             # Do not short-circuit: two namespaces can share a SONAME.
-            if '/' in lib or not sum(include(d + lib) for d in LIBS):
+            if '/' in lib or not sum((d + lib in files) or include(d + lib) for d in LIBS):
                 raise SystemExit(f'{src}: missing {lib}')
 if sketch:
     # Android 13 classpath fragments: ART first, then platform, then module

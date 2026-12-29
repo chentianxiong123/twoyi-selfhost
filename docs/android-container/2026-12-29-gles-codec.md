@@ -1,5 +1,7 @@
 # GLES codec 从调研进入构建与往返验证（2026-12-29）
 
+> 本文保留最初构建检查点。后续已经接入手机应用 HWUI 并通过原版 Fossify 完整交互，见 [HWUI 里程碑](../2026-12-29-m5-hwui.md)。本机新增 framebuffer0 检查后每轮为 128 包；下文 125 包与“尚未上机”仅描述当时状态。
+
 本轮将独立调研草稿修成 [gfxprobe/codec](../../gfxprobe/codec/README.md)。公开 gfxstream 固定为 `f2a035a1d2cbc05f77c235b4ea6654f0c2610ae5`；复用 GL2Encoder/client state/shared group 和配对 generated decoder，自己的适配器直接调用当前宿主 EGL/GLES context。未搬整个 gfxstream 引擎、EGL/gralloc/display/QEMU 栈。
 
 ## 本轮已证

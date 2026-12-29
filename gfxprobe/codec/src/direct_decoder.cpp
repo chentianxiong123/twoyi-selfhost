@@ -51,6 +51,26 @@ static GLenum gles2_APIENTRY directGetErrorDec(void* self) {
     if (pending) return pending;
     return d->glGetError ? d->glGetError() : GL_NO_ERROR;
 }
+static thread_local DirectGles2Decoder *active_decoder=nullptr;
+DirectGles2Decoder *DirectGles2Decoder::active() { return active_decoder; }
+static void gles2_APIENTRY directBindFramebuffer(GLenum target, GLuint name) {
+    if (active_decoder) active_decoder->bindFramebuffer(target,name);
+}
+static void gles2_APIENTRY directGetInteger(GLenum key, GLint* value) {
+    if (active_decoder) active_decoder->getInteger(key,value);
+}
+void DirectGles2Decoder::getInteger(GLenum key, GLint *value) {
+    if (key==GL_FRAMEBUFFER_BINDING) *value=guest_framebuffer_;
+    else native_get_integer_(key,value);
+}
+void DirectGles2Decoder::setDefaultFramebuffer(GLuint framebuffer) {
+    default_framebuffer_=framebuffer;
+    if (!guest_framebuffer_ && native_bind_framebuffer_) native_bind_framebuffer_(GL_FRAMEBUFFER,framebuffer);
+}
+void DirectGles2Decoder::bindFramebuffer(GLenum target, GLuint framebuffer) {
+    native_bind_framebuffer_(target,framebuffer ? framebuffer : default_framebuffer_);
+    if (target==GL_FRAMEBUFFER) guest_framebuffer_=framebuffer;
+}
 
 static void gles2_APIENTRY directShaderString(void* self, GLuint shader,
                                                const GLchar* string, GLsizei len) {
@@ -233,6 +253,10 @@ bool DirectGles2Decoder::initialize() {
     // Generated decoder dispatches these helper opcodes directly; bind them to
     // the minimal pointer/offset semantics required by GL2Encoder.
     glGetError_dec = &directGetErrorDec;
+    native_bind_framebuffer_=glBindFramebuffer;
+    native_get_integer_=glGetIntegerv;
+    glBindFramebuffer=&directBindFramebuffer;
+    glGetIntegerv=&directGetInteger;
     glShaderString = &directShaderString;
     glVertexAttribPointerData = &directVertexAttribPointerData;
     glVertexAttribPointerOffset = &directVertexAttribPointerOffset;
@@ -255,10 +279,10 @@ bool DirectGles2Decoder::initialize() {
            glLinkProgram && glUseProgram && glGenBuffers && glBindBuffer &&
            glBufferData && glBufferSubData && glVertexAttribPointer &&
            glDrawArrays && glDrawElements && glTexImage2D && glTexSubImage2D &&
-           glGenFramebuffers && glBindFramebuffer && glFramebufferTexture2D &&
+           glGenFramebuffers && native_bind_framebuffer_ && glFramebufferTexture2D &&
            glGenRenderbuffers && glBindRenderbuffer && glRenderbufferStorage &&
            glFramebufferRenderbuffer && glCheckFramebufferStatus &&
-           glReadPixels && glFinish && glGetIntegerv && glGetError;
+           glReadPixels && glFinish && native_get_integer_ && glGetError;
 }
 
 GLenum DirectGles2Decoder::takePendingError() {
@@ -281,7 +305,15 @@ size_t DirectGles2Decoder::decodePacket(void* packet, size_t size,
         protocol_fault_ = "packet length or opcode not supported";
         return 0;
     }
+    auto *previous=active_decoder;
+    active_decoder=this;
     size_t consumed = gfxstream::gles2_decoder_context_t::decode(packet, size, stream, checksum);
+    active_decoder=previous;
+    // Deleting the bound guest FBO implicitly restores the guest default.
+    if (guest_framebuffer_ && default_framebuffer_) {
+        GLint bound=0; native_get_integer_(GL_FRAMEBUFFER_BINDING,&bound);
+        if (!bound) { guest_framebuffer_=0; native_bind_framebuffer_(GL_FRAMEBUFFER,default_framebuffer_); }
+    }
     return protocol_fault_ ? 0 : consumed;
 }
 

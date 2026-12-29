@@ -16,54 +16,33 @@ typedef struct {
     pthread_t thread;
     int fd, journal;
     pid_t pid;
+    uint64_t start;
     int uid;
     bool started, finished;
+    AppCodecGroup *codecs;
 } AppRenderClient;
 struct AppRenderGroup {
     int journal;
     const GuestIdentities *identities;
+    AppCodecGroup *codecs;
     AppRenderClient clients[APP_RENDER_CLIENTS];
 };
 
 static void *serve(void *opaque) {
     AppRenderClient *client = opaque;
-    const size_t header = offsetof(RenderMessage, data);
-    unsigned commands = 0;
-    for (;;) {
-        RenderMessage m = {0};
-        size_t bytes = 0;
-        int fds[MAX_FDS];
-        int count = receive_message(client->fd, &m, sizeof(m), &bytes, fds, MAX_FDS);
-        for (int i = 0; i < count; ++i) close(fds[i]);
-        if (count < 0 && errno == ETIMEDOUT) continue;
-        if (count < 0 || !bytes) break;
-        // The app endpoint cannot post SF's targets or impersonate imported
-        // windows. Producer buffer binding will be added with its own FD check.
-        bool ok = !count && bytes >= header && m.size <= RENDER_BYTES && bytes == header + m.size &&
-                  m.op != BIND_TARGET && m.op != SEAL_TARGET && m.op != POST_TARGET &&
-                  local_render(NULL, &m);
-        if (!ok) {
-            dprintf(client->journal, "app gpu rejected pid=%d uid=%d op=%u bytes=%zu fds=%d args=%u,%u,%u,%u\n",
-                    client->pid, client->uid, bytes >= header ? m.op : 0, bytes, count,
-                    m.a[0], m.a[1], m.a[2], m.a[3]);
-            break;
-        }
-        ++commands;
-        if (commands == 1 || m.op == CONTEXT)
-            dprintf(client->journal, "app gpu pid=%d uid=%d op=%u result=%u\n",
-                    client->pid, client->uid, m.op, m.a[0]);
-        if (send(client->fd, &m, header + m.size, MSG_NOSIGNAL) != (ssize_t)(header + m.size)) break;
-    }
+    app_codec_serve(client->codecs,client->fd,client->pid,client->start,client->journal);
     shutdown(client->fd, SHUT_RDWR);
-    local_render_close();
-    dprintf(client->journal, "app gpu closed pid=%d uid=%d commands=%u\n", client->pid, client->uid, commands);
     __atomic_store_n(&client->finished, true, __ATOMIC_RELEASE);
     return NULL;
 }
 
 AppRenderGroup *app_render_open(int journal, const GuestIdentities *identities) {
     AppRenderGroup *group = calloc(1, sizeof(*group));
-    if (group) { group->journal = journal; group->identities = identities; }
+    if (group) {
+        group->journal = journal; group->identities = identities;
+        group->codecs=app_codec_group_open();
+        if (!group->codecs) { free(group); return NULL; }
+    }
     return group;
 }
 
@@ -73,9 +52,11 @@ bool app_render_accept(AppRenderGroup *group, int listener) {
     struct ucred peer;
     socklen_t size = sizeof(peer);
     int uid = -1;
+    uint64_t start = 0;
     if (!getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) && size == sizeof(peer) && peer.uid == getuid())
         uid = guest_identity_uid(group->identities, peer.pid, -1);
-    if (uid < 10000 && uid != 1000) {
+    if ((uid < 10000 && uid != 1000) || !(start=guest_process_start(peer.pid)) ||
+        uid!=guest_identity_uid(group->identities,peer.pid,-1)) {
         dprintf(group->journal, "app gpu unauthenticated peer\n");
         close(fd); return true;
     }
@@ -87,7 +68,7 @@ bool app_render_accept(AppRenderGroup *group, int listener) {
             client->started = false;
         }
         if (client->started) continue;
-        *client = (AppRenderClient){.fd=fd, .journal=group->journal, .pid=peer.pid, .uid=uid};
+        *client = (AppRenderClient){.fd=fd, .journal=group->journal, .pid=peer.pid, .start=start, .uid=uid, .codecs=group->codecs};
         struct timeval timeout = {.tv_sec=2};
         if (setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout))) { close(fd); return false; }
         int error = pthread_create(&client->thread, NULL, serve, client);
@@ -108,5 +89,7 @@ void app_render_close(AppRenderGroup *group) {
         pthread_join(group->clients[i].thread, NULL);
         close(group->clients[i].fd);
     }
+    app_codec_group_close(group->codecs);
     free(group);
 }
+AppCodecGroup *app_render_codecs(AppRenderGroup *group) { return group ? group->codecs : NULL; }
