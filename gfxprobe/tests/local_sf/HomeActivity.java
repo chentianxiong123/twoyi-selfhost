@@ -104,8 +104,11 @@ public final class HomeActivity extends Activity {
         catch (IOException e) { return false; }
     }
     private void launch(String pkg) {
-        startActivity(new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN)
-                .putExtra("bundled", bundled()).putExtra("package", pkg));
+        Intent intent = new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN)
+                .putExtra("bundled", bundled()).putExtra("package", pkg);
+        if (pkg != null && new File(getFilesDir(), "local-system.zip").isFile())
+            intent.putExtra("system", true);
+        startActivity(intent);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);

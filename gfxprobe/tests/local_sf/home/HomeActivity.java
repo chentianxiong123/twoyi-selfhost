@@ -2,6 +2,9 @@ package io.androidcontainer.home;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -16,9 +19,20 @@ import java.util.List;
 /** A guest HOME selected and launched by the real Android system services. */
 public final class HomeActivity extends Activity {
     private boolean drawn;
+    private final BroadcastReceiver packages = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { showApps(); }
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        IntentFilter changes = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        changes.addDataScheme("package");
+        registerReceiver(packages, changes);
+        showApps();
+    }
+
+    private void showApps() {
         LinearLayout entries = new LinearLayout(this);
         entries.setOrientation(LinearLayout.VERTICAL);
         entries.setPadding(24, 48, 24, 24);
@@ -30,6 +44,7 @@ public final class HomeActivity extends Activity {
         entries.addView(title);
         List<ResolveInfo> apps = getPackageManager().queryIntentActivities(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        apps.sort(java.util.Comparator.comparing(app -> app.activityInfo.packageName));
         for (ResolveInfo app : apps) {
             Button button = new Button(this);
             button.setAllCaps(false);
@@ -53,6 +68,11 @@ public final class HomeActivity extends Activity {
         });
         Log.i("ContainerHome", "created pid=" + Process.myPid() + " uid=" + Process.myUid()
                 + " launchable=" + apps.size());
+    }
+
+    @Override protected void onDestroy() {
+        unregisterReceiver(packages);
+        super.onDestroy();
     }
 
     @Override protected void onResume() {

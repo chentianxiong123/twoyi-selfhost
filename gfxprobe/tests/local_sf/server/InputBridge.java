@@ -88,6 +88,8 @@ final class InputBridge implements Runnable {
             if (SystemClock.uptimeMillis() >= deadline) throw new IllegalStateException("system boot incomplete");
             SystemClock.sleep(100);
         }
+        AppImports.install(context);
+        AppImports.launch(context);
         syncWindows.invoke(windows, true);
         if (!markReady()) throw new IllegalStateException("host input channel closed");
         System.err.println("ContainerInput: ready display=0 snapshots=disabled transitions=disabled");

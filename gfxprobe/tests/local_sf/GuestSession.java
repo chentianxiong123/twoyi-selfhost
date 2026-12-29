@@ -263,6 +263,23 @@ final class GuestSession extends ContextWrapper {
                 if (!file.setReadOnly()) throw new IOException("chmod " + file);
             }
         }
+        if (system) {
+            File[] apps = new File(getFilesDir(), "apps").listFiles((dir, name) -> name.endsWith(".apk"));
+            if (apps != null) for (File apk : apps) {
+                android.content.pm.PackageInfo info = HomeActivity.inspect(getPackageManager(), apk);
+                File dest = new File(root, "data/import/" + info.packageName + ".apk");
+                Files.createDirectories(dest.getParentFile().toPath());
+                Files.copy(apk.toPath(), dest.toPath());
+                if (!dest.setReadOnly()) throw new IOException("chmod " + dest);
+            }
+            if (targetPackage != null) {
+                if (!targetPackage.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+") ||
+                        !new File(root, "data/import/" + targetPackage + ".apk").isFile())
+                    throw new IOException("application is not in the private library");
+                Files.write(new File(root, "data/launch-package").toPath(),
+                        targetPackage.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            }
+        }
         if (activity) {
             for (String file : new String[]{"runner.apk", "target.apk"}) {
                 File dest = new File(root, "data/" + file);

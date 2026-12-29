@@ -1,0 +1,122 @@
+2026-12-29 marble: unmodified third-party APK on the real guest system path
+
+Result: full system_ui.py --staged --fossify run exit 0.
+Ordinary untrusted_app / Linux UID10227, SELinux Enforcing; app has no su grant.
+All phone writes restricted to /data. No system partition, SELinux or host-setting changes.
+No Debian dependency. No fake-root / loader-shim changes.
+
+Host private APK library -> real guest PackageInstaller -> HOME -> AMS/Zygote
+-> original Fossify main / popup / Settings -> 7+8=15 -> BACK to HOME -> host exit.
+Original APK and guest installed base.apk hashes match:
+org.fossify.math 1.4.0 (10), targetSdk36
+SHA256 7c5443c22d6d62c67dfe80df33ea9161ff0fa440f92590bcb45d7008b57613ed
+Original app SQLite: SELECT formula, result FROM history ORDER BY id;
+[('7+8', '15')]
+
+Build (cwd gfxprobe):
+  bash tests/local_sf/build.sh --bundle
+  bash tests/local_sf/build_activity.sh home
+  python3 tests/local_sf/pack.py /home/a1/android-container-reference/guest13/erofs_out --system
+  python3 -u tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify
+  First deployment: use --install and omit --staged; full non-incremental update, no uninstall.
+  System slice: 601 files / 152141190 bytes.
+
+Final run:
+package=org.fossify.math session=471536754 status=0 message=INSTALL_SUCCEEDED: Session installed
+installed=org.fossify.math path=/data/app/~~yx1c2jITE37RUkYFuyBf1g==/org.fossify.math-olP_CsaIk_gtZ9AdhOzHrQ==/base.apk uid=10010
+Fossify main / popup / Settings: cf64f6a873d954f6 b3f66e27f0944b7c d7f4bf1e805ab383
+domain: u:r:untrusted_app:s0:c227,c256,c512,c768 u0_a227 6627 guest processes: 14
+HOME / 7 + 8 = 15: b39065e1ab600e77 5e92cc88d5f18901
+BACK restored HOME; host exit reclaimed all 14 guest processes.
+system closed frames=278 inputs=19 reason=host
+
+Selected original Zygote and display logs:
+GuestZygote: app renderer=software compositor=gpu
+GuestZygote: accepting arm64-v8a pid=27184
+GuestZygote: fork request uid=10009 gid=10009 name=com.android.permissioncontroller flags=0x1280000
+GuestZygote: fork result pid=27403 slot=2 accepted=1
+GuestZygote: child pid=27403 Linux uid=10227 guest uid=10009
+GuestZygote: fork request uid=10005 gid=10005 name=io.androidcontainer.home flags=0x1282000
+GuestZygote: fork result pid=27512 slot=3 accepted=1
+GuestZygote: child pid=27512 Linux uid=10227 guest uid=10005
+GuestZygote: fork request uid=10008 gid=10008 name=android.ext.services flags=0x1280000
+GuestZygote: fork result pid=28144 slot=4 accepted=1
+GuestZygote: child pid=28144 Linux uid=10227 guest uid=10008
+GuestZygote: fork request uid=10002 gid=10002 name=com.android.packageinstaller flags=0x1280000
+GuestZygote: fork result pid=28156 slot=5 accepted=1
+GuestZygote: child pid=28156 Linux uid=10227 guest uid=10002
+GuestZygote: fork request uid=10010 gid=10010 name=org.fossify.math flags=0x1082000
+GuestZygote: fork result pid=28374 slot=6 accepted=1
+GuestZygote: child pid=28374 Linux uid=10227 guest uid=10010
+4 ContainerHome: created pid=27512 uid=10005 launchable=1
+4 ContainerHome: resumed
+4 ContainerHome: created pid=27512 uid=10005 launchable=1
+4 ContainerHome: resumed
+4 ContainerHome: first draw 480x800
+4 ContainerHome: created pid=27512 uid=10005 launchable=2
+4 ContainerHome: received android.intent.action.BOOT_COMPLETED
+4 ActivityTaskManager: Displayed org.fossify.math/.activities.MainActivity: +41s577ms
+4 ActivityTaskManager: Displayed org.fossify.math/.activities.SettingsActivity: +475ms
+4 ContainerHome: resumed
+
+Actual input acceptance:
+GuestIdentity: proc uid pid=27168 Linux uid=10227 guest uid=1000
+Bootstrap: Linux uid=10227 guest server uid=1000 local Binder uid=1000
+Bootstrap: standalone service loaders=6
+GuestIdentity: local=1000 peer pid=27185 Linux uid=10227 guest uid=10227
+GuestIdentity: local=1000 peer pid=27185 Linux uid=10227 guest uid=10227
+GuestIdentity: local=1000 peer pid=27185 Linux uid=10227 guest uid=10227
+GuestIdentity: local=1000 peer pid=27185 Linux uid=10227 guest uid=10227
+GuestIdentity: local=1000 peer pid=27185 Linux uid=10227 guest uid=10227
+GuestIdentity: local=1000 peer pid=27185 Linux uid=10227 guest uid=10227
+GuestIdentity: local=1000 peer pid=27185 Linux uid=10227 guest uid=10227
+EmptySensors: getSensorsList count=0
+VirtualHealth: AC full callback status=0
+GuestIdentity: local=1000 peer pid=0 Linux uid=10227 guest uid=10227
+GuestIdentity: proc uid pid=27168 Linux uid=10227 guest uid=1000
+ContainerInput: ready display=0 snapshots=disabled transitions=disabled
+ContainerInput: seq=1 action=1 x=240 y=220 accepted=true
+ContainerInput: seq=2 action=2 x=240 y=220 accepted=true
+ContainerInput: seq=3 action=1 x=452 y=40 accepted=true
+ContainerInput: seq=4 action=2 x=452 y=40 accepted=true
+ContainerInput: seq=5 action=5 x=0 y=0 accepted=true
+ContainerInput: seq=6 action=1 x=452 y=40 accepted=true
+ContainerInput: seq=7 action=2 x=452 y=40 accepted=true
+ContainerInput: seq=8 action=1 x=318 y=99 accepted=true
+ContainerInput: seq=9 action=2 x=318 y=99 accepted=true
+ContainerInput: seq=10 action=5 x=0 y=0 accepted=true
+ContainerInput: seq=11 action=1 x=60 y=455 accepted=true
+ContainerInput: seq=12 action=2 x=60 y=455 accepted=true
+ContainerInput: seq=13 action=1 x=420 y=649 accepted=true
+ContainerInput: seq=14 action=2 x=420 y=649 accepted=true
+ContainerInput: seq=15 action=1 x=180 y=455 accepted=true
+ContainerInput: seq=16 action=2 x=180 y=455 accepted=true
+ContainerInput: seq=17 action=1 x=420 y=755 accepted=true
+ContainerInput: seq=18 action=2 x=420 y=755 accepted=true
+ContainerInput: seq=19 action=5 x=0 y=0 accepted=true
+
+Additional host-library entry test:
+Tapped org.fossify.math in host HomeActivity. launch-package=org.fossify.math.
+Guest installed session 1982875330 status=0, guest UID10010.
+ContainerApps: launch package=org.fossify.math
+GuestZygote pid=32056 forked Fossify pid=399 (real Linux parent verified in full run).
+Actual phone screenshot shows original Fossify main screen, HWC hash=cf64f6a873d954f6.
+Exit: system closed frames=37 inputs=0 reason=host; all 14 guest PIDs reclaimed.
+
+Renderer boundary:
+Applications use software Canvas; SurfaceFlinger uses the host GPU for composition.
+Parent Zygote sets ThreadedRenderer.sRendererEnabled=false before specialization.
+Target APK, manifest, framework JARs and source image unchanged.
+General app/SystemServer HWUI, transition effects, task snapshots and SystemUI remain incomplete.
+Next: independent app GPU transport and shared buffer ownership, not more software-path regressions.
+
+Known limits: compatibility-image ART/framework/socket Binder remain required;
+shared host Linux UID is not per-app kernel isolation. files/b rebuilt per session,
+so guest application data does not yet survive system cold boot. APK library persists.
+One third-party application is not proof of arbitrary-APK compatibility.
+
+Local ignored evidence: out/local/system-ui-20261229-174557/
+Additional entry screenshot/logs: out/local/library-thirdparty-running.png and library-*.log
+Committed image is resized from the actual phone capture, not a generated image.
+container.apk SHA256 b3508ab2ff70cbf57e2a9482d0d8414da719a8dc4a9404e2ab927b3f3e5f2dfa
+local-system.zip SHA256 b2be9ebaddbeb7dcaff203900ca4c28c38f575cd80a3b53ef947ded8afe49aff

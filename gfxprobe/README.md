@@ -26,7 +26,9 @@
 
 ### Android 13 真实系统桌面与输入（2026-12-29）
 
-**当前已通过：可见 HOME → 计算器 → `7 + 8 = 15` → BACK 返回 HOME → 宿主退出与进程回收。** 真实 PMS/AMS/Zygote/WMS 管理启动和返回栈，InputManager/InputDispatcher 处理触摸与 BACK，SF 经宿主 GPU 实际上屏；算式与结果同时保存在客体 SharedPreferences。手机 SELinux Enforcing、普通 untrusted_app / Linux UID10227，应用无 su。见[真机记录与边界](evidence/2026-12-29-marble-system-desktop.txt)和[交互复跑脚本](tests/local_sf/system_ui.py)。
+**当前已通过：真实 PackageInstaller 安装原版 Fossify → HOME 打开 → 菜单与设置 → `7 + 8 = 15` → BACK 返回 HOME → 退出回收全部 14 个客体进程。** 原 APK 与安装后的 base.apk SHA256 一致，原应用 SQLite 保存 `7+8 → 15`。真实 PMS/AMS/Zygote/WMS 管理启动和返回栈，InputManager/InputDispatcher 处理触摸与 BACK；应用使用软件 Canvas，SF 经宿主 GPU 实际上屏，通用应用 HWUI 尚未完成。手机 SELinux Enforcing、普通 untrusted_app / Linux UID10227，应用无 su。见[Fossify 真机记录与边界](evidence/2026-12-29-marble-system-fossify.txt)、[此前自研计算器记录](evidence/2026-12-29-marble-system-desktop.txt)和[交互复跑脚本](tests/local_sf/system_ui.py)。
+
+宿主私有 `files/apps/*.apk` 在每次系统启动时经真实 PackageInstaller 导入客体；系统 ZIP 存在时，宿主应用列表按钮也使用此系统路径并自动打开所选应用。没有改写目标 APK、manifest 或 framework/JAR。父 Zygote 在应用 specialization 前关闭 ThreadedRenderer，使子进程继承软件 Canvas。系统工作树仍每次重建，应用库保留，但系统模式下的应用数据尚不跨冷启动保留。原版 Fossify 回归：`python3 -u tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify`，需要本机 `out/local/fossify.apk`，固定 SHA 见证据文件。
 
 这条入口沿用同一个宿主 APK。自研 Bootstrap 启动原镜像 SystemServer，自研 container-zygote 以真正的 ART Zygote 模式接入原版 ZygoteServer 命令循环；客体 SF、三个图形 HAL、两个服务管理器和独立 Binder 客户端同跑，共九个直接子进程，应用由客体 Zygote 继续派生。入口使用 `files/b` 临时目录和单独的 `local-system.zip`，每次重建该目录；原图形专用应用列表使用 `files/r`。投放系统 ZIP 后，从宿主首页点“启动 Android 桌面”；可见模式没有固定运行期限，通过“退出容器”结束。无界面仪器入口仍保留作有界观察，两种入口使用前均应先退出原会话。
 

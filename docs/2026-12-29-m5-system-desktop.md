@@ -1,10 +1,37 @@
-# M5：真实 Android 系统桌面、输入与计算器交互
+# M5：真实 Android 系统桌面与原版第三方 APK
 
 2026-12-29，marble / Android 13 / Adreno 725。手机上的唯一宿主仍为
 `io.androidcontainer.localsf`；所有手机写入仅在 `/data`，应用没有 su 授权，
 实查 SELinux 为 Enforcing。假根线及 loader_shim 未改，不依赖 Debian。
 
-## 已证的里程碑
+## 最新：原版 Fossify 真实系统闭环
+
+宿主私有应用库 → 客体真实 PackageInstaller 安装 → HOME 更新 → AMS/Zygote
+启动原版 Fossify 1.4.0 → 菜单 → 设置 → 计算 `7+8=15` → BACK 返回 HOME →
+宿主退出回收全部 14 个客体进程，完整回归 exit 0（278 帧，19 条输入全部 accepted）。
+安装后的 base.apk 与原包 SHA256 完全一致，原应用 SQLite history 表保存
+`('7+8', '15')`。另外实测宿主首页点 org.fossify.math 自动进入同一系统路径，
+可见 MainActivity；退出回收 14 个客体 PID。
+
+目标 APK、manifest、framework/JAR 均未改写。父 Zygote 在 specialization
+之前关闭 ThreadedRenderer，让应用使用软件 Canvas；SF 仍通过宿主 GPU 合成。
+这解决了原版应用默认启用硬件加速后因缺独立 AC_RENDER_FD 而启动失败的问题，
+**没有完成应用端 HWUI**。下一主攻点是独立应用渲染通道与缓冲共享。
+
+[原版应用真机记录](../gfxprobe/evidence/2026-12-29-marble-system-fossify.txt) ·
+[原应用显示 15 的实屏](../gfxprobe/evidence/2026-12-29-marble-system-fossify.webp)
+
+复跑（gfxprobe/，当前宿主与 ZIP 已部署）：
+
+```sh
+python3 -u tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify
+```
+
+宿主私有 `files/apps` 中的原包每次系统启动时通过真实 PackageInstaller 安装，
+系统 ZIP 存在时宿主应用列表也走同一路径。应用库保留，但 `files/b` 每次重建，
+系统模式的应用数据尚未跨冷启动保留。以下保留本日较早的自研计算器里程碑。
+
+## 此前自研计算器里程碑
 
 真实客体 PMS/AMS/Zygote/WMS 启动自研 HOME；SurfaceFlinger 经宿主 GPU 和
 SurfaceControl 将它显示到手机屏幕。点桌面的 Calculator 后，真实 Zygote
@@ -66,11 +93,11 @@ python3 -u tests/local_sf/system_ui.py 192.168.31.124:5555 --install
 
 ## 当前边界与下一步
 
-已证明的是自研 HOME 与自研计算器的真实系统交互闭环。普通应用域内运行并不
+已证明自研 HOME、自研计算器和原版 Fossify 的真实系统交互闭环。普通应用域内运行并不
 提供独立 Linux UID 隔离；framework、ART 和定制 socket Binder 仍来自兼容镜像。
 应用采用软件 Canvas，SF 使用宿主 GPU 合成；SystemServer/应用端 HWUI、SystemUI、
 任务快照和转场特效未完成。部分非致命系统依赖仍缺失，不代表任意 APK 已兼容。
 
 系统入口每次重建 `files/b`，系统数据尚未跨冷启动保留；此前图形专用模式的
 `files/r/data/user` 数据保留逻辑未变。下一主线是在相同真实 PMS/AMS/Zygote
-路径运行原版第三方 APK，并补齐其实际需要的服务和图形接口。
+路径补齐应用端独立 HWUI 通道及实际需要的图形接口。
