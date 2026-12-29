@@ -19,7 +19,7 @@ final class GuestSession extends ContextWrapper {
     static { System.loadLibrary("localsf"); }
     private static native boolean rememberMainStack();
     private static native long acquireWindow(Surface surface);
-    private native boolean run(String root, boolean sketch, boolean live, boolean activity, boolean system);
+    private native boolean run(String root, boolean sketch, boolean live, boolean activity, boolean system, int seconds);
     private static final AtomicBoolean running = new AtomicBoolean();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
@@ -53,10 +53,11 @@ final class GuestSession extends ContextWrapper {
         if (!rememberMainStack()) throw new IllegalStateException("main stack unavailable");
     }
 
-    boolean runSystem() throws IOException {
+    boolean runSystem(int seconds) throws IOException {
+        if (seconds < 30 || seconds > 180) throw new IllegalArgumentException("observation must be 30..180 seconds");
         if (!running.compareAndSet(false, true)) throw new IllegalStateException("session active");
         try {
-            return run(prepare(true).getPath(), true, true, false, true);
+            return run(prepare(true).getPath(), true, true, false, true, seconds);
         } finally { running.set(false); }
     }
 
@@ -192,7 +193,7 @@ final class GuestSession extends ContextWrapper {
                     synchronized (this) { out.println(viewport); }
                 }
                 Log.i("ACLocal", "root=" + root + " uid=" + android.os.Process.myUid());
-                ok = run(root.getPath(), sketch, live, activity, false);
+                ok = run(root.getPath(), sketch, live, activity, false, 0);
                 Log.i("ACLocal", ok ? "PASS local SF" : "FAIL local SF");
             } catch (Exception e) {
                 Log.e("ACLocal", "FAIL prepare", e);

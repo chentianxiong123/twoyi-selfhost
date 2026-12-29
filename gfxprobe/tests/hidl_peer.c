@@ -13,7 +13,8 @@
 int main(int argc, char **argv) {
     assert(argc == 7);
     bool render = !strcmp(argv[3], "--render");
-    bool sf = render || !strcmp(argv[3], "--surfaceflinger");
+    bool boot = !strcmp(argv[3], "--system");
+    bool sf = boot || render || !strcmp(argv[3], "--surfaceflinger");
     int step = atoi(argv[5]), submit = atoi(argv[6]);
     unsigned used = 0;
     unsigned frames = sf ? atoi(argv[4]) : !strcmp(argv[3], "--remote") ? FRAME_COUNT : 4;
@@ -34,15 +35,15 @@ int main(int argc, char **argv) {
         close(fd);
     }
     close(allocator);
-    if (sf) {
-        // RenderEngine can take longer than a normal inter-frame read.
-        struct pollfd first = {.fd = composer, .events = POLLIN};
-        if (poll(&first, 1, 22000) != 1 || !(first.revents & POLLIN)) {
-            fputs("SurfaceFlinger: no HWC submission before timeout or service exit\n", stderr);
-            return 1;
+    for (unsigned n = 0; boot || n < frames; ++n) {
+        if (boot || (sf && !n)) {
+            // Boot may have long idle gaps. system_cpu.py owns its deadline.
+            struct pollfd next = {.fd = composer, .events = POLLIN};
+            if (poll(&next, 1, boot ? -1 : 22000) != 1 || !(next.revents & POLLIN)) {
+                fputs("SurfaceFlinger: no HWC submission before timeout or service exit\n", stderr);
+                return 1;
+            }
         }
-    }
-    for (unsigned n = 0; n < frames; ++n) {
         Packet p;
         int fds[MAX_FDS];
         int count = receive_packet(composer, &p, fds);
@@ -104,7 +105,7 @@ int main(int argc, char **argv) {
             // Synchronous completion: eventfd is not an Android sync_file.
             reply.fences = 0;
             assert(send_packet(composer, &reply, NULL, 0));
-            if (n + 1 < frames && write(step, "N", 1) != 1) return 1;
+            if (!boot && n + 1 < frames && write(step, "N", 1) != 1) return 1;
             continue;
         }
         int out[] = {eventfd(n + 1, EFD_CLOEXEC), eventfd(1, EFD_CLOEXEC)};

@@ -25,7 +25,8 @@ for dir in "$inc"/{system/{core/{libutils,libcutils,libsystem},libbase,libhidl/{
     "$inc"/system/logging/liblog/include_vndk \
     "$inc"/generated-headers/system/libhidl/transport/{base,manager,token}/1.0/*/gen \
     "$inc"/generated-headers/hardware/interfaces/graphics/{common/1.{0,1,2},bufferqueue/{1,2}.0,mapper/2.0,allocator/2.0}/*/gen \
-    "$cache"/vndk30/arm64/include/generated-headers/hardware/interfaces/graphics/composer/2.1/*/gen; do
+    "$cache"/vndk30/arm64/include/generated-headers/hardware/interfaces/graphics/composer/2.1/*/gen \
+    "$cache"/vndk30/arm64/include/generated-headers/hardware/interfaces/sensors/1.0/*/gen; do
     test -d "$dir" || { echo "Missing VNDK headers: $dir" >&2; exit 1; }
     headers+=(-isystem "$dir")
 done
@@ -36,6 +37,10 @@ flags=(-O2 -Wall -Wextra -Werror -Iguest "${headers[@]}")
 "$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     "${flags[@]}" -isystem "$inc/generated-headers/frameworks/native/libs/binder/libbinder/android_vendor.33_arm64_armv8-a_shared/gen/aidl" \
     tests/local_sf/registry.cpp -L"$root/system/lib64" -lbinder -lutils -lc++ -o out/sf-registry
+"$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
+    "${flags[@]}" -isystem "$inc/system/libfmq/base" -fPIC -shared -Wl,-z,defs -Wl,-soname,libcontainer_server.so \
+    tests/local_sf/server/identity.cpp -L"$root/system/lib64" -lbinder -lhidlbase \
+    -l:android.hardware.sensors@1.0.so -lutils -lc++ -o out/libcontainer_server.so
 for client in hidl_client sf_scene; do
 "$cc++" -include ui/FatVector.h -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     -isystem "$inc/system/libfmq/base" "${flags[@]}" "tests/$client.cpp" \

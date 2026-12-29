@@ -95,7 +95,10 @@ public:
         e->waiter.clear();
         return Status::ok();
     }
-    Status isDeclared(const string &, bool *out) override { *out = false; return Status::ok(); }
+    Status isDeclared(const string &name, bool *out) override {
+        *out = server > 0 && name == "android.hardware.health.IHealth/default" && find(name);
+        return Status::ok();
+    }
     Status listServices(int32_t, vector<string> *out) override {
         for (auto &e : entries) if (e.second.service) out->push_back(e.first);
         return Status::ok();
@@ -142,6 +145,25 @@ static bool query(const sp<IBinder> &service, const String16 &descriptor) {
             reply.readInt32(&uid) || uid < 0) return false;
         fprintf(stderr,"query package android uid=%d\n",uid);
     }
+    if (descriptor == String16("android.os.IBatteryPropertiesRegistrar")) {
+        request.writeInterfaceToken(descriptor);
+        request.writeInt32(4); // BatteryManager.BATTERY_PROPERTY_CAPACITY
+        int32_t status, present;
+        int64_t level;
+        if (service->transact(1,request,&reply) || result.readFromParcel(reply) || !result.isOk() ||
+            reply.readInt32(&status) || status || reply.readInt32(&present) || present != 1 ||
+            reply.readInt64(&level) || level < 0 || level > 100) return false;
+        fprintf(stderr,"query battery capacity=%lld\n",(long long)level);
+    }
+    if (descriptor == String16("android.view.IWindowManager")) {
+        request.writeInterfaceToken(descriptor);
+        request.writeInt32(0); // getInitialDisplaySize(displayId), image's transaction 6
+        int32_t present, width, height;
+        if (service->transact(6,request,&reply) || result.readFromParcel(reply) || !result.isOk() ||
+            reply.readInt32(&present) || present != 1 || reply.readInt32(&width) ||
+            reply.readInt32(&height) || width <= 0 || height <= 0 || reply.dataAvail()) return false;
+        fprintf(stderr,"query window default=0 size=%dx%d\n",width,height);
+    }
     return true;
 }
 
@@ -151,7 +173,7 @@ static int observe() {
     ProcessState::initWithDriver("/dev/vbinder");
     auto sm = defaultServiceManager();
     const char *names[] = {"SurfaceFlinger", "platform_compat", "activity_task", "appops",
-                           "power", "display", "activity", "package", "window"};
+                           "power", "display", "activity", "package", "battery", "batteryproperties", "sensorservice", "window"};
     bool seen[sizeof(names)/sizeof(*names)] = {};
     bool queried[sizeof(names)/sizeof(*names)] = {};
     for (;;) {

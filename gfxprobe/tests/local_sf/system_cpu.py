@@ -1,4 +1,5 @@
-"""Local Linux x86_64 diagnostic only: run the system slice to the AMS/PMS checkpoint."""
+"""Local Linux x86_64 diagnostic only: run the system slice to its core or window checkpoint."""
+import argparse
 import ctypes
 import os
 from pathlib import Path
@@ -12,6 +13,8 @@ import zipfile
 
 OUT = Path(__file__).resolve().parents[2] / 'out'
 LOG = OUT / 'system-cpu.log'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--window', action='store_true', help='also require WMS initialization and a display-size transaction')
 
 
 def command(root, fd, af, hf, gf):
@@ -34,7 +37,7 @@ def command(root, fd, af, hf, gf):
            'ANDROID_CONSCRYPT_ROOT=/apex/com.android.conscrypt', 'ART_APEX_DATA=/data/misc/apexdata/com.android.art',
            'ANDROID_STORAGE=/storage', 'EXTERNAL_STORAGE=/sdcard', 'TZ=UTC', 'TMPDIR=/data']
     env += [(root/'data'/f).read_text() for f in ['bootclasspath', 'serverclasspath', 'standalone']]
-    env.append(env[-2].removeprefix('SYSTEMSERVER'))
+    env.append('CLASSPATH=/data/bootstrap.jar:' + env[-2].removeprefix('SYSTEMSERVERCLASSPATH='))
     for item in env:
         args += ['--setenv', *item.split('=', 1)]
     # Keep the PID handshake in the same namespace as the guest registry.
@@ -52,14 +55,14 @@ AC_RENDER_FD={gf} /qemu -cpu cortex-a76 /system/bin/surfaceflinger >&2 &
 sf=$!
 exec {gf}>&-
 /qemu -cpu cortex-a76 /system/bin/servicemanager --observe >&2 &
-/qemu -cpu cortex-a76 /system/bin/app_process64 -Xint -Xuseprofiledjit:false -Xnoimage-dex2oat -Xms8m -Xmx256m /system/bin com.android.server.SystemServer >&2 &
+/qemu -cpu cortex-a76 /system/bin/app_process64 -Xint -Xuseprofiledjit:false -Xnoimage-dex2oat -Xms8m -Xmx256m /system/bin io.androidcontainer.server.Bootstrap >&2 &
 pid=$!
 echo "$sf $pid"
 wait "$pid"
 ''']
 
 
-def run(root):
+def run(root, window=False):
     with zipfile.ZipFile(OUT/'local-system.zip') as archive:
         archive.extractall(root)
     for path in ['system/users/0', 'system/heapdump', 'system_ce/0', 'system_de/0', 'misc/appcompat', 'misc/user/0',
@@ -93,7 +96,7 @@ def run(root):
                 guest.close()
             env = dict(os.environ, EGL_PLATFORM='surfaceless', LIBGL_ALWAYS_SOFTWARE='1', GALLIUM_DRIVER='llvmpipe', LP_NUM_THREADS='2')
             children.append(subprocess.Popen([OUT/'render-host', str(render.fileno())], pass_fds=[render.fileno()], env=env, stderr=output))
-            children.append(subprocess.Popen([OUT/'hidl-peer', str(allocator.fileno()), str(composer.fileno()), '--surfaceflinger', '1', '-1', '-1'],
+            children.append(subprocess.Popen([OUT/'hidl-peer', str(allocator.fileno()), str(composer.fileno()), '--system', '0', '-1', '-1'],
                                              pass_fds=[allocator.fileno(), composer.fileno()], stderr=output))
             for endpoint in (render, allocator, composer):
                 endpoint.close()
@@ -126,10 +129,19 @@ def run(root):
                 if time.monotonic() >= check_at:
                     check_at = time.monotonic() + .5
                     text = LOG.read_bytes()
-                    if all(key in text for key in [b'query display default=0 ', b'query package android uid=1000\n',
-                                                   b'remote activity android.app.IActivityManager ping=ok',
-                                                   b'startBootstrapServices took', b'SystemServerTiming startCoreServices ']):
-                        print('QEMU: bootstrap completed, display 0 and android UID 1000 queried;', LOG)
+                    required = [b'query display default=0 ', b'query package android uid=1000\n',
+                                b'remote activity android.app.IActivityManager ping=ok',
+                                b'startBootstrapServices took', b'startCoreServices took',
+                                b'query battery capacity=100\n', b'SystemServerTiming startOtherServices ']
+                    if window:
+                        required += [b'query window default=0 size=480x800\n',
+                                     b'WindowManagerServiceOnInitReady took',
+                                     b'EmptySensors: getSensorsList count=0',
+                                     b'Bootstrap: standalone service loaders=6']
+                    if b'FATAL EXCEPTION' in text or b'requires unavailable shared library' in text:
+                        break
+                    if all(key in text for key in required):
+                        print('QEMU:', 'window' if window else 'core', 'services checkpoint reached;', LOG)
                         return
             raise SystemExit(f'Bootstrap checkpoint incomplete; inspect {LOG}')
         finally:
@@ -139,5 +151,6 @@ def run(root):
 
 
 if __name__ == '__main__':
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='boot13-') as tmp:
-        run(Path(tmp))
+        run(Path(tmp), args.window)

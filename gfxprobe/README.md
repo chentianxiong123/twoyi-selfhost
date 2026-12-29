@@ -26,9 +26,15 @@
 
 ### Android 13 系统服务启动检查点（2026-12-29）
 
-这条开发入口沿用同一个宿主 APK。`app_process64 -Xint` 直接进入 `com.android.server.SystemServer`，与客体 SF、三个图形 HAL、两个服务管理器及独立 Binder 客户端同跑。它用 `files/b` 临时目录和单独的 `local-system.zip`，每次清空该目录。原应用列表使用 `files/r`。本入口无界面，运行时会重启宿主进程，先退出原应用会话。
+这条开发入口沿用同一个宿主 APK。`app_process64 -Xint` 经本项目的 `Bootstrap` 进入原镜像 `com.android.server.SystemServer`，与客体 SF、三个图形 HAL、两个服务管理器及独立 Binder 客户端同跑。它用 `files/b` 临时目录和单独的 `local-system.zip`，每次清空该目录。原应用列表使用 `files/r`。本入口无界面，运行时会重启宿主进程，先退出原应用会话。
 
-本机 Linux x86_64 / QEMU + llvmpipe 已复现：客体默认屏 480×800，启动阶段 100 返回，PMS 扫描 10 个系统包，`startBootstrapServices` 返回并进入 `startCoreServices`。同一轮独立客户端得到 `IDisplayManager.getDisplayIds(false) → [0]`、`IPackageManager.getPackageUid("android", 0, 0) → 1000`，`activity` 响应远端 ping。随后 `StartBatteryService` 等待 Health HAL，传感器 HAL 也未注册。未验证 zygote 派生、WMS、系统就绪或桌面。QEMU 的隔离空间内 UID 0 不能当作手机结果。
+marble / Android 13 真机普通 `untrusted_app` 域已验证：PMS 扫描 11 个系统包，`startBootstrapServices`、`startCoreServices`、WMS 初始化及阶段 500、520 返回，进入阶段 550。同轮独立客户端得到 `IDisplayManager.getDisplayIds(false) → [0]`、`IPackageManager.getPackageUid("android", 0, 0) → 1000`、`IBatteryPropertiesRegistrar.getProperty(CAPACITY) → 100` 和 `IWindowManager.getInitialDisplaySize(0) → Point(480,800)`；`sensorservice` 与 `activity` 响应远端 ping。自研 IHealth 回调被 BatteryService 接收，无 `UPDATE_DEVICE_STATS` 拒绝；空设备 HIDL Sensors 1.0 解除了 DeviceStateManager 对 SensorService 的等待。补入 `libalarm_jni.so` 后，AlarmManager 在无唤醒权限时使用原框架的 Handler 降级。
+
+**当前阻塞**：阶段 550 的 PermissionPolicyService 经 AMS 请求启动 `com.android.permissioncontroller`，客体 `ZygoteProcess` 连接失败，根因为 `Error connecting to zygote` / `No such file or directory`；权限升级失败使 SystemServer 提前退出。此切片目前直接启动服务 ART，没有启动客体 Zygote。最新 `--window --seconds 120` 真机检查因此返回失败，不能算通过。下一步是客体进程派生、应用身份和 PermissionController 的真实启动；尚无完整系统就绪或桌面帧。
+
+`libcontainer_server.so` 只加载进客体 SystemServer ART，通过 JNI 将该 JVM 的 `Process.myUid()` 和本进程 Binder 调用解释为客体系统 UID 1000；内核 UID、跨进程 Binder 调用者和宿主 JVM 保持真实值。虚拟 IHealth 与空 Sensors 在客体服务进程中发布，电量描述固定为 AC 满电，与手机真实电池无关。`Bootstrap` 参照 AOSP `ZygoteInit.prefetchStandaloneSystemServerJars`，从镜像 classpaths 预建六个模块 ClassLoader，补足直接入口缺少的初始化。本机 QEMU + llvmpipe 也通过 window services 检查点，其 UID 0 结果不能替代上述真机结果。
+
+切片包含原镜像 `ModuleMetadata.apk` 及 `system/etc/permissions` 声明的 Java 共享库，避免 target-28 元数据包因缺少 `android.test.base` 被 PMS 拒绝。镜像最小模式省略 MediaSessionService，因此在**客体自己的** `data/system/users/0/settings_config.xml` 预置 `activity_manager/bg_media_session_monitor_enabled=false`，通过标准 DeviceConfig 关闭其可选后台监控；这解除阶段 550 的媒体会话空指针异常。没有修改宿主设置，也没有跳过权限初始化。
 
 图形和目录服务由本项目实现；仍依赖兼容镜像的 Framework 和 socket Binder。私有 `IInstalld` 仅接受本轮 SystemServer 的调用，创建用户 0 的应用目录、缓存并返回真实 inode；没有独立 Linux 应用 UID、迁移、配额或 dexopt。`properties.c` 只更新切片内的共享属性区，不向宿主 init 转发控制命令。
 
@@ -38,12 +44,12 @@
 python3 tests/local_sf/pack.py "$root" --system
 # 可选：本机需要 bwrap、/usr/bin/qemu-aarch64-static、Mesa 软件渲染；原始日志在 out/system-cpu.log
 cc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/local_sf/properties.c -o out/properties.so
-python3 tests/local_sf/system_cpu.py
+python3 tests/local_sf/system_cpu.py --window
 # 手机只做完整安装（--no-incremental -r）；已安装当前宿主时省略 --install
-python3 tests/local_sf/system.py "$serial" --install
+python3 tests/local_sf/system.py "$serial" --install --window --seconds 120
 ```
 
-手机脚本用 `run-as` 传入切片并读取日志，执行通过 `am instrument` 进入普通应用域；`--staged` 可复用已传入的切片。核验父子进程 UID、SELinux 域、独立查询、启动阶段与 60 秒观察窗口。只看到 `deadline reached` 不算通过。真机此前到达 `SystemServer.main` 后因 JNI 依赖退出；后续修正仍需在真机重跑。
+手机脚本用 `run-as` 传入切片并读取日志，执行通过 `am instrument` 进入普通应用域；`--staged` 可复用已传入的切片。核验父子进程 UID、SELinux 域、独立查询、core services 完成、无共享 Java 库缺失或致命 Java 异常与完整观察窗口。`--window` 额外要求 WMS 初始化返回、空 Sensors 调用与实际显示尺寸查询。`--seconds` 接受 30..180，默认 60；仪器只在这次有界测试持有带超时的 PARTIAL_WAKE_LOCK，结束后释放且不点亮屏幕。观察窗口按 `CLOCK_BOOTTIME` 计算以包含休眠，结束前核验子进程仍在，并验证记录的实际期限参数；只看到 `deadline reached` 不算通过。该检查点通过也不代表系统就绪或桌面已显示。
 
 ### 手机主入口：一个 APK 与应用列表
 

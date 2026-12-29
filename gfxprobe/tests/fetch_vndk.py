@@ -1,4 +1,4 @@
-"""Cache pinned platform headers for the Android 13 graphics service test only."""
+"""Cache pinned platform headers for the Android 13 guest service builds."""
 import hashlib
 import os
 from pathlib import Path
@@ -40,6 +40,29 @@ def fetch_ftl():
             raise SystemExit(f'Invalid cached header: {dest}')
 
 
+def fetch_sensors():
+    # Only two generated, stable HIDL 1.0 declarations are needed by the
+    # empty virtual device. Also fill existing caches made for graphics only.
+    base = ('arm64/include/generated-headers/hardware/interfaces/sensors/1.0/'
+            'android.hardware.sensors@1.0_genc++_headers/gen/android/hardware/sensors/1.0/')
+    revision = SOURCES[30][0]
+    for name, digest in {
+        'ISensors.h': '21a252ebc07a63eb002bc17fea111e4112077cab2273a5f32c1cefccc419c51c',
+        'types.h': 'a5e0858da1716fdb8a13e1d461e377de4491888ce19741886e72740c9dd0a044',
+    }.items():
+        dest = CACHE / 'vndk30' / base / name
+        if not dest.exists():
+            url = ('https://raw.githubusercontent.com/aosp-mirror-neo/platform_prebuilts_vndk_v30/'
+                   + revision + '/' + base + name)
+            data = subprocess.check_output(['curl', '-fsSL', '--retry', '2', '--max-time', '30', url])
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise SystemExit(f'Invalid Sensors header: {name}')
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+        if hashlib.sha256(dest.read_bytes()).hexdigest() != digest:
+            raise SystemExit(f'Invalid cached header: {dest}')
+
+
 def fetch(version, revision, digest):
     dest = CACHE / f'vndk{version}'
     if (dest / 'arm64/include').is_dir():
@@ -73,3 +96,4 @@ if __name__ == '__main__':
     for v, source in SOURCES.items():
         fetch(v, *source)
     fetch_ftl()
+    fetch_sensors()

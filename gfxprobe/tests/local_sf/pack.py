@@ -1,5 +1,6 @@
 """Build an app-private Android 13 SF compatibility slice, optionally with direct SystemServer startup."""
 from pathlib import Path
+import os
 import re
 import subprocess
 import sys
@@ -66,7 +67,8 @@ if activity:
     SEEDS.append('apex/com.android.os.statsd/lib64/libstats_jni.so')
 
 if system:
-    SEEDS += ['system/lib64/libandroid_servers.so']
+    files['system/lib64/libcontainer_server.so'] = OUT / 'libcontainer_server.so'
+    SEEDS += ['system/lib64/libandroid_servers.so', 'system/lib64/libalarm_jni.so']
     LIBS.append('apex/com.android.adbd/lib64/')
 
 for path in SEEDS:
@@ -102,6 +104,15 @@ if sketch:
     if activity:
         data += ['system/framework/framework-res.apk', 'system/fonts/NotoSansCJK-Regular.ttc']
     if system:
+        sdk = Path(os.environ.get('ANDROID_HOME', '/usr/local/android-sdk'))
+        jar = sdk / 'platforms/android-35/android.jar'
+        target = OUT / 'local/server'
+        target.mkdir(parents=True, exist_ok=True)
+        subprocess.run(['javac', '--release', '11', '-classpath', jar, '-d', target,
+                        APP / 'tests/local_sf/server/Bootstrap.java'], check=True)
+        subprocess.run([sdk / 'build-tools/35.0.1/d8', '--min-api', '30', '--lib', jar,
+                        '--output', target / 'bootstrap.jar', target / 'io/androidcontainer/server/Bootstrap.class'], check=True)
+        files['data/bootstrap.jar'] = target / 'bootstrap.jar'
         fragments = [ROOT / 'system/etc/classpaths/systemserverclasspath.pb',
                      *sorted(ROOT.glob('apex/*/etc/classpaths/systemserverclasspath.pb'))]
         items = [pair for f in fragments for pair in re.findall(
@@ -116,6 +127,7 @@ if sketch:
         data += ['vendor/etc/task_profiles.json', 'system/etc/selinux/plat_mac_permissions.xml',
                  'system_ext/etc/selinux/system_ext_mac_permissions.xml', 'vendor/etc/selinux/vendor_mac_permissions.xml',
                  'system/app/ExtShared/ExtShared.apk', 'system/priv-app/SettingsProvider/SettingsProvider.apk',
+                 'product/app/ModuleMetadata/ModuleMetadata.apk',
                  'system/priv-app/PackageInstaller/PackageInstaller.apk', 'system/priv-app/IntentResolver/IntentResolver.apk',
                  'system/priv-app/ExternalStorageProvider/ExternalStorageProvider.apk', 'system/priv-app/Shell/Shell.apk']
         for module, pkg in [('permission', 'PermissionController'), ('extservices', 'ExtServices'), ('adservices', 'SdkSandbox')]:
@@ -123,6 +135,12 @@ if sketch:
             data.append(str(apk.relative_to(ROOT)))
         for folder in ('permissions', 'sysconfig', 'compatconfig'):
             data += [str(f.relative_to(ROOT)) for f in (ROOT / 'system/etc' / folder).glob('*.xml')]
+        # PMS also needs the files behind the image's declared Java libraries.
+        # In particular target-28 ModuleMetadata acquires android.test.base
+        # through the framework's backwards-compatibility policy.
+        for config in (ROOT / 'system/etc/permissions').glob('*.xml'):
+            data += [path.lstrip('/') for path in re.findall(
+                r'<library\b[^>]*\bfile="(/[^"]+)"', config.read_text())]
     for path in data:
         if not include(path):
             raise SystemExit('missing ' + path)
@@ -165,11 +183,21 @@ with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=2) as z:
     if system:
         z.writestr('data/serverclasspath', b'SYSTEMSERVERCLASSPATH=' + b':'.join(server))
         z.writestr('data/standalone', b'STANDALONE_SYSTEMSERVER_JARS=' + b':'.join(standalone))
+        # The image's minimal profile omits MediaSessionService. Use the
+        # platform's DeviceConfig switch so its optional background monitor
+        # does not register against an absent service at phase 550. This is
+        # SettingsProvider state inside the guest, never a host setting.
+        z.writestr('data/system/users/0/settings_config.xml',
+                   '<?xml version="1.0" encoding="utf-8"?>\n'
+                   '<settings version="212"><setting id="1" '
+                   'name="activity_manager/bg_media_session_monitor_enabled" '
+                   'value="false" package="android" defaultValue="false" '
+                   'defaultSysSet="true" /></settings>\n')
     for name, path in sorted(files.items()):
         if system and name == 'system/etc/public.libraries.txt':
             # This slice has only the server as an ART client. Load its JNI library
             # in the platform namespace, which already links to the APEX libraries.
-            z.writestr(name, path.read_bytes().rstrip() + b'\nlibandroid_servers.so\n')
+            z.writestr(name, path.read_bytes().rstrip() + b'\nlibandroid_servers.so\nlibcontainer_server.so\nlibalarm_jni.so\n')
         else:
             z.write(path, name)
     z.writestr('dev/__properties__', property_area(values))

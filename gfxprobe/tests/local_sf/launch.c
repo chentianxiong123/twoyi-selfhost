@@ -61,6 +61,7 @@ typedef struct {
     const char *root;
     char boot[4096], server[4096], standalone[4096], classpath[4096];
     bool system;
+    int system_seconds;
     void *properties;
     JNIEnv *env;
     jobject activity;
@@ -90,7 +91,7 @@ static bool spawn(Run *r, int role) {
     if (java && r->system) {
         java_args[0] = "-Xint";
         java_args[4] = "-Xmx256m";
-        java_args[6] = "com.android.server.SystemServer";
+        java_args[6] = "io.androidcontainer.server.Bootstrap";
         java_args[7] = NULL;
     }
     char *env[] = {"ANDROID_ROOT=/system", "ANDROID_DATA=/data", "ANDROID_RUNTIME_ROOT=/apex/com.android.runtime",
@@ -447,13 +448,17 @@ static bool render(Run *r,DirectDisplay *display) {
                        {r->pair[ALLOC][0],POLLIN,0},{r->apk ? r->pair[SCENE][0] : -1,POLLIN,0}};
     unsigned ready=0, frame=0, commands=0;
     struct timespec start, now;
-    clock_gettime(CLOCK_MONOTONIC,&start);
+    // Screen-off suspend must not extend a headless probe past the ADB deadline.
+    clockid_t timer = r->system ? CLOCK_BOOTTIME : CLOCK_MONOTONIC;
+    clock_gettime(timer,&start);
     struct timespec boot_start = start;
     unsigned last_commands=0;
     while (commands-last_commands<65536) {
-        clock_gettime(CLOCK_MONOTONIC,&now);
-        if (r->system && now.tv_sec-boot_start.tv_sec >= 60) {
-            dprintf(r->journal,"observation complete frames=%u commands=%u\n",frame,commands);
+        clock_gettime(timer,&now);
+        if (r->system && (now.tv_sec-boot_start.tv_sec > r->system_seconds ||
+                (now.tv_sec-boot_start.tv_sec == r->system_seconds && now.tv_nsec >= boot_start.tv_nsec))) {
+            if (!alive(r)) return false;
+            dprintf(r->journal,"observation complete frames=%u commands=%u seconds=%d\n",frame,commands,r->system_seconds);
             return true;
         }
         if (!r->system && (!r->apk || !frame) && now.tv_sec-start.tv_sec > 25) break;
@@ -500,7 +505,7 @@ static bool render(Run *r,DirectDisplay *display) {
             }
             if (r->live && !r->stopped) {
                 last_commands=commands;
-                clock_gettime(CLOCK_MONOTONIC,&start);
+                clock_gettime(timer,&start);
             }
         }
         if (p[0].revents) {
@@ -520,8 +525,9 @@ static bool read_classpath(int dir, const char *path, const char *prefix, char *
 }
 
 JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
-        JNIEnv *env,jobject self,jstring root,jboolean sketch,jboolean live,jboolean apk,jboolean system) {
-    Run r = {.system=system,.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
+        JNIEnv *env,jobject self,jstring root,jboolean sketch,jboolean live,jboolean apk,jboolean system,jint seconds) {
+    if (system && (seconds < 30 || seconds > 180)) return false;
+    Run r = {.system=system,.system_seconds=seconds,.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
     memset(r.pair,-1,sizeof(r.pair));
     memset(r.leases,-1,sizeof(r.leases));
     bool ok=false;
@@ -538,7 +544,9 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
         REQUIRE(read_classpath(r.dir,"data/standalone","STANDALONE_SYSTEMSERVER_JARS=",r.standalone,sizeof(r.standalone)));
         r.properties = guest_properties_open(r.dir);
         REQUIRE(r.properties);
-        strcpy(r.classpath,r.server+strlen("SYSTEMSERVER"));
+        int len = snprintf(r.classpath,sizeof(r.classpath),"CLASSPATH=/data/bootstrap.jar:%s",
+                           r.server+strlen("SYSTEMSERVERCLASSPATH="));
+        REQUIRE(len > 0 && (size_t)len < sizeof(r.classpath));
     }
     r.prop=service_socket(r.root,"property_service",SOCK_STREAM);
     r.logdw=service_socket(r.root,"logdw",SOCK_DGRAM);
