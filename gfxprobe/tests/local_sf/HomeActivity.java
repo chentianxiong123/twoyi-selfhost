@@ -70,6 +70,9 @@ public final class HomeActivity extends Activity {
         body.setPadding(dp(24), dp(38), dp(24), dp(24)); scroll.addView(body);
         text(body, "安卓容器", 30, 0xffffffff);
         text(body, "Android 13  ·  本机运行", 16, 0xffa1dece);
+        if (new File(getFilesDir(), "local-system.zip").isFile())
+            button(body, "启动 Android 桌面", v -> startActivity(new Intent(this, MainActivity.class)
+                    .putExtra("system", true)));
         picker = button(body, "导入 APK", v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("application/vnd.android.package-archive"), PICK));
         picker.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff82dec0));

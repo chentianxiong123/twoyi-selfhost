@@ -67,9 +67,9 @@ typedef struct {
     void *properties;
     JNIEnv *env;
     jobject activity;
-    jmethodID poll_touch, poll_window;
+    jmethodID poll_touch, poll_window, frame_presented;
     unsigned display_generation;
-    bool pressed, sketch, live, apk, stopped, touched;
+    bool pressed, sketch, live, apk, stopped, touched, displayed, input_ready;
     unsigned sampled, input_seq, panel_imports, frame_slots, full_panels;
     int leases[WINDOW_COUNT];
     unsigned retired, spills;
@@ -108,7 +108,8 @@ static bool spawn(Run *r, int role) {
                    r->boot, r->system ? r->server : NULL, r->standalone,
                    "ANDROID_CONSCRYPT_ROOT=/apex/com.android.conscrypt", "ART_APEX_DATA=/data/misc/apexdata/com.android.art",
                    "ANDROID_STORAGE=/storage", "EXTERNAL_STORAGE=/sdcard", "TZ=UTC",
-                   r->system && (java || role == SM) ? identity : NULL, role == ZYGOTE ? zygote : NULL, NULL};
+                   r->system && (java || role == SM) ? identity : NULL, role == ZYGOTE ? zygote : NULL,
+                   r->system && !r->system_seconds && role == SCENE ? "AC_SYSTEM_UI=1" : NULL, NULL};
     // Each role needs a different subset. A missing channel is not the end of envp.
     size_t used = 0;
     for (size_t i = 0; i < sizeof(env)/sizeof(*env); ++i) if (env[i] && env[i][0]) env[used++] = env[i];
@@ -248,7 +249,7 @@ static bool loan(Run *r) {
         unsigned i = 0;
         while (i<WINDOW_COUNT && r->windows[i]) ++i;
         if (i == WINDOW_COUNT) {
-            if (!r->apk) return false;
+            if (!r->apk && !r->system) return false;
             ++r->spills;
             reply.type = ALLOC_PANEL;
             return send_packet(channel,&reply,NULL,0);
@@ -276,6 +277,7 @@ static bool loan(Run *r) {
         if (fd >= 0 && ftruncate(fd,512*HEIGHT*4)) { close(fd); return false; }
         reply.type = SHARED_MEMORY;
     } else {
+        dprintf(r->journal,"unexpected allocation type=%u targets=%u windows=%u\n",request.type,r->targets,r->allocated);
         LOG("unexpected allocation type=%u targets=%u windows=%u",request.type,r->targets,r->allocated);
         return false;
     }
@@ -306,7 +308,7 @@ static bool sample_panel(int fd, unsigned w, unsigned h, unsigned format) {
 }
 
 static bool command(Run *r, DirectDisplay *display, int gl) {
-    RenderMessage m;
+    RenderMessage m = {0};
     const size_t header = offsetof(RenderMessage,data);
     size_t len = 0;
     int fd = -1;
@@ -328,7 +330,12 @@ static bool command(Run *r, DirectDisplay *display, int gl) {
         ok = !count && m.op != IMPORT_EXTERNAL && local_render(display,&m);
     }
     if (count == 1) close(fd);
-    if (!ok) { LOG("render rejected op=%u bytes=%zu fds=%d",len>=header?m.op:0,len,count); return false; }
+    if (!ok) {
+        dprintf(r->journal,"render rejected op=%u bytes=%zu fds=%d args=%u,%u,%u,%u\n",
+                len>=header?m.op:0,len,count,m.a[0],m.a[1],m.a[2],m.a[3]);
+        LOG("render rejected op=%u bytes=%zu fds=%d",len>=header?m.op:0,len,count);
+        return false;
+    }
     return send(gl,&m,header+m.size,MSG_NOSIGNAL) == (ssize_t)(header+m.size);
 }
 
@@ -339,7 +346,7 @@ static bool next_frame(Run *r, unsigned frame) {
     do {
         event = (*env)->CallObjectMethod(env,r->activity,r->poll_touch);
         if ((*env)->ExceptionCheck(env)) return false;
-        if (!event && r->apk) return true;
+        if (!event && (r->apk || r->system)) return true;
         if (!event && r->live) {
             logs(r);
             if (!alive(r)) return false;
@@ -364,7 +371,8 @@ static bool next_frame(Run *r, unsigned frame) {
         r->py = step.y = fields[2];
         r->pressed = step.action == TOUCH_DOWN || step.action == TOUCH_MOVE;
     }
-    if (r->apk) step.frame = ++r->input_seq;
+    if (r->system && !r->input_ready) return true;
+    if (r->apk || r->system) step.frame = ++r->input_seq;
     return send(r->pair[SCENE][0],&step,sizeof(step),MSG_NOSIGNAL | MSG_DONTWAIT) == sizeof(step);
 }
 
@@ -461,9 +469,10 @@ static bool update_window(Run *r, DirectDisplay *display, unsigned frame) {
 }
 
 static bool render(Run *r,DirectDisplay *display) {
+#define CHECK_LOOP(x) do { if (!(x)) { dprintf(r->journal,"failed line=%d %s errno=%d\n",__LINE__,#x,errno); return false; } } while (0)
     int gl=r->pair[SF][0];
     struct pollfd p[]={{gl,POLLIN,0},{r->pair[HWC][0],POLLIN,0},{r->prop,POLLIN,0},{r->logdw,POLLIN,0},
-                       {r->pair[ALLOC][0],POLLIN,0},{r->apk ? r->pair[SCENE][0] : -1,POLLIN,0}};
+                       {r->pair[ALLOC][0],POLLIN,0},{r->apk || r->system ? r->pair[SCENE][0] : -1,POLLIN,0}};
     unsigned ready=0, frame=0, commands=0;
     struct timespec start, now;
     // Screen-off suspend must not extend a headless probe past the ADB deadline.
@@ -473,7 +482,11 @@ static bool render(Run *r,DirectDisplay *display) {
     unsigned last_commands=0;
     while (commands-last_commands<65536) {
         clock_gettime(timer,&now);
-        if (r->system && (now.tv_sec-boot_start.tv_sec > r->system_seconds ||
+        if (r->system && !r->system_seconds && !r->input_ready && now.tv_sec-boot_start.tv_sec > 120) {
+            dprintf(r->journal,"system input startup timed out\n");
+            return false;
+        }
+        if (r->system && r->system_seconds && (now.tv_sec-boot_start.tv_sec > r->system_seconds ||
                 (now.tv_sec-boot_start.tv_sec == r->system_seconds && now.tv_nsec >= boot_start.tv_nsec))) {
             if (!alive(r)) return false;
             dprintf(r->journal,"observation complete frames=%u commands=%u seconds=%d\n",frame,commands,r->system_seconds);
@@ -482,18 +495,33 @@ static bool render(Run *r,DirectDisplay *display) {
         if (!r->system && (!r->apk || !frame) && now.tv_sec-start.tv_sec > 25) break;
         // Choreographer can schedule zero or many frames for a touch. Keep
         // servicing GPU and HWC traffic even when there is no new input.
-        if (!alive(r) || TEMP_FAILURE_RETRY(poll(p,6,r->apk ? 16 : 100))<0) return false;
+        CHECK_LOOP(alive(r));
+        CHECK_LOOP(TEMP_FAILURE_RETRY(poll(p,6,r->apk ? 16 : 100))>=0);
         // The guest can finish its last Activity or the owner can explicitly
         // close the session. Losing just the display does neither.
         if (p[5].revents) {
             uint8_t state = 0;
-            bool destroyed = recv(p[5].fd,&state,1,MSG_DONTWAIT|MSG_TRUNC)==1 && state==6;
-            dprintf(r->journal,"windows allocated=%u retired=%u spills=%u\n",r->allocated,r->retired,r->spills);
-            dprintf(r->journal,"activity closed frames=%u inputs=%u destroyed=%d reason=%s\n",
-                    frame,r->input_seq,destroyed,r->stopped ? "host" : "guest");
-            return destroyed;
+            ssize_t size = recv(p[5].fd,&state,1,MSG_DONTWAIT|MSG_TRUNC);
+            if (r->system) {
+                CHECK_LOOP(size == 1 && state == 1 && !r->input_ready);
+                r->input_ready = true;
+                dprintf(r->journal,"system input ready\n");
+            } else {
+                bool destroyed = size==1 && state==6;
+                dprintf(r->journal,"windows allocated=%u retired=%u spills=%u\n",r->allocated,r->retired,r->spills);
+                dprintf(r->journal,"activity closed frames=%u inputs=%u destroyed=%d reason=%s\n",
+                        frame,r->input_seq,destroyed,r->stopped ? "host" : "guest");
+                return destroyed;
+            }
         }
-        if (!update_window(r,display,frame)) return false;
+        CHECK_LOOP(update_window(r,display,frame));
+        if (r->system) {
+            CHECK_LOOP(next_frame(r,frame));
+            if (r->stopped) {
+                dprintf(r->journal,"system closed frames=%u inputs=%u reason=host\n",frame,r->input_seq);
+                return true;
+            }
+        }
         if (r->apk && frame && !r->stopped) {
             if (!next_frame(r,frame)) return false;
             if (r->stopped) {
@@ -503,11 +531,11 @@ static bool render(Run *r,DirectDisplay *display) {
             }
         }
         if (r->stopped && now.tv_sec-start.tv_sec>2) return false;
-        if (p[4].revents && !loan(r)) return false;
+        if (p[4].revents) CHECK_LOOP(loan(r));
         if (p[3].revents) logs(r);
-        if (p[2].revents && !property(r,&ready)) return false;
+        if (p[2].revents) CHECK_LOOP(property(r,&ready));
         if (p[1].revents) {
-            if (!present(r,display,frame)) { LOG("present failed frame=%u",frame); return false; }
+            CHECK_LOOP(present(r,display,frame));
             ++frame;
             if (!r->live && frame == FRAME_COUNT) {
                 dprintf(r->journal,"window inputs=%u used=%#x imports=%u\n",r->allocated,r->used,r->imports);
@@ -528,10 +556,16 @@ static bool render(Run *r,DirectDisplay *display) {
         }
         if (p[0].revents) {
             ++commands;
-            if (!command(r,display,gl)) return false;
+            CHECK_LOOP(command(r,display,gl));
+        }
+        if (r->system && r->input_ready && !r->displayed && direct_latch(display)) {
+            (*r->env)->CallVoidMethod(r->env,r->activity,r->frame_presented);
+            if ((*r->env)->ExceptionCheck(r->env)) return false;
+            r->displayed = true;
         }
     }
     return false;
+#undef CHECK_LOOP
 }
 
 static bool read_classpath(int dir, const char *path, const char *prefix, char *out, size_t size) {
@@ -544,7 +578,7 @@ static bool read_classpath(int dir, const char *path, const char *prefix, char *
 
 JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
         JNIEnv *env,jobject self,jstring root,jboolean sketch,jboolean live,jboolean apk,jboolean system,jint seconds) {
-    if (system && (seconds < 30 || seconds > 180)) return false;
+    if (system && seconds && (seconds < 30 || seconds > 180)) return false;
     Run r = {.system=system,.system_seconds=seconds,.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.identity=-1,.zygote=-1,.env=env,.activity=self};
     memset(r.pair,-1,sizeof(r.pair));
     memset(r.leases,-1,sizeof(r.leases));
@@ -554,7 +588,8 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
     REQUIRE(r.root);
     r.poll_touch=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"pollTouch","()[I");
     r.poll_window=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"pollWindow","()J");
-    REQUIRE(r.poll_touch && r.poll_window);
+    r.frame_presented=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"framePresented","()V");
+    REQUIRE(r.poll_touch && r.poll_window && r.frame_presented);
     r.dir=open(r.root,O_DIRECTORY|O_RDONLY|O_CLOEXEC);
     if (sketch) REQUIRE(read_classpath(r.dir,"data/bootclasspath","BOOTCLASSPATH=",r.boot,sizeof(r.boot)));
     if (system) {

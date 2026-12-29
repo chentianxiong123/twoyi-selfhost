@@ -1,5 +1,7 @@
 # M5 里程碑：真机运行独立 APK 的标准 Activity
 
+> 后续阶段已推进到[真实系统 HOME、输入与计算器交互](2026-12-29-m5-system-desktop.md)。下文保留 12-26 图形专用标准 Activity 阶段的实现和边界。
+
 2026-12-26，提交 `643c7f0`。在 marble（Android 13、Adreno 725）上，宿主 `io.androidcontainer.localsf` 和 7 个客体子进程同属普通 `untrusted_app`。计算器只作为文件交给客体，未由手机包管理器安装，DEX 也未打入宿主。
 
 ## 这次跨过了什么

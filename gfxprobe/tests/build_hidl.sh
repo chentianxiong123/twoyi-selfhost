@@ -39,7 +39,7 @@ flags=(-O2 -Wall -Wextra -Werror -Iguest "${headers[@]}")
     tests/local_sf/registry.cpp tests/local_sf/binder_identity.cpp -Wl,--export-dynamic-symbol=recvmsg -Wl,--export-dynamic-symbol=recvmmsg -L"$root/system/lib64" -lbinder -lutils -lc++ -o out/sf-registry
 "$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     "${flags[@]}" -isystem "$inc/system/libfmq/base" -fPIC -shared -Wl,-z,defs -Wl,-soname,libcontainer_server.so \
-    tests/local_sf/server/identity.cpp tests/local_sf/server/zygote.cpp -L"$root/system/lib64" -lbinder -lhidlbase \
+    tests/local_sf/server/identity.cpp tests/local_sf/server/zygote.cpp tests/local_sf/server/input.cpp -L"$root/system/lib64" -lbinder -lhidlbase \
     -l:android.hardware.sensors@1.0.so -landroid_runtime -lutils -llog -lc++ -o out/libcontainer_server.so
 "$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     "${flags[@]}" tests/local_sf/server/zygote_main.cpp -L"$root/system/lib64" \

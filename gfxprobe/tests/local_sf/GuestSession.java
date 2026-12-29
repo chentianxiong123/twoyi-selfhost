@@ -23,7 +23,7 @@ final class GuestSession extends ContextWrapper {
     private static final AtomicBoolean running = new AtomicBoolean();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
-    private final boolean live, sketch, activity, bundled;
+    private final boolean live, sketch, activity, bundled, system;
     private final String targetPackage;
     private MainActivity owner;
     private SurfaceView display;
@@ -37,8 +37,9 @@ final class GuestSession extends ContextWrapper {
         super(host.getApplicationContext());
         Intent intent = host.getIntent();
         this.live = live;
-        this.activity = activity;
-        this.bundled = bundled;
+        system = intent.getBooleanExtra("system", false);
+        this.activity = activity && !system;
+        this.bundled = bundled && !system;
         sketch = live || intent.getBooleanExtra("sketch", false);
         verifyTouch = intent.getBooleanExtra("verifyTouch", false);
         targetPackage = intent.getStringExtra("package");
@@ -49,6 +50,7 @@ final class GuestSession extends ContextWrapper {
         super(context.getApplicationContext());
         live = sketch = true;
         activity = bundled = false;
+        system = true;
         targetPackage = null;
         if (!rememberMainStack()) throw new IllegalStateException("main stack unavailable");
     }
@@ -95,7 +97,7 @@ final class GuestSession extends ContextWrapper {
         // A DOWN already delivered to the guest must not survive losing input focus.
         if (gestureActive) touches.addLast(new int[]{MotionEvent.ACTION_CANCEL, 0, 0});
         pointer = -1;
-        if (!activity) closed = true;
+        if (!activity && !system) closed = true;
         notifyAll();
     }
 
@@ -110,8 +112,9 @@ final class GuestSession extends ContextWrapper {
     }
 
     synchronized boolean back(MainActivity host) {
-        if (host != owner || !activity || closed || !started || finished) return false;
+        if (host != owner || !(activity || system) || closed || !started || finished) return false;
         touches.addLast(new int[]{4, 0, 0});
+        notifyAll();
         return true;
     }
 
@@ -159,7 +162,7 @@ final class GuestSession extends ContextWrapper {
                 }
             });
         }
-        if (live && !activity && !closed && touches.isEmpty()) {
+        if (live && !activity && !system && !closed && touches.isEmpty()) {
             try { wait(200); } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 closed = true;
@@ -170,6 +173,13 @@ final class GuestSession extends ContextWrapper {
         if (event != null && event[0] != 4)
             gestureActive = event[0] == MotionEvent.ACTION_DOWN || event[0] == MotionEvent.ACTION_MOVE;
         return event;
+    }
+
+    // Native code requires both a completed host present and guest input readiness.
+    private synchronized void framePresented() {
+        if (firstFrame) return;
+        firstFrame = true;
+        ui.post(() -> { if (owner != null && !finished) owner.ready(); });
     }
 
     private synchronized void start() {
@@ -187,13 +197,13 @@ final class GuestSession extends ContextWrapper {
         new Thread(() -> {
             boolean ok = false;
             try {
-                File root = prepare(false);
+                File root = prepare(system);
                 if (closed) return;
-                if (activity) try (PrintWriter out = new PrintWriter(new File(root, "data/viewport.log"))) {
+                if (activity || system) try (PrintWriter out = new PrintWriter(new File(root, "data/viewport.log"))) {
                     synchronized (this) { out.println(viewport); }
                 }
                 Log.i("ACLocal", "root=" + root + " uid=" + android.os.Process.myUid());
-                ok = run(root.getPath(), sketch, live, activity, false, 0);
+                ok = run(root.getPath(), sketch, live, activity, system, 0);
                 Log.i("ACLocal", ok ? "PASS local SF" : "FAIL local SF");
             } catch (Exception e) {
                 Log.e("ACLocal", "FAIL prepare", e);

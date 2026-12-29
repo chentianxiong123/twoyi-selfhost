@@ -22,11 +22,17 @@
 
 ## 真机本地 Android 13 SurfaceFlinger（兼容镜像）
 
-[标准 Activity 里程碑](../docs/2026-12-26-m5-standard-activity.md) · 手机主线只安装 `io.androidcontainer.localsf`。本页其他 APK 为历史验证工具。
+[真实系统桌面里程碑](../docs/2026-12-29-m5-system-desktop.md) · [此前标准 Activity 阶段](../docs/2026-12-26-m5-standard-activity.md)。手机主线只安装 `io.androidcontainer.localsf`。本页其他 APK 为历史验证工具。
 
-### Android 13 系统服务启动检查点（2026-12-29）
+### Android 13 真实系统桌面与输入（2026-12-29）
 
-这条开发入口沿用同一个宿主 APK。自研 Bootstrap 启动原镜像 SystemServer，自研 container-zygote 以真正的 ART Zygote 模式接入原版 ZygoteServer 命令循环；客体 SF、三个图形 HAL、两个服务管理器和独立 Binder 客户端同跑，共九个直接子进程。入口使用 files/b 临时目录和单独的 local-system.zip，每次清空该目录；原应用列表使用 files/r。本入口无界面，运行时会重启宿主进程，先退出原应用会话。
+**当前已通过：可见 HOME → 计算器 → `7 + 8 = 15` → BACK 返回 HOME → 宿主退出与进程回收。** 真实 PMS/AMS/Zygote/WMS 管理启动和返回栈，InputManager/InputDispatcher 处理触摸与 BACK，SF 经宿主 GPU 实际上屏；算式与结果同时保存在客体 SharedPreferences。手机 SELinux Enforcing、普通 untrusted_app / Linux UID10227，应用无 su。见[真机记录与边界](evidence/2026-12-29-marble-system-desktop.txt)和[交互复跑脚本](tests/local_sf/system_ui.py)。
+
+这条入口沿用同一个宿主 APK。自研 Bootstrap 启动原镜像 SystemServer，自研 container-zygote 以真正的 ART Zygote 模式接入原版 ZygoteServer 命令循环；客体 SF、三个图形 HAL、两个服务管理器和独立 Binder 客户端同跑，共九个直接子进程，应用由客体 Zygote 继续派生。入口使用 `files/b` 临时目录和单独的 `local-system.zip`，每次重建该目录；原图形专用应用列表使用 `files/r`。投放系统 ZIP 后，从宿主首页点“启动 Android 桌面”；可见模式没有固定运行期限，通过“退出容器”结束。无界面仪器入口仍保留作有界观察，两种入口使用前均应先退出原会话。
+
+输入桥等待客体启动完成并同步 WMS 输入窗口，宿主同时确认实际呈现后才移除启动遮罩。当前关闭客体任务快照与转场特效：Android 13 的边缘扩展转场调用 SystemServer 的 `lockHardwareCanvas`，尚缺独立 HWUI 通道。框架、JAR 和目标 APK 没有为此改写；基本启动、窗口、输入和返回继续经过真实系统服务。可见会话仅持有客体亮屏锁与宿主 Activity 亮屏标志，不修改手机设置。宿主对 READ_PIXELS 的拒绝保留，最终交互无需读回构图。
+
+以下保留本日此前的系统服务和离屏 HOME 检查点，当前可见交互进展以上述最新记录为准。
 
 **已证：客体 Zygote → PermissionController → 权限与角色持久化已打通。** marble / Android 13 真机 Linux UID 10227、untrusted_app 域内，最新一轮客体 Zygote PID 26894 真正 fork 出 PermissionController PID 27082，父子关系与 SELinux 域均在运行时核对，客体应用 UID 为 10007。原版 PermissionControllerServiceImpl 执行权限升级与用户敏感权限更新，阶段 550、600 分别在 4345ms、81ms 后返回。客体私有目录中的 runtime-permissions.xml 为版本 9，包含 PermissionController 的授权；roles.xml 已将 android.app.role.SYSTEM_SHELL 授予客体 com.android.shell。[真机记录、持久化摘要与失败边界](evidence/2026-12-29-marble-permissioncontroller.txt)。
 
@@ -34,11 +40,11 @@
 
 **本日后续已证：LocationManager 空指针已解除，60 秒完整服务观察通过。** 切片启用镜像现有的 ro.twoyi.hal.gps 服务开关，并补入原版 FusedLocation.apk，按原顺序启动真实 LocationManager、CountryDetector、Twilight 与时区检测服务。这个开关控制服务启动，不代表实现 GNSS HAL。切片不提供 GNSS，因此只从生成的 VINTF 清单移除其声明，避免原生探测因虚报服务而无限等待；源镜像不改。独立 Binder 客户端实查 passive、fused 两个 provider，gps=0，用户 0 的定位设置 enabled=1；时区服务响应。阶段 550/600 分别在 4345ms、81ms 返回，PermissionController 的八项判定全部通过。60 秒内无致命异常或系统 ANR，脚本 exit 0，结束后本轮十个客体 PID 全部回收。[本轮真机记录](evidence/2026-12-29-marble-location-bootstrap.txt)。
 
-**本日最新已证：真实系统启动自研 HOME，完成离屏绘制和启动完成广播。** 普通 untrusted_app 域内，客体 Zygote PID 6172 派生 HOME PID 6460、guest UID10005；真实 PMS/AMS/WMS 驱动其创建、恢复和 480×800 首次绘制。PMS 扫描 14 包，HOME 查询到一个可启动应用。60 秒内 SF 经宿主 GPU 完成 19 个离屏 present（哈希 df14525d252bda2a）；阶段 1000 在 57ms 后返回，框架报告 TotalBootTime=41251ms，HOME 收到真实 BOOT_COMPLETED。权限、角色、定位检查保留，无 FATAL/应用 ANR，本轮 13 个客体 PID 已全部回收。[真机记录与边界](evidence/2026-12-29-marble-system-home.txt)。
+**本日此前已证：真实系统启动自研 HOME，完成离屏绘制和启动完成广播。** 普通 untrusted_app 域内，客体 Zygote PID 6172 派生 HOME PID 6460、guest UID10005；真实 PMS/AMS/WMS 驱动其创建、恢复和 480×800 首次绘制。PMS 扫描 14 包，HOME 查询到一个可启动应用。60 秒内 SF 经宿主 GPU 完成 19 个离屏 present（哈希 df14525d252bda2a）；阶段 1000 在 57ms 后返回，框架报告 TotalBootTime=41251ms，HOME 收到真实 BOOT_COMPLETED。权限、角色、定位检查保留，无 FATAL/应用 ANR，本轮 13 个客体 PID 已全部回收。[真机记录与边界](evidence/2026-12-29-marble-system-home.txt)。
 
 HOME 是自研 io.androidcontainer.home，使用标准 MAIN/HOME/DEFAULT 入口与真实客体 PMS 应用列表，不使用镜像的 TwoyiLauncher。系统切片含该 HOME 和自研计算器，两者显式软件绘制；SF RenderEngine 沿用宿主 GPU 合成。首次真机运行发现 SettingsProvider 被误判死亡：AMS 比较 ProcessRecord 的 guest UID1000 与 Process.getUidForPid 读到的 Linux UID10227，导致 HOME 创建窗口前超时崩溃。修复在客体 Process.readProcLines 调用原平台解析器后，仅对精确 /proc/PID/status 的 Uid: 查询应用现有 PID+starttime 身份表，且要求原值匹配宿主应用 Linux UID。其他值、进程状态、未知/失效 PID 及错误均保留；/proc 文件内容、内核身份和框架权限检查不变。Bootstrap 另断言自身 getUidForPid=1000。修复后第二轮通过，系统包 601 文件 / 152133915 字节。
 
-**当前边界：系统 HOME 已离屏出帧，尚未接到可见交互桌面。** 本轮宿主无界面，latch=0；没有验证屏幕显示、触摸或从 HOME 启动计算器。下一主线是把这条真实系统链路接到宿主显示与真实输入分发。SystemUI 尚未包含，KeyChain/contacts/downloads/libicing/keystore-authorization 未齐；com.android.shell 因当前 Zygote 的 uid>=10000 限制未启动。阶段1000和广播通过不代表全部系统组件或任意 APK 已兼容。
+**当前边界：真实系统桌面已完成上述可见交互，尚未验收原版第三方 APK。** 自研 HOME 与计算器显式软件绘制，SystemServer/应用端通用 HWUI、SystemUI、任务快照和转场特效未完成。KeyChain/contacts/downloads/libicing/keystore-authorization 未齐；com.android.shell 因当前 Zygote 的 uid>=10000 限制未启动。系统模式数据每次重建，暂未跨冷启动保留；旧图形专用模式的数据保留不变。下一主线是在相同真实系统路径运行原版第三方 APK。
 
 libcontainer_server.so 只进入客体 SystemServer / Zygote ART，适配 Java 本地身份与真实 fork 后的应用身份；内核 UID 和宿主 JVM 不变。身份表以 PID 与 /proc/PID/stat 的启动时间绑定，避免复用 PID 继承身份。自研 registry 在私有 socket Binder 的接收端，先以 SO_PEERCRED 校验真实 PID/UID，再把已登记客体 UID 写入传输头，保留原框架权限检查。oneway 的 sender_pid=0 仍保持原语义，权限判断使用已认证的 sender_euid，不能把 PID 0 当作系统。图形专用模式没有身份表时保持原凭据。共享宿主 UID 的客体进程仍不构成独立 Linux 安全隔离。
 
@@ -52,6 +58,8 @@ Bootstrap 参照 AOSP 预建六个模块 ClassLoader，Zygote 复用原镜像的
 
 ```sh
 python3 tests/local_sf/pack.py "$root" --system
+# 可见桌面、真实输入、计算、BACK、退出与全部客体进程回收
+python3 tests/local_sf/system_ui.py "$serial" --install
 # 手机只做完整安装（--no-incremental -r）；已安装当前宿主时省略 --install
 python3 tests/local_sf/system.py "$serial" --install --location --seconds 60
 # HOME/离屏帧/阶段1000/真实 BOOT_COMPLETED 检查，使用本轮重新构建的宿主
@@ -61,7 +69,7 @@ c++ -std=c++17 -Wall -Wextra -Werror tests/local_sf/binder_identity_test.cpp -o 
 out/binder-identity-test
 ```
 
-手机脚本用 run-as 传入切片并读取日志，执行通过 am instrument 进入普通应用域；--staged 可复用已传入的切片。--window 要求 WMS 初始化返回、空 Sensors 调用与实际显示尺寸查询。--permission 另核对 PermissionController 的真实父进程和应用域、AMS 启动记录、550/600 返回，以及两份 XML 的真实权限/角色结果，并在完整观察检查之前单独输出里程碑。--location 包含上述权限链检查，另要求 LocationManager 初始化、真实 passive/fused provider 查询和时区服务响应。--home 还要求真实 HOME 派生、创建/恢复/绘制、SF 输出、阶段1000与真实启动完成广播；PermissionController 的 guest UID 从本轮请求读取，避免系统包增加后误判。最新 60 秒真机检查已通过；收紧后的阶段1000/广播判据已用同轮原始日志回放，并验证删除任一标记会被拒绝，未为日志解析另跑手机。完整存活窗口和无致命异常的要求没有降低。
+手机脚本用 run-as 传入切片并读取日志；--staged 可复用已传入的切片。system_ui.py 通过可见 Activity 运行完整交互；以下 system.py 通过 am instrument 进入普通应用域，执行有界无界面观察。--window 要求 WMS 初始化返回、空 Sensors 调用与实际显示尺寸查询。--permission 另核对 PermissionController 的真实父进程和应用域、AMS 启动记录、550/600 返回，以及两份 XML 的真实权限/角色结果，并在完整观察检查之前单独输出里程碑。--location 包含上述权限链检查，另要求 LocationManager 初始化、真实 passive/fused provider 查询和时区服务响应。--home 还要求真实 HOME 派生、创建/恢复/绘制、SF 输出、阶段1000与真实启动完成广播；PermissionController 的 guest UID 从本轮请求读取，避免系统包增加后误判。最新 60 秒真机检查已通过；收紧后的阶段1000/广播判据已用同轮原始日志回放，并验证删除任一标记会被拒绝，未为日志解析另跑手机。完整存活窗口和无致命异常的要求没有降低。
 
 --seconds 接受 30..180，默认 60；仪器只在这次有界测试持有带超时的 PARTIAL_WAKE_LOCK，结束后释放且不点亮屏幕。观察窗口按 CLOCK_BOOTTIME 计算以包含休眠，结束前核验子进程仍在，并验证记录的实际期限参数；只看到 deadline reached 不算通过。
 

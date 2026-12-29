@@ -22,7 +22,9 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         boolean bundled = false, live = false;
-        if (android.content.Intent.ACTION_MAIN.equals(getIntent().getAction())) {
+        boolean system = getIntent().getBooleanExtra("system", false);
+        if (system) activity = live = true;
+        else if (android.content.Intent.ACTION_MAIN.equals(getIntent().getAction())) {
             bundled = getIntent().getBooleanExtra("bundled", false);
             if (bundled) activity = live = true;
             else try (ZipFile archive = new ZipFile(new File(getFilesDir(), "local-sf.zip"))) {
@@ -36,7 +38,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         } else live = getIntent().getBooleanExtra("live", false);
         if (getIntent().getBooleanExtra("activity", false)) activity = live = true;
 
-        if (!live || getIntent().getBooleanExtra("verify",false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (system || !live || getIntent().getBooleanExtra("verify",false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         session = (GuestSession)getLastNonConfigurationInstance();
         if (session == null) session = new GuestSession(this, live, activity, bundled);
         view = new SurfaceView(this) {
@@ -51,13 +53,19 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         if (activity) {
             loading = new android.widget.TextView(this);
-            loading.setText("正在启动应用…");
+            loading.setText(system ? "正在启动 Android…" : "正在启动应用…");
             loading.setGravity(Gravity.CENTER);
             loading.setTextSize(18);
             loading.setTextColor(0xffa1dece);
             loading.setBackgroundColor(0xff10242b);
             loading.setClickable(true);
             frame.addView(loading, -1, -1);
+        }
+        if (system) {
+            android.widget.Button exit = new android.widget.Button(this);
+            exit.setText("退出容器");
+            exit.setOnClickListener(v -> finish());
+            frame.addView(exit, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
         }
         session.bind(this);
         view.getHolder().addCallback(this);

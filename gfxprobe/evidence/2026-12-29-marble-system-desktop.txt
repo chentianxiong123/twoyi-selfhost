@@ -1,0 +1,112 @@
+2026-12-29 marble: real Android HOME -> Calculator -> BACK -> host exit
+
+Result: final end-to-end script exit 0. SELinux Enforcing, ordinary untrusted_app,
+Linux UID10227; the APK has no su grant. No Debian dependency in this phone run.
+All phone writes under /data; no system partition, host settings or SELinux changes.
+
+Real guest PMS/AMS/Zygote/WMS launch HOME and the calculator's standard Activity.
+Touch and BACK pass through real InputManager/InputDispatcher. SurfaceFlinger
+composes through the host GPU and presents to the phone, with nonzero latch times.
+The screen shows 7 + 8 = 15 and the guest SharedPreferences store the same values.
+BACK restores HOME. Host exit reclaims all 14 recorded guest PIDs.
+
+Build / run (cwd gfxprobe):
+  bash tests/build_hidl.sh /home/a1/android-container-reference/guest13/erofs_out
+  bash tests/local_sf/build.sh --bundle
+  python3 tests/local_sf/pack.py /home/a1/android-container-reference/guest13/erofs_out --system
+  python3 -u tests/local_sf/system_ui.py 192.168.31.124:5555 --install
+  Final rerun reused the installed host and ZIP with --staged.
+  Native -Wall -Wextra -Werror build passed; Python script compiles.
+  Slice: 601 files / 152137414 bytes. APKs and ZIPs are not committed.
+
+Final original script output (exit 0):
+Starting: Intent { cmp=io.androidcontainer.localsf/.MainActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: io.androidcontainer.localsf/.MainActivity
+TotalTime: 248
+WaitTime: 255
+Complete
+domain: u:r:untrusted_app:s0:c227,c256,c512,c768 u0_a227 8228 guest processes: 14
+HOME / 7 + 8 = 15: df14525d252bda2a 7ea82cecf7b87436
+BACK restored HOME; host exit reclaimed all 14 guest processes.
+system closed frames=178 inputs=13 reason=host
+Saved: /home/a1/twoyi-selfhost/gfxprobe/out/local/system-ui-20261229-170953
+
+Recorded roles / guest descendants:
+  6687 servicemanager; 6688 hwservicemanager; 6695 allocator; 6696 composer;
+  6699 configstore; 6700 SystemServer; 6705 SurfaceFlinger; 6715 Zygote;
+  6716 independent Binder observer; 6938 PermissionController; 7043 HOME;
+  7609 ExtServices; 7624 PackageInstaller; 7781 Calculator.
+  Script verifies the ordinary host UID/domain for all recorded PIDs, and each
+  app child's real Linux parent is the recorded guest Zygote. After host exit,
+  none of these PIDs remains in ps -AZ and the host MainActivity has lost focus.
+
+Selected original logs:
+GuestZygote: accepting arm64-v8a pid=6715
+GuestZygote: fork request uid=10004 gid=10004 name=io.androidcontainer.home flags=0x1282000
+GuestZygote: fork result pid=7043 slot=3 accepted=1
+GuestZygote: child pid=7043 Linux uid=10227 guest uid=10004
+4 ContainerHome: first draw 480x800
+2 ActivityManagerTiming: OnBootPhase_1000 took to complete: 45ms
+2 ActivityManagerTiming: TotalBootTime took to complete: 36568ms
+4 ContainerHome: received android.intent.action.BOOT_COMPLETED
+ContainerInput: ready display=0 snapshots=disabled transitions=disabled
+GuestZygote: fork request uid=10005 gid=10005 name=io.androidcontainer.calculator flags=0x1282000
+GuestZygote: fork result pid=7781 slot=6 accepted=1
+GuestZygote: child pid=7781 Linux uid=10227 guest uid=10005
+4 ActivityTaskManager: Displayed io.androidcontainer.calculator/.CalculatorActivity: +37s928ms
+HWC frame=136 slot=1 latch=25084798122617 hash=7ea82cecf7b87436
+ContainerInput: seq=13 action=5 x=0 y=0 accepted=true
+4 ContainerHome: resumed
+system closed frames=178 inputs=13 reason=host
+
+Input validation:
+  Sequence 1..12: DOWN/UP for HOME Calculator, C, 7, +, 8, =.
+  Sequence 13: BACK key DOWN/UP. All 13 steps accepted=true.
+  Stable HOME hash df14525d252bda2a; initial calculator 796ee48c8041eda4;
+  result 7ea82cecf7b87436; BACK restores the same HOME hash.
+  These hashes belong to this system path and this exact sample/font set.
+  Screenshots of HOME, result and returned HOME were saved. The committed result
+  screenshot is resized from the actual phone screencap, not a rendered mockup.
+  No FATAL EXCEPTION or application ANR in the final saved guest.log.
+
+Actual persisted history.xml:
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="result">15</string>
+    <string name="expression">7 + 8 =</string>
+</map>
+
+Problems resolved / test caveats:
+  SF's first HOME frame precedes its inputflinger connection. Wait for guest
+  sys.boot_completed, sync real WMS input transactions, signal host readiness,
+  and require actual presentation before removing the host's startup cover.
+  Optional task snapshots and edge-extension transitions require a separate
+  SystemServer HWUI channel. Disable snapshots using WMS setTaskSnapshotEnabled
+  and transitions using mDisableTransitionAnimation, matching the existing
+  config_disableTransitionAnimation switch. No framework/JAR or target edits.
+  A guest screen wake lock prevents the virtual display's unsupported dim effect;
+  host KEEP_SCREEN_ON applies only to this Activity. No phone setting is changed.
+  Temporary READ_PIXELS enablement used to diagnose transitions was removed;
+  the final host still rejects READ_PIXELS. The final protocol log has no rejection.
+  Early script runs exposed asynchronous BOOT_COMPLETED and a stale diagnostic
+  log-field expectation. Final script waits for the actual broadcast and checks
+  the final implementation's exit record. The complete final rerun above passes.
+
+Remaining boundaries:
+  Self-written HOME and calculator only on this real-system path. Original
+  third-party APK validation is next; do not treat old graph-only runner results
+  as proof on the PMS/AMS/Zygote route.
+  Software Canvas apps; SF uses the host GPU. General app/SystemServer HWUI,
+  SystemUI, task snapshots and transition effects are not implemented.
+  Compatibility-image framework, ART and customized socket Binder remain required.
+  Shared Linux UID is not per-app kernel isolation. Other optional services remain
+  incomplete. System mode rebuilds files/b, so its data does not survive cold boot.
+  No source-image, loader-shim or fake-root-line change in this milestone.
+
+Local ignored evidence: out/local/system-ui-20261229-170953/
+Committed screenshot: 2026-12-29-marble-system-calculator.webp
+container.apk SHA256 5840190a2b8c5620ca722d66ffdbbd80c2caa0d809a4faeb11f23cb253ed6f8d
+local-system.zip SHA256 cfe35c65219d02dad3ff1194dd5aa735cc796b05a66424dbe307b8a047735c74
+libcontainer_server.so SHA256 0fdcbda1f43a96430abea5f7a832f177b5f9d6cf659445344a58857f26fc9484

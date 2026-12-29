@@ -8,11 +8,11 @@
 
 # twoyi-selfhost
 
-自研移动端运行层（Agent 原生 OS 方向）的工作仓库。沿安卓容器（原 Twoyi）的启动机制自研 loader 和运行层。唯一在用的 Android 13 样本来自 Debian 上两仪 iOS 1.5.1 的解包树 `~/twoyi-work/extract/ios/erofs_out/`。
+自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
-- **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[标准 Activity 里程碑与主线边界](docs/2026-12-26-m5-standard-activity.md) · [手机单包构建、导入与数据持久化](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。
-- **当前阶段：M5 真机单 Activity 窗口。** 客体 Android 13 `PackageParser` 从独立 APK 解析启动页，`ActivityThread` 创建并恢复 Activity，`WindowlessWindowManager` 和 `ViewRootImpl` 接管布局、绘制和刷新。真机点击计算器 `7 + 8 = 15`、空闲停刷、销毁回收通过。当前由自研启动器提供最小服务适配，仍使用兼容镜像的虚拟 Binder 和系统组件，未启动完整 system_server 或桌面。见[复现步骤与边界](gfxprobe/README.md#真机本地-android-13-surfaceflinger兼容镜像)和[真机记录](gfxprobe/evidence/2026-12-26-marble-local-activity.txt)。
+- **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。
+- **当前阶段：M5 真实 Android 系统桌面与输入。** 普通 APK 中的真实 PMS/AMS/Zygote/WMS 启动自研 HOME，SF 经宿主 GPU 上屏；从桌面打开计算器，真实输入完成 `7 + 8 = 15`，BACK 返回 HOME，退出回收客体进程。仍依赖兼容镜像的 framework、ART 与定制 socket Binder；应用采用软件 Canvas，任务快照、转场、SystemUI 与通用 HWUI 尚未完成，共享宿主 Linux UID。下一主线是在同一真实系统路径运行原版第三方 APK。见[真机记录与边界](gfxprobe/evidence/2026-12-29-marble-system-desktop.txt)。
 - 项目目标与硬约束：[交接书](docs/01-交接书-Agent原生OS.md)。资产位置：[资产索引](docs/00-资产位置索引.md)。
 
 > 目录说明：本仓库是唯一聚合目录。原桌面路径
@@ -50,7 +50,7 @@
 
 ## 未验证（不要写成已证）
 
-真实 Android 13 guest 冷启、完整 Bionic 路径/exec、标准 Binder UAPI、完整系统图形/输入、APK 安装与使用、桌面首帧与速度；Android 12 设备、SELinux Enforcing、多线程树/取消竞态。详见交接书第 1.2 节与各专题文档的【未验证】段。
+任意 APK 兼容、通用 HWUI、完整 SystemUI/系统服务、标准内核 Binder 替代、独立 Linux UID 隔离、系统模式跨冷启动数据保留、Android 12 设备及性能验收尚未完成。当前已验证的冷启、桌面交互与 SELinux Enforcing 仅适用于上述 marble / Android 13 场景；其他历史实验的边界见各专题文档。
 
 ## 硬约束（不可动摇）
 
@@ -84,7 +84,7 @@ adb -s 192.168.31.124:5555 shell am start -W -n com.twoyi.sandboxprobe/.MainActi
 adb -s 192.168.31.124:5555 shell cat /data/data/com.twoyi.sandboxprobe/files/usernotif_addfd_report.txt
 ```
 
-设备现状（2026-12-12）：`192.168.31.124:5555`，Redmi marble / Android 13 / API 33 / arm64-v8a / kernel 5.10.149-android12-9 / SELinux Permissive / 探针 UID 10450。
+早期探针环境（2026-12-12）：Redmi marble / Android 13，SELinux Permissive / 探针 UID10450。最新系统桌面环境（2026-12-29）：同机 `192.168.31.124:5555`，SELinux Enforcing，宿主 Linux UID10227 / untrusted_app，应用未获 su。
 
 ## 不放进仓库的外部资产
 
@@ -95,8 +95,8 @@ adb -s 192.168.31.124:5555 shell cat /data/data/com.twoyi.sandboxprobe/files/use
 | `~/文档/` 4 份历史归档 | 项目开始前的调研资料 | 只读归档，按项目约定不移动、不整理 |
 | 测试设备 | 探针 APK、App 私有 fixture | 只写 `/data` |
 
-## 当前 M5 图形桥接状态
+## 历史 Debian/QEMU 图形诊断
 
 [M5 Debian/QEMU](docs/2026-12-15-m5-system-server.md) 已推进到 gralloc backing 与 Vulkan image 的桥接诊断：原版 guest 创建了 1×1 和两个 480×800 backing；1×1 backing 的 Vulkan 导入、绑定及 color-buffer 注册成功，独立测试从另一进程读回 17×3 个 RGBA 像素全部一致。480×800 backing 已创建注册，后续 image 导入及 present 链路还需追踪。guest 还发出一个 4 EiB 的 `vkCreateBuffer` 请求并收到 OOM；采集超时会终止 QEMU，因此 EOF 不能归因于该错误。该请求的 ANGLE 调用点仍待定位，system_server provider 崩溃与它的关系也未确定。
 
-这些是 Debian/QEMU/Lavapipe 诊断结果，不是手机产品验收。真机现已通过上述 GLES 路径实现 guest SF 连续呈现，完整可交互桌面仍未完成。手机实验始终只允许写入 `/data`，绝不触碰 system 分区。
+这些是早期 Debian/QEMU/Lavapipe 诊断结果。当前手机主线已通过真实系统 HOME、计算器、返回与退出交互，进展以页首的最新里程碑为准。手机实验始终只允许写入 `/data`，绝不触碰 system 分区。

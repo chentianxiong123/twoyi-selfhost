@@ -6,7 +6,7 @@
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。
-3. [标准 Activity 里程碑与后续主线](2026-12-26-m5-standard-activity.md) · [单包构建与数据持久化](../gfxprobe/README.md#手机主入口一个-apk-与应用列表) · [当前 M5：真机单 Activity、ViewRootImpl 与 SurfaceFlinger](../gfxprobe/README.md#真机本地-android-13-surfaceflinger兼容镜像)，[计算器启动与交互](../gfxprobe/evidence/2026-12-26-marble-local-activity.txt) · [真机画板记录](../gfxprobe/evidence/2026-12-26-marble-local-sketch.txt)。独立版：[双图层与 GPU acquire fence](android-container/2026-12-26-m5-gpu-acquire.md)：真机结果、证据和边界；[Android 13 样本接口参考](android-container/2026-12-26-hwc-reference.md)。
+3. **当前主线：** [真实系统桌面、输入与计算器交互](2026-12-29-m5-system-desktop.md) · [真机结果与边界](../gfxprobe/evidence/2026-12-29-marble-system-desktop.txt) · [构建与复现](../gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29)。已通过真实 PMS/AMS/Zygote/WMS 启动 HOME、计算、返回和退出；下一步是在同一路径运行原版第三方 APK。此前阶段：[图形专用标准 Activity](2026-12-26-m5-standard-activity.md) · [原应用列表与数据持久化](../gfxprobe/README.md#手机主入口一个-apk-与应用列表) · [画板](../gfxprobe/evidence/2026-12-26-marble-local-sketch.txt) · [双图层与 GPU acquire fence](android-container/2026-12-26-m5-gpu-acquire.md)。
 4. [M5 共享 backing 验证](2026-12-16-m5-vulkan-shared-backing.md)：共享内存跨进程读回实验，作为 M5 证据补充。
 5. [交接提示词](GPT-handoff-prompt.md)：供新会话接管使用；其中较早章节可能保留历史状态，须以本节第 3 项及其引用证据为准。
 
