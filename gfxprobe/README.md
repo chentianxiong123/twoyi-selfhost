@@ -28,11 +28,13 @@
 
 这条开发入口沿用同一个宿主 APK。自研 Bootstrap 启动原镜像 SystemServer，自研 container-zygote 以真正的 ART Zygote 模式接入原版 ZygoteServer 命令循环；客体 SF、三个图形 HAL、两个服务管理器和独立 Binder 客户端同跑，共九个直接子进程。入口使用 files/b 临时目录和单独的 local-system.zip，每次清空该目录；原应用列表使用 files/r。本入口无界面，运行时会重启宿主进程，先退出原应用会话。
 
-**已证：客体 Zygote → PermissionController → 权限与角色持久化已打通。** marble / Android 13 真机 Linux UID 10227、untrusted_app 域内，客体 Zygote PID 15670 真正 fork 出 PermissionController PID 15949，父子关系与 SELinux 域均在运行时核对，客体应用 UID 为 10007。原版 PermissionControllerServiceImpl 执行权限升级与用户敏感权限更新，阶段 550、600 分别在 3714ms、46ms 后返回。客体私有目录中的 runtime-permissions.xml 为版本 9，包含 PermissionController 的授权；roles.xml 已将 android.app.role.SYSTEM_SHELL 授予客体 com.android.shell。[真机记录、持久化摘要与失败边界](evidence/2026-12-29-marble-permissioncontroller.txt)。
+**已证：客体 Zygote → PermissionController → 权限与角色持久化已打通。** marble / Android 13 真机 Linux UID 10227、untrusted_app 域内，最新一轮客体 Zygote PID 26894 真正 fork 出 PermissionController PID 27082，父子关系与 SELinux 域均在运行时核对，客体应用 UID 为 10007。原版 PermissionControllerServiceImpl 执行权限升级与用户敏感权限更新，阶段 550、600 分别在 4345ms、81ms 后返回。客体私有目录中的 runtime-permissions.xml 为版本 9，包含 PermissionController 的授权；roles.xml 已将 android.app.role.SYSTEM_SHELL 授予客体 com.android.shell。[真机记录、持久化摘要与失败边界](evidence/2026-12-29-marble-permissioncontroller.txt)。
 
-同轮 PMS 扫描 11 个系统包，startBootstrapServices、startCoreServices、WMS 初始化及阶段 500、520 返回。独立客户端实际查询默认显示 0、android 包 UID 1000、虚拟电量 100 和 WMS 初始尺寸 480×800；sensorservice 与 activity 响应远端 ping。自研 IHealth 与空设备 Sensors 1.0 保留，AlarmManager 使用原框架的 Handler 降级。
+同轮 PMS 扫描 12 个系统包，startBootstrapServices、startCoreServices、WMS 初始化及阶段 500、520 返回。独立客户端实际查询默认显示 0、android 包 UID 1000、虚拟电量 100 和 WMS 初始尺寸 480×800；sensorservice 与 activity 响应远端 ping。自研 IHealth 与空设备 Sensors 1.0 保留，AlarmManager 使用原框架的 Handler 降级。
 
-**当前阻塞：完整启动仍失败。** 阶段 600 后，android.fg 的时区检测回调访问缺失的 LocationManager，触发 NullPointerException，SystemServer 退出；另有 KeyChain、contacts、libicing 依赖未齐。最新 60 秒检查结果为 observation=early exit、脚本退出码 1。权限链里程碑不代表完整系统就绪，也没有由此证明桌面启动。本次不继续扩展到后续服务。
+**本日后续已证：LocationManager 空指针已解除，60 秒完整服务观察通过。** 切片启用镜像现有的 ro.twoyi.hal.gps 服务开关，并补入原版 FusedLocation.apk，按原顺序启动真实 LocationManager、CountryDetector、Twilight 与时区检测服务。这个开关控制服务启动，不代表实现 GNSS HAL。切片不提供 GNSS，因此只从生成的 VINTF 清单移除其声明，避免原生探测因虚报服务而无限等待；源镜像不改。独立 Binder 客户端实查 passive、fused 两个 provider，gps=0，用户 0 的定位设置 enabled=1；时区服务响应。阶段 550/600 分别在 4345ms、81ms 返回，PermissionController 的八项判定全部通过。60 秒内无致命异常或系统 ANR，脚本 exit 0，结束后本轮十个客体 PID 全部回收。[本轮真机记录](evidence/2026-12-29-marble-location-bootstrap.txt)。
+
+**当前边界：还没有系统桌面。** 系统已请求 HOME，但切片没有 HOME 应用或 SystemUI；日志明确记录 No home screen found，BOOT_COMPLETED 仍延后，观察期显示帧为 0，未到阶段 1000。下一主线是系统 HOME 启动与真实桌面帧。另有 KeyChain、contacts、libicing 与 keystore-authorization 依赖未齐，当前为非致命错误；60 秒服务观察通过不代表完整 Android 启动完成。
 
 libcontainer_server.so 只进入客体 SystemServer / Zygote ART，适配 Java 本地身份与真实 fork 后的应用身份；内核 UID 和宿主 JVM 不变。身份表以 PID 与 /proc/PID/stat 的启动时间绑定，避免复用 PID 继承身份。自研 registry 在私有 socket Binder 的接收端，先以 SO_PEERCRED 校验真实 PID/UID，再把已登记客体 UID 写入传输头，保留原框架权限检查。oneway 的 sender_pid=0 仍保持原语义，权限判断使用已认证的 sender_euid，不能把 PID 0 当作系统。图形专用模式没有身份表时保持原凭据。共享宿主 UID 的客体进程仍不构成独立 Linux 安全隔离。
 
@@ -46,17 +48,14 @@ Bootstrap 参照 AOSP 预建六个模块 ClassLoader，Zygote 复用原镜像的
 
 ```sh
 python3 tests/local_sf/pack.py "$root" --system
-# 可选的旧 CPU 切片：需 bwrap、QEMU、Mesa；不含本轮手机 Zygote / 权限链验收
-cc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/local_sf/properties.c -o out/properties.so
-python3 tests/local_sf/system_cpu.py --window
 # 手机只做完整安装（--no-incremental -r）；已安装当前宿主时省略 --install
-python3 tests/local_sf/system.py "$serial" --install --permission --seconds 60
+python3 tests/local_sf/system.py "$serial" --install --location --seconds 60
 # 凭据边界的本机回归（无需手机）
 c++ -std=c++17 -Wall -Wextra -Werror tests/local_sf/binder_identity_test.cpp -o out/binder-identity-test
 out/binder-identity-test
 ```
 
-手机脚本用 run-as 传入切片并读取日志，执行通过 am instrument 进入普通应用域；--staged 可复用已传入的切片。--window 要求 WMS 初始化返回、空 Sensors 调用与实际显示尺寸查询。--permission 另核对 PermissionController 的真实父进程和应用域、AMS 启动记录、550/600 返回，以及两份 XML 的真实权限/角色结果，并在完整观察检查之前单独输出里程碑。当前会先报告权限链达到，再因 SystemServer 后续退出而返回失败；完整存活窗口和无致命异常的要求没有降低。
+手机脚本用 run-as 传入切片并读取日志，执行通过 am instrument 进入普通应用域；--staged 可复用已传入的切片。--window 要求 WMS 初始化返回、空 Sensors 调用与实际显示尺寸查询。--permission 另核对 PermissionController 的真实父进程和应用域、AMS 启动记录、550/600 返回，以及两份 XML 的真实权限/角色结果，并在完整观察检查之前单独输出里程碑。--location 包含上述权限链检查，另要求 LocationManager 初始化、真实 passive/fused provider 查询和时区服务响应。最新 60 秒真机检查已通过；完整存活窗口和无致命异常的要求没有降低。
 
 --seconds 接受 30..180，默认 60；仪器只在这次有界测试持有带超时的 PARTIAL_WAKE_LOCK，结束后释放且不点亮屏幕。观察窗口按 CLOCK_BOOTTIME 计算以包含休眠，结束前核验子进程仍在，并验证记录的实际期限参数；只看到 deadline reached 不算通过。
 

@@ -1,0 +1,110 @@
+2026-12-29 marble: real LocationManager / time-zone service; 60-second bootstrap observation passed
+
+Result: system.py --location --seconds 60 exit 0 in ordinary untrusted_app (Linux UID 10227).
+This is bounded service survival, not boot completion or desktop rendering (frames=0).
+Phone writes limited to /data; no APK su grant, root execution of guest, system partition or host settings change.
+
+Root causes / changes:
+  1. The compatibility image skipped LocationManager under bringup_minimal, but started its time-zone consumer.
+     Enable its existing ro.twoyi.hal.gps service gate in the private slice; framework JAR is unmodified.
+  2. Include the original FusedLocation.apk required by the real location lifecycle at phase 600.
+  3. First device run reached location queries but phase 600 blocked waiting for a declared, absent GNSS HAL.
+     Remove only android.hardware.gnss HAL declarations from derived slice VINTF manifests.
+     Source image is read-only; all 15 included VINTF XML files were compared: exactly one changed,
+     and only its GNSS HAL entry was removed. Other XML bytes match the source.
+  4. Extend the independent Binder client: image ILocationManager transaction 37 = getAllProviders,
+     48 = isLocationEnabledForUser. Bound provider count, check values and trailing bytes.
+     --location implies the previous PermissionController/domain/persistence checks.
+  No fake GNSS implementation, hardware location forwarding or skipped framework permission checks.
+
+Build / run (cwd gfxprobe; existing host APK reused):
+  bash tests/build_hidl.sh /home/a1/android-container-reference/guest13/erofs_out
+  python3 tests/local_sf/pack.py /home/a1/android-container-reference/guest13/erofs_out --system
+  python3 -u tests/local_sf/system.py 192.168.31.124:5555 --location --seconds 60
+  Build -Wall -Wextra -Werror: passed. No APK reinstall needed (slice / observer changed).
+  Packed 599 files, 152114239 bytes; original FusedLocation APK bytes preserved.
+
+Original second-run domain, instrumentation and checkpoint output:
+domain: u:r:untrusted_app:s0:c227,c256,c512,c768 u0_a227 26832 guest pids: 26875 26876 26884 26885 26886 26887 26890 26894 26902
+PermissionController domain: u:r:untrusted_app:s0:c227,c256,c512,c768 u0_a227 27082 26894 guest uid=10007
+INSTRUMENTATION_RESULT: observation=deadline reached
+INSTRUMENTATION_CODE: -1
+
+Journal:
+role=0 pid=26875 system/bin/servicemanager
+role=1 pid=26876 system/bin/hwservicemanager
+role=2 pid=26884 vendor/bin/hw/android.hardware.graphics.allocator@2.0-service
+role=3 pid=26885 vendor/bin/hw/android.hardware.graphics.composer@2.1-service
+role=4 pid=26886 vendor/bin/hw/android.hardware.configstore@1.1-service
+role=5 pid=26887 system/bin/app_process64
+role=6 pid=26890 system/bin/surfaceflinger
+role=8 pid=26894 data/container-zygote
+role=7 pid=26902 system/bin/servicemanager
+observation complete frames=0 commands=31 seconds=60
+
+Independent Binder queries:
+remote SurfaceFlinger android.ui.ISurfaceComposer ping=ok
+remote platform_compat com.android.internal.compat.IPlatformCompat ping=ok
+remote activity_task android.app.IActivityTaskManager ping=ok
+remote appops com.android.internal.app.IAppOpsService ping=ok
+remote power android.os.IPowerManager ping=ok
+remote display android.hardware.display.IDisplayManager ping=ok
+query display default=0 count=1
+remote package android.content.pm.IPackageManager ping=ok
+query package android uid=1000
+remote activity android.app.IActivityManager ping=ok
+remote batteryproperties android.os.IBatteryPropertiesRegistrar ping=ok
+query battery capacity=100
+remote sensorservice android.gui.SensorServer ping=ok
+remote window android.view.IWindowManager ping=ok
+query window default=0 size=480x800
+remote location android.location.ILocationManager ping=ok
+remote time_zone_detector android.app.timezonedetector.ITimeZoneDetectorService ping=ok
+query location providers=2 passive=1 fused=1 gps=0 user=0 enabled=1
+
+Selected original guest log:
+4 PackageManager: Finished scanning system apps. Time: 713 ms, packageCount: 12 , timePerPackage: 59 , cached: 0
+2 SystemServerTiming: StartLocationManagerService took to complete: 18ms
+2 SystemServerTiming: StartTimeZoneDetectorService took to complete: 9ms
+2 SystemServerTiming: OnBootPhase_550 took to complete: 4345ms
+4 ServiceWatcher: [fused] chose new implementation 1000/com.android.location.fused/.FusedLocationService@0
+2 SystemServerTiming: OnBootPhase_600 took to complete: 81ms
+5 ActivityManager: Unable to start service Intent { flg=0x100 cmp=com.android.systemui/.SystemUIService } U=0: not found
+6 WindowManager: No home screen found for Intent { act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x100 }
+6 WindowManager: No home screen found for Intent { act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x100 }
+4 ActivityManager: Deferring BOOT_COMPLETED for user 0 until system boot completes
+6 WindowManager: No home screen found for Intent { act=android.intent.action.MAIN cat=[android.intent.category.HOME] flg=0x100 }
+4 ServiceWatcher: [fused] connected to {com.android.location.fused/com.android.location.fused.FusedLocationService}
+
+Permission milestone / final CLI result:
+PermissionController checks: app_domain_child=ok service_started=ok phase_550=ok phase_600=ok permissions_updated=ok no_permission_failure=ok shell_role_persisted=ok runtime_permissions_persisted=ok
+PermissionController checkpoint reached; permissions and SYSTEM_SHELL role persisted. Full bootstrap observation is evaluated separately.
+Location, PermissionController and full bootstrap observation passed; system-ready and desktop not tested.
+
+Actual guest-private persistent files re-read after the run:
+  files/b/data/misc_de/0/apexdata/com.android.permission/runtime-permissions.xml: version=9
+  files/b/data/misc_de/0/apexdata/com.android.permission/roles.xml: SYSTEM_SHELL -> com.android.shell
+
+Checks on final guest.log:
+  FATAL EXCEPTION: absent; ANR in system: absent.
+  TimeZoneDetectorService BOOT FAILURE: absent; GNSS getService retry loop: absent.
+  Location enabled=1 is guest settings state, not a successful position fix; gps provider is absent.
+
+Remaining work:
+  HOME resolution fails: no home screen; SystemUI package absent from this slice.
+  BOOT_COMPLETED deferred; phase 1000 not reached; no desktop frame.
+  Nonfatal missing KeyChain / contacts / libicing / keystore-authorization dependencies remain.
+  Original framework and custom socket Binder remain compatibility-image dependencies.
+  All guest processes share the host app Linux UID; no separate kernel UID isolation claimed.
+
+Cleanup:
+Checked recorded guest PIDs: 26875 26876 26884 26885 26886 26887 26890 26894 26902 27082
+Remaining recorded guest PIDs: 0
+
+SHA-256 of saved ignored second-run inputs (gfxprobe/out/local/location-final):
+60e4e99e2bde0b873de517a4c465f1cd18376ed7c6642f38c265faf7efd86105  guest.log  439630 bytes
+01e55e1c99b7b305e341b13c5c6dcfd9c82a15d594a4bb0b16df6efd2a573e3b  7.log  994 bytes
+e81e1afb44778b6c56912be4c5c19bd1da183573dc99b6fb5f0e58d942908231  8.log  257 bytes
+19fb3ffd84a1c1c5623b46731ae2bd2a8ac324d589a8867abb345b7a04733c22  presents.log  537 bytes
+e2eb12a196ad5a9d0ae84d714435b5f805de4ec6d12d3316254affb689f589a5  roles.xml  2090 bytes
+635317ec6759fbcc7303e3a94bb8d9ac7b473c58deb6f9f1968c5b1db08ac6fe  runtime-permissions.xml  48139 bytes

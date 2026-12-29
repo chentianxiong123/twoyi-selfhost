@@ -166,6 +166,31 @@ static bool query(const sp<IBinder> &service, const String16 &descriptor) {
             reply.readInt32(&height) || width <= 0 || height <= 0 || reply.dataAvail()) return false;
         fprintf(stderr,"query window default=0 size=%dx%d\n",width,height);
     }
+    if (descriptor == String16("android.location.ILocationManager")) {
+        request.writeInterfaceToken(descriptor);
+        // Image Android 13 ILocationManager.Stub: getAllProviders = 37.
+        int32_t count;
+        if (service->transact(37,request,&reply) || result.readFromParcel(reply) || !result.isOk() ||
+            reply.readInt32(&count) || count < 1 || count > 64) return false;
+        bool passive = false, fused = false, gps = false;
+        for (int i = 0; i < count; ++i) {
+            String16 provider;
+            if (reply.readString16(&provider)) return false;
+            passive |= provider == String16("passive");
+            fused |= provider == String16("fused");
+            gps |= provider == String16("gps");
+        }
+        if (!passive || !fused || reply.dataAvail()) return false;
+        Parcel enabledRequest, enabledReply;
+        enabledRequest.writeInterfaceToken(descriptor);
+        enabledRequest.writeInt32(0); // isLocationEnabledForUser(0) = 48.
+        int32_t enabled;
+        if (service->transact(48,enabledRequest,&enabledReply) || result.readFromParcel(enabledReply) ||
+            !result.isOk() || enabledReply.readInt32(&enabled) || (enabled != 0 && enabled != 1) ||
+            enabledReply.dataAvail()) return false;
+        fprintf(stderr,"query location providers=%d passive=%d fused=%d gps=%d user=0 enabled=%d\n",
+                count,passive,fused,gps,enabled);
+    }
     return true;
 }
 
@@ -175,7 +200,8 @@ static int observe() {
     ProcessState::initWithDriver("/dev/vbinder");
     auto sm = defaultServiceManager();
     const char *names[] = {"SurfaceFlinger", "platform_compat", "activity_task", "appops",
-                           "power", "display", "activity", "package", "battery", "batteryproperties", "sensorservice", "window"};
+                           "power", "display", "activity", "package", "battery", "batteryproperties", "sensorservice", "window",
+                           "location", "time_zone_detector"};
     bool seen[sizeof(names)/sizeof(*names)] = {};
     bool queried[sizeof(names)/sizeof(*names)] = {};
     for (;;) {

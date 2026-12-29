@@ -14,8 +14,11 @@ parser.add_argument('--install', action='store_true', help='full install of cont
 parser.add_argument('--staged', action='store_true', help='reuse the private system archive')
 parser.add_argument('--window', action='store_true', help='also require WMS initialization and a display-size transaction')
 parser.add_argument('--permission', action='store_true', help='also require a real app-domain PermissionController child, phases 550/600 and persisted permissions/role')
+parser.add_argument('--location', action='store_true', help='also require real location providers and time-zone detector; implies --permission')
 parser.add_argument('--seconds', type=int, default=60, help='observation duration, 30..180 seconds (default 60)')
 args = parser.parse_args()
+if args.location:
+    args.permission = True
 if not 30 <= args.seconds <= 180:
     parser.error('--seconds must be 30..180')
 command = ['adb', '-s', args.serial]
@@ -124,6 +127,13 @@ if (args.window or args.permission) and not ('query window default=0 size=480x80
     raise SystemExit('Window services checkpoint incomplete; inspect files/b/data/{guest,0,5,7}.log')
 if args.permission and not all(permission_checks.values()):
     raise SystemExit('PermissionController checkpoint incomplete; inspect files/b/data/{guest,5,8}.log')
-print(('PermissionController and full bootstrap observation' if args.permission else
+if args.location and not (
+        re.search(r'^query location providers=[0-9]+ passive=1 fused=1 gps=[01] user=0 enabled=[01]$', observer, re.M) and
+        'remote time_zone_detector android.app.timezonedetector.ITimeZoneDetectorService ping=ok' in observer and
+        'SystemServerTiming: StartLocationManagerService took to complete:' in guest and
+        'BOOT FAILURE starting TimeZoneDetectorService' not in guest):
+    raise SystemExit('Location / time-zone checkpoint incomplete; inspect files/b/data/{guest,7}.log')
+print(('Location, PermissionController and full bootstrap observation' if args.location else
+       'PermissionController and full bootstrap observation' if args.permission else
        'Window checkpoint' if args.window else 'Core checkpoint') +
       ' passed; system-ready and desktop not tested.')

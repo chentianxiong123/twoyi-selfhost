@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 import zipfile
 
 APP = Path(__file__).resolve().parents[2]
@@ -130,6 +131,7 @@ if sketch:
                  'system_ext/etc/selinux/system_ext_mac_permissions.xml', 'vendor/etc/selinux/vendor_mac_permissions.xml',
                  'system/app/ExtShared/ExtShared.apk', 'system/priv-app/SettingsProvider/SettingsProvider.apk',
                  'product/app/ModuleMetadata/ModuleMetadata.apk',
+                 'system/priv-app/FusedLocation/FusedLocation.apk',
                  'system/priv-app/PackageInstaller/PackageInstaller.apk', 'system/priv-app/IntentResolver/IntentResolver.apk',
                  'system/priv-app/ExternalStorageProvider/ExternalStorageProvider.apk', 'system/priv-app/Shell/Shell.apk']
         for module, pkg in [('permission', 'PermissionController'), ('extservices', 'ExtServices'), ('adservices', 'SdkSandbox')]:
@@ -169,7 +171,11 @@ if sketch:
 if system:
     values.update({b'ro.property_service.version': b'2', b'ro.twoyi.ui_profile': b'core', b'debug.sf.nobootanimation': b'1',
                    b'persist.sys.timezone': b'UTC', b'dalvik.vm.heapsize': b'256m',
-                   b'dalvik.vm.jdwp-provider': b'none'})
+                   b'dalvik.vm.jdwp-provider': b'none',
+                   # Compatibility-image service gate: start real location,
+                   # country and twilight lifecycles before time-zone detection.
+                   # This is not a GNSS HAL; GnssNative still probes support.
+                   b'ro.twoyi.hal.gps': b'true'})
     # Keep the image's no-suspend profile. Do not import its EGL/Vulkan/HWC selectors.
     for line in (ROOT / 'system/build.prop').read_bytes().splitlines():
         key, sep, value = line.partition(b'=')
@@ -197,9 +203,23 @@ with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=2) as z:
                    'value="false" package="android" defaultValue="false" '
                    'defaultSysSet="true" /></settings>\n')
     for name, path in sorted(files.items()):
-        if system and name == 'system/etc/public.libraries.txt':
-            # This slice has only the server as an ART client. Load its JNI library
-            # in the platform namespace, which already links to the APEX libraries.
+        if system and '/etc/vintf/' in name and name.endswith('.xml'):
+            manifest = ET.fromstring(path.read_bytes())
+            removed = [hal for hal in manifest.findall('hal')
+                       if manifest.tag == 'manifest' and
+                       hal.findtext('name') == 'android.hardware.gnss']
+            if removed:
+                # The slice ships no GNSS HAL. Advertising the image's original
+                # one makes GnssNative.getService wait forever at phase 600.
+                for hal in removed:
+                    manifest.remove(hal)
+                z.writestr(name, ET.tostring(manifest, encoding='utf-8', xml_declaration=True))
+                print('Guest manifest: omitted unavailable GNSS HAL from', name)
+            else:
+                z.write(path, name)
+        elif system and name == 'system/etc/public.libraries.txt':
+            # Load guest service JNI in the platform namespace, which already
+            # links to the APEX libraries; host namespaces remain unchanged.
             z.writestr(name, path.read_bytes().rstrip() + b'\nlibandroid_servers.so\nlibcontainer_server.so\nlibalarm_jni.so\n')
         else:
             z.write(path, name)
