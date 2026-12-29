@@ -25,6 +25,7 @@
 
 ## 3. 参考项目、版本与镜像来源
 
+- [应用 HWUI：gfxstream、libhybris、Oronix 对照与独立任务提示词](android-container/2026-12-29-hwui-reference.md)：窗口 producer 与 GLES 语义的两项缺口、可复用层和具体适配边界。
 - [镜像 provenance 与 Android 13 入口核对](2026-12-13-image-provenance-and-13-entry.md)
 - [真实 linker handoff 与 Android 13 入口契约](2026-12-11-真实linker交接验证与Android13入口契约.md)
 - [两仪公开源码直接核验：启动输入与二进制边界](2026-12-11-两仪公开源码直接核验-启动输入与二进制边界.md)
