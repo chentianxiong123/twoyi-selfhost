@@ -49,6 +49,9 @@ public final class GuestZygote {
             Runnable child = (Runnable) method(type, "runSelectLoop", String.class)
                     .invoke(server, "arm64-v8a");
             if (child == null) throw new IllegalStateException("Zygote loop returned without child");
+            // handleChildProc has already run RuntimeInit.commonInit here;
+            // install after its handlers, before the original app main runs.
+            GuestDiagnostics.install();
             child.run();
         } catch (InvocationTargetException e) { throw e.getCause(); }
         finally { socket.close(); }

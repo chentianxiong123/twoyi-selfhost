@@ -170,10 +170,21 @@ bool direct_set_window(DirectDisplay *d, ANativeWindow *window) {
 static bool post(DirectDisplay *d, RenderMessage *m, bool cached) {
     unsigned n = m->a[0], slot = m->a[1];
     uint64_t hash;
-    if (n != d->sequence || slot >= SLOT_COUNT || d->drawing >= 0 || (int)slot == d->visible) return false;
-    if (cached ? (d->sealed >= 0 || !d->cached[slot]) : (int)slot != d->sealed) return false;
-    if (!direct_checksum(d->buffers[slot], &hash) || (cached && hash != d->hashes[slot])) return false;
-    if (d->layer && !show(d, slot, !n)) return false;
+    if (n != d->sequence || slot >= SLOT_COUNT || d->drawing >= 0 || (int)slot == d->visible ||
+            (cached ? (d->sealed >= 0 || !d->cached[slot]) : (int)slot != d->sealed)) {
+        __android_log_print(ANDROID_LOG_ERROR, "ACRender",
+                "post state frame=%u sequence=%u slot=%u drawing=%d sealed=%d visible=%d cached=%d",
+                n,d->sequence,slot,d->drawing,d->sealed,d->visible,cached);
+        return false;
+    }
+    if (!direct_checksum(d->buffers[slot], &hash) || (cached && hash != d->hashes[slot])) {
+        __android_log_print(ANDROID_LOG_ERROR, "ACRender", "post checksum frame=%u slot=%u",n,slot);
+        return false;
+    }
+    if (d->layer && !show(d, slot, !n)) {
+        __android_log_print(ANDROID_LOG_ERROR, "ACRender", "post display frame=%u slot=%u errno=%d",n,slot,errno);
+        return false;
+    }
     d->cached[slot] = true;
     d->hashes[slot] = hash;
     d->visible = slot;
@@ -197,8 +208,11 @@ bool direct_command(DirectDisplay *d, RenderMessage *m) {
     }
 }
 
-// SF may reuse a previous client composition without issuing GLES work.
-// Only the local HWC verifier can authorize this path, never the GL channel.
-bool direct_repost(DirectDisplay *d, RenderMessage *m) {
-    return d && m->op == POST_TARGET && !m->size && post(d,m,true);
+// SF can render a capture and still reuse its previous client composition.
+// Only target state determines reuse; unrelated sampled images are not proof
+// of a new target. Only the HWC verifier can authorize this entry point.
+bool direct_hwc_present(DirectDisplay *d, RenderMessage *m, bool *cached) {
+    if (!d || !cached || m->op != POST_TARGET || m->size) return false;
+    *cached = d->sealed < 0;
+    return post(d,m,*cached);
 }

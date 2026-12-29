@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.OutputStream;
@@ -15,9 +16,19 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.security.MessageDigest;
 
 /** Install only APKs already copied into the private guest import directory. */
 final class AppImports {
+    private static byte[] digest(File file) throws Exception {
+        MessageDigest hash = MessageDigest.getInstance("SHA-256");
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] block = new byte[65536];
+            for (int n; (n = in.read(block)) != -1;) hash.update(block, 0, n);
+        }
+        return hash.digest();
+    }
+
     static void launch(Context context) throws Exception {
         File target = new File("/data/launch-package");
         if (!target.isFile()) return;
@@ -39,6 +50,18 @@ final class AppImports {
             for (File apk : apks) {
                 PackageInfo info = context.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
                 if (info == null) throw new IllegalArgumentException("Invalid import: " + apk.getName());
+                try {
+                    PackageInfo current = context.getPackageManager().getPackageInfo(info.packageName, 0);
+                    File installed = new File(current.applicationInfo.sourceDir);
+                    if (installed.length() == apk.length() && Arrays.equals(digest(installed), digest(apk))) {
+                        journal.println("retained=" + info.packageName + " path=" + installed
+                                + " uid=" + current.applicationInfo.uid);
+                        journal.flush();
+                        continue;
+                    }
+                } catch (PackageManager.NameNotFoundException absent) {
+                    // Changed or new APKs still go through the real signed install path.
+                }
                 PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
                         PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 params.setAppPackageName(info.packageName);

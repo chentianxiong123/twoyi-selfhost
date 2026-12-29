@@ -128,6 +128,7 @@ final class InputBridge implements Runnable {
         } catch (Throwable error) {
             System.err.println("ContainerInput: failed");
             error.printStackTrace();
+            GuestDiagnostics.snapshot("/data/boot-failure.log", error);
         } finally {
             closeChannel();
             if (visible != null && visible.isHeld()) visible.release();

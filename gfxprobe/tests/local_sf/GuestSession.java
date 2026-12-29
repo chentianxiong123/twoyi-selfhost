@@ -9,7 +9,6 @@ import android.util.Log;
 import android.view.*;
 import java.io.*;
 import java.nio.file.*;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.*;
@@ -23,7 +22,7 @@ final class GuestSession extends ContextWrapper {
     private static final AtomicBoolean running = new AtomicBoolean();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
-    private final boolean live, sketch, activity, bundled, system, appHwui;
+    private final boolean live, sketch, activity, bundled, system, appHwui, isolated;
     private final String targetPackage;
     private MainActivity owner;
     private SurfaceView display;
@@ -38,7 +37,9 @@ final class GuestSession extends ContextWrapper {
         Intent intent = host.getIntent();
         this.live = live;
         system = intent.getBooleanExtra("system", false);
-        appHwui = system && intent.getBooleanExtra("hwui", false);
+        appHwui = system && intent.getBooleanExtra("hwui",
+                getSharedPreferences("display", MODE_PRIVATE).getBoolean("hwui", false));
+        isolated = system && intent.getBooleanExtra("verify", false);
         this.activity = activity && !system;
         this.bundled = bundled && !system;
         sketch = live || intent.getBooleanExtra("sketch", false);
@@ -53,6 +54,7 @@ final class GuestSession extends ContextWrapper {
         activity = bundled = false;
         system = true;
         appHwui = false;
+        isolated = true;
         targetPackage = null;
         if (!rememberMainStack()) throw new IllegalStateException("main stack unavailable");
     }
@@ -224,25 +226,11 @@ final class GuestSession extends ContextWrapper {
     }
 
     private File prepare(boolean system) throws IOException {
-        File root = new File(getFilesDir(), system ? "b" : "r");
-        // Preserve app files in place, even if the process dies mid-extraction.
-        // Do not follow links or walk the retained application trees.
+        File root = new File(getFilesDir(), system ? (isolated ? "b-test" : "b") : "r");
         Path homes = new File(root, "data/user").toPath();
-        if (root.exists()) Files.walkFileTree(root.toPath(), new SimpleFileVisitor<Path>() {
-            @Override public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-                return !system && dir.equals(homes) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
-            }
-            @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                Files.delete(file); return FileVisitResult.CONTINUE;
-            }
-            @Override public FileVisitResult postVisitDirectory(Path dir, IOException error) throws IOException {
-                if (error != null) throw error;
-                if (system || !homes.startsWith(dir)) Files.delete(dir);
-                return FileVisitResult.CONTINUE;
-            }
-        });
+        GuestFiles.refresh(root.toPath(), system, isolated);
         for (String dir : new String[]{"dev/socket", "dev/vbinder", "dev/hwbinder", "tmp", "data/anr", "data/dalvik-cache/arm64", "data/misc/apexdata/com.android.art/dalvik-cache/arm64"})
-            if (!new File(root, dir).mkdirs()) throw new IOException(dir);
+            Files.createDirectories(new File(root, dir).toPath());
         if (system) for (String dir : new String[]{"system/users/0", "system/heapdump", "system_ce/0", "system_de/0",
                 "misc/appcompat", "misc/user/0", "misc/profiles/cur/0", "misc/profiles/ref", "misc_ce/0", "misc_de/0",
                 "user/0", "user_de/0", "app", "local/tmp", "vendor", "property"})
@@ -256,6 +244,9 @@ final class GuestSession extends ContextWrapper {
             while ((item = zip.getNextEntry()) != null) {
                 File file = new File(root, item.getName());
                 if (!file.getCanonicalPath().startsWith(root.getCanonicalPath()+"/")) throw new IOException("bad name");
+                // Seeds initialize a new guest; never overwrite settings or user files.
+                if (system && GuestFiles.seed(item.getName()) &&
+                        Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) continue;
                 File dir = file.getParentFile();
                 if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException(dir.toString());
                 try (OutputStream out = new FileOutputStream(file)) {
@@ -266,8 +257,7 @@ final class GuestSession extends ContextWrapper {
             }
         }
         if (system) {
-            // Explicit development session only; ordinary launches retain the
-            // verified software producer until the app HWUI path is complete.
+            // Renderer choice is also available from the normal home screen.
             if (appHwui) Files.write(new File(root, "data/app-hwui").toPath(), new byte[]{1});
             File[] apps = new File(getFilesDir(), "apps").listFiles((dir, name) -> name.endsWith(".apk"));
             if (apps != null) for (File apk : apps) {

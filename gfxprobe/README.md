@@ -24,6 +24,8 @@
 
 [真实系统桌面里程碑](../docs/2026-12-29-m5-system-desktop.md) · [此前标准 Activity 阶段](../docs/2026-12-26-m5-standard-activity.md)。手机主线只安装 `io.androidcontainer.localsf`。本页其他 APK 为历史验证工具。
 
+**2026-12-30 当前变化**：首页可选择“硬件加速（试用）”；普通系统会话保留 `files/b` 下的客体数据和共享存储，同字节 APK 复用 PMS 安装。自动回归与无界面仪器改用独立、每次清理的 `files/b-test`。Material Files 1.7.5 已实际启动主窗口、弹窗和真实 PermissionController 权限窗口，推动修正系统场景的源像素假设、SF 离屏 AHB 绘制及 HWC 缓存判断。图片列表/滚动/多窗口/后台恢复及应用内数据跨冷启动仍待完整验收。详见[本轮结果和待验边界](../docs/2026-12-30-m5-scene-persistence.md)。以下 12-29 记录保留当时的统计。
+
 ### Android 13 真实系统桌面与输入（2026-12-29）
 
 **当前已通过：真实 PackageInstaller 安装原版 Fossify → HOME 打开 → 菜单与设置 → `7 + 8 = 15` → BACK 返回 HOME → 退出回收全部 14 个客体进程。** 原 APK 与安装后的 base.apk SHA256 一致，原应用 SQLite 保存 `7+8 → 15`。真实 PMS/AMS/Zygote/WMS 管理启动和返回栈，InputManager/InputDispatcher 处理触摸与 BACK；应用使用软件 Canvas，SF 经宿主 GPU 实际上屏，通用应用 HWUI 尚未完成。手机 SELinux Enforcing、普通 untrusted_app / Linux UID10227，应用无 su。见[Fossify 真机记录与边界](evidence/2026-12-29-marble-system-fossify.txt)、[此前自研计算器记录](evidence/2026-12-29-marble-system-desktop.txt)和[交互复跑脚本](tests/local_sf/system_ui.py)。
@@ -32,7 +34,7 @@
 
 **后续 HWUI 已打通同一原版 Fossify 场景**：公开 gfxstream GL2Encoder/client state/shared group 与自研 EGL/window/AHB 桥接后，真实 HWUI 主界面、菜单、设置、`7+8=15`、BACK 和退出回收通过。应用 codec 完成 188 帧 / 20,952 个 GLES 包，SF/HWC 呈现 282 帧，19 条输入全部 accepted，14 个客体 PID 全部回收。窗口方向正确，全屏像素仍逐一校验。见 [HWUI 里程碑](../docs/2026-12-29-m5-hwui.md)、[真机记录](evidence/2026-12-29-marble-hwui.txt)和 [codec 构建](codec/README.md)。
 
-HWUI 使用 `--ez hwui true`；完整复跑为 `python3 tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify --hwui`。普通入口保持上述软件 Canvas。应用侧当前开放 ES2 + 宿主确认的 RGB8/RGBA8，SystemServer HWUI、应用 EGLImage、ES3 和异步 native fence 尚未验收；不依赖两仪私有图形服务。
+HWUI 可在首页勾选“硬件加速（试用）”，默认仍为软件 Canvas；开发参数 `--ez hwui true` 可覆盖选择。完整复跑为 `python3 tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify --hwui`，使用独立 `b-test`。应用侧当前开放 ES2 + 宿主确认的 RGB8/RGBA8，SystemServer HWUI、应用 EGLImage、ES3 和异步 native fence 尚未验收；不依赖两仪私有图形服务。
 
 这条入口沿用同一个宿主 APK。自研 Bootstrap 启动原镜像 SystemServer，自研 container-zygote 以真正的 ART Zygote 模式接入原版 ZygoteServer 命令循环；客体 SF、三个图形 HAL、两个服务管理器和独立 Binder 客户端同跑，共九个直接子进程，应用由客体 Zygote 继续派生。入口使用 `files/b` 临时目录和单独的 `local-system.zip`，每次重建该目录；原图形专用应用列表使用 `files/r`。投放系统 ZIP 后，从宿主首页点“启动 Android 桌面”；可见模式没有固定运行期限，通过“退出容器”结束。无界面仪器入口仍保留作有界观察，两种入口使用前均应先退出原会话。
 

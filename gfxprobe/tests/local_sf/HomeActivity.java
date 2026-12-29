@@ -70,6 +70,13 @@ public final class HomeActivity extends Activity {
         body.setPadding(dp(24), dp(38), dp(24), dp(24)); scroll.addView(body);
         text(body, "安卓容器", 30, 0xffffffff);
         text(body, "Android 13  ·  本机运行", 16, 0xffa1dece);
+        CheckBox hardware = new CheckBox(this);
+        hardware.setText("硬件加速（试用）");
+        hardware.setTextColor(0xffbfd0d4);
+        hardware.setChecked(getSharedPreferences("display", MODE_PRIVATE).getBoolean("hwui", false));
+        hardware.setOnCheckedChangeListener((button, checked) ->
+                getSharedPreferences("display", MODE_PRIVATE).edit().putBoolean("hwui", checked).apply());
+        body.addView(hardware);
         if (new File(getFilesDir(), "local-system.zip").isFile())
             button(body, "启动 Android 桌面", v -> startActivity(new Intent(this, MainActivity.class)
                     .putExtra("system", true)));

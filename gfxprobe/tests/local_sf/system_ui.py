@@ -33,7 +33,7 @@ def adb(*parts, stdin=None):
 
 def private(name):
     # All callers supply fixed filenames, never external paths.
-    return adb('shell', f'run-as {HOST} sh -c "cat files/b/data/{name} 2>/dev/null || true"')
+    return adb('shell', f'run-as {HOST} sh -c "cat files/b-test/data/{name} 2>/dev/null || true"')
 
 
 def check(ok, message):
@@ -123,7 +123,7 @@ try:
                 'cat > files/system.tmp && mv files/system.tmp files/local-system.zip"', stdin=stream)
     adb('shell', 'am', 'force-stop', HOST)
     adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
-    adb('shell', f'run-as {HOST} rm -f files/b/data/presents.log')
+    adb('shell', f'run-as {HOST} rm -f files/b-test/data/presents.log')
     print(adb('shell', 'am', 'start', '-W', '-n', HOST + '/.MainActivity',
               '--ez', 'system', 'true', '--ez', 'verify', 'true',
               '--ez', 'hwui', str(args.hwui).lower()).strip(), flush=True)
@@ -141,10 +141,12 @@ try:
         check(re.search(r'^package=org.fossify.math session=\d+ status=0 ', imports, re.M), 'No successful real install')
         installed = re.search(r'^installed=org.fossify.math path=(/data/app/\S+/base.apk) uid=(\d+)$', imports, re.M)
         check(installed and int(installed[2]) >= 10000, 'Expected an ordinary installed guest package')
-        original = subprocess.check_output(command + ['exec-out', 'run-as', HOST, 'cat', 'files/b' + installed[1]], timeout=30)
+        original = subprocess.check_output(command + ['exec-out', 'run-as', HOST, 'cat', 'files/b-test' + installed[1]], timeout=30)
         check(hashlib.sha256(original).hexdigest() == hashlib.sha256(apk.read_bytes()).hexdigest(), 'Installed APK bytes changed')
         print(imports.strip(), flush=True)
-        tap(240, 220)
+        entries = re.findall(r'ContainerHome: entry=(\d+) package=org[.]fossify[.]math', private('guest.log'))
+        check(entries, 'Fossify missing from real HOME')
+        tap(240, 160 + 60 * int(entries[-1]))
         wait_for(lambda log: 'Displayed org.fossify.math/.activities.MainActivity' in private('guest.log')
                  and image_hash(log) != home, 60, 'real Fossify MainActivity')
         initial = stable_hash()
@@ -172,7 +174,7 @@ try:
         screenshot('fossify-15')
         for name in ('calculator.db', 'calculator.db-wal'):
             data = subprocess.check_output(command + ['exec-out', 'run-as', HOST, 'cat',
-                'files/b/data/user/0/org.fossify.math/databases/' + name], timeout=15)
+                'files/b-test/data/user/0/org.fossify.math/databases/' + name], timeout=15)
             (saved / name).write_bytes(data)
         with sqlite3.connect(saved / 'calculator.db') as database:
             calculations = database.execute('SELECT formula, result FROM history ORDER BY id').fetchall()
@@ -232,7 +234,7 @@ try:
     print(private('presents.log').splitlines()[-1], flush=True)
     success = True
 finally:
-    for name in ('presents', 'guest', '0', '2', '3', '5', '6', '7', '8', 'viewport', 'imports'):
+    for name in ('presents', 'guest', '0', '2', '3', '5', '6', '7', '8', 'viewport', 'imports', 'boot-failure'):
         try:
             (saved / (name + '.log')).write_text(private(name + '.log'))
         except (OSError, subprocess.SubprocessError):

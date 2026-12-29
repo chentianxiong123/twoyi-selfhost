@@ -198,6 +198,11 @@ static void writeback(void) {
         dirty = false;
         return;
     }
+    if (direct_targets && window_slot(b.slot)) {
+        CALL(SEAL_WINDOW_TARGET, b.slot, output_fbo, output_tex);
+        dirty = false;
+        return;
+    }
     size_t bytes = b.stride * b.height * 4;
     uint32_t *dst = mmap(NULL, bytes, PROT_WRITE, MAP_SHARED, output.fd, 0);
     if (dst == MAP_FAILED) fail("map target");
@@ -285,6 +290,11 @@ void glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image) {
     output.fd = dup(output.fd); if (output.fd < 0) fail("retain image");
     if (direct_targets && output.info.slot < SLOT_COUNT)
         CALL(BIND_TARGET, output.info.slot, texture);
+    else if (direct_targets && window_slot(output.info.slot)) {
+        BufferInfo b = output.info;
+        RenderMessage m = {.op=BIND_WINDOW_TARGET, .a={b.slot,b.width,b.height,b.stride,b.format,texture}};
+        rpc_fd(&m,output.fd);
+    }
     else CALL(TEX_ALLOC, output.info.width, output.info.height);
 #endif
 }

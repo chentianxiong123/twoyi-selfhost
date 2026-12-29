@@ -9,6 +9,7 @@
 #include "frame_protocol.h"
 #include <android/log.h>
 #include <android/native_window_jni.h>
+#include <GLES2/gl2.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -73,6 +74,7 @@ typedef struct {
     unsigned display_generation;
     bool pressed, sketch, live, apk, stopped, touched, displayed, input_ready;
     unsigned sampled, input_seq, panel_imports, frame_slots, full_panels;
+    unsigned offscreen_slot, offscreen_texture;
     int leases[WINDOW_COUNT];
     unsigned retired, spills;
     int px, py;
@@ -231,7 +233,8 @@ static void drop_window(Run *r, unsigned i) {
 // independently retain the writer. Also pin sampled inputs through POST.
 static bool retire_windows(Run *r) {
     for (unsigned i=0;i<WINDOW_COUNT;++i) {
-        if (r->leases[i]<0 || (r->frame_slots & (1u<<i))) continue;
+        if (r->leases[i]<0 || (r->frame_slots & (1u<<i)) ||
+                (r->offscreen_texture && r->offscreen_slot == i)) continue;
         struct pollfd lease = {.fd=r->leases[i]};
         if (TEMP_FAILURE_RETRY(poll(&lease,1,0)) < 0 || (lease.revents & (POLLERR|POLLNVAL))) return false;
         if (!(lease.revents & POLLHUP)) continue;
@@ -332,7 +335,25 @@ static bool command(Run *r, DirectDisplay *display, int gl) {
     int fd = -1;
     int count = receive_message(gl,&m,sizeof(m),&len,&fd,1);
     bool ok = count >= 0 && len >= header && m.size <= RENDER_BYTES && len == header+m.size;
-    if (ok && m.op == IMPORT_WINDOW) {
+    if (ok && m.op == BIND_WINDOW_TARGET) {
+        BufferInfo info = {m.a[0],m.a[1],m.a[2],m.a[3],m.a[4]};
+        unsigned i = info.slot - WINDOW_FIRST;
+        ok = !m.size && count == 1 && !r->offscreen_texture && i < WINDOW_COUNT &&
+             r->windows[i] && r->gpu_windows[i] && m.a[5] &&
+             matches_buffer(&r->inputs[i],&info,fd) && render_bind_ahb(r->windows[i],m.a[5]);
+        if (ok) { r->offscreen_slot = i; r->offscreen_texture = m.a[5]; }
+    } else if (ok && m.op == SEAL_WINDOW_TARGET) {
+        ok = !m.size && !count && r->offscreen_texture &&
+             m.a[0] == WINDOW_FIRST+r->offscreen_slot && m.a[2] == r->offscreen_texture &&
+             render_attachment(m.a[1],m.a[2]);
+        if (ok) {
+            glFinish();
+            ok = glGetError() == GL_NO_ERROR;
+            if (ok) dprintf(r->journal,"SF offscreen completed slot=%u size=%ux%u\n",m.a[0],
+                    r->inputs[r->offscreen_slot].info.width,r->inputs[r->offscreen_slot].info.height);
+            r->offscreen_texture = 0;
+        }
+    } else if (ok && m.op == IMPORT_WINDOW) {
         BufferInfo info = {m.a[0],m.a[1],m.a[2],m.a[3],m.a[4]};
         unsigned i = info.slot - WINDOW_FIRST;
         ok = !m.size && count == 1 && i < WINDOW_COUNT && r->windows[i] &&
@@ -400,8 +421,10 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     int count = receive_packet(hwc,&p,fds);
     if (count < 0) return false;
     bool windowed = r->apk || r->system;
-    bool cached = windowed && !r->frame_slots && !r->panel_imports;
-    bool valid = p.info.slot < SLOT_COUNT && p.action == KEEP && (r->frame_slots || r->full_panels || cached);
+    bool cached = false;
+    // A dialog, dim layer or other partial window may be the only source of a
+    // new composition. Validate the completed HWC target, not source coverage.
+    bool valid = p.info.slot < SLOT_COUNT && p.action == KEEP;
     if (!valid) LOG("invalid target frame=%u seq=%u slot=%u action=%u imports=%u last=%u panels=%u",
                     frame,p.sequence,p.info.slot,p.action,r->imports,r->last_imports,r->panel_imports);
     r->last_imports = r->imports;
@@ -414,17 +437,26 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
     for (int i=1;i<count;++i) if (!wait_and_close(fds[i])) valid = false;
     if (count) close(fds[0]);
     RenderMessage post = {.op=POST_TARGET,.a={frame,p.info.slot}};
-    if (!valid || !(cached ? direct_repost(display,&post) : direct_command(display,&post))) {
+    if (!valid || !direct_hwc_present(display,&post,&cached)) {
+        dprintf(r->journal,"target post failed frame=%u valid=%d slot=%u samples=%#x panels=%u full=%u cached=%d\n",
+                frame,valid,p.info.slot,r->frame_slots,r->panel_imports,r->full_panels,cached);
         LOG("target post failed frame=%u valid=%d slot=%u panels=%u",frame,valid,p.info.slot,r->panel_imports);
         return false;
     }
     uint64_t hash, expected=14695981039346656037ull;
     memcpy(&hash,post.a+2,sizeof(hash));
-    bool composite = r->panel_imports || (windowed && __builtin_popcount(r->frame_slots) > 1);
+    const BufferInfo *source = &r->inputs[r->sampled].info;
+    // A real WMS scene may add solid dim layers, crop, alpha or transforms
+    // without importing another texture. Source-count alone cannot prove an
+    // identity blit. Keep source equality for fixtures; system sessions verify
+    // the sealed target, backing, fences and actual displayed scene instead.
+    bool composite = r->system || r->panel_imports || (windowed &&
+            (__builtin_popcount(r->frame_slots) > 1 || source->width != WIDTH || source->height != HEIGHT));
     if (cached) {
         if (frame<JOURNAL_FRAMES) dprintf(r->journal,"cached frame=%u slot=%u\n",frame,p.info.slot);
     } else if (composite) {
-        // The composite is intentionally different from the primary window.
+        // Multiple windows and a single translated/clipped subwindow differ
+        // from their source. The sealed full HWC target was checked above.
         // Record its actual output hash; activity.py checks the settled images.
         if (frame<JOURNAL_FRAMES) dprintf(r->journal,"panel frame=%u samples=%u slots=%#x full=%u\n",
                                frame,r->panel_imports,r->frame_slots,r->full_panels);
@@ -455,9 +487,13 @@ static bool present(Run *r,DirectDisplay *display, unsigned frame) {
             expected=(expected ^ pixel)*1099511628211ull;
         }
     }
-    // Cached posts were checked against the last sealed hash by direct_repost.
+    // Cached posts were checked against the last sealed hash by HWC present.
     bool pixels_ok = cached || composite || hash == expected;
-    if (!pixels_ok) LOG("mismatch frame=%u slot=%u hash=%llx want=%llx",frame,p.info.slot,(unsigned long long)hash,(unsigned long long)expected);
+    if (!pixels_ok) {
+        dprintf(r->journal,"mismatch frame=%u slot=%u hash=%llx want=%llx\n",frame,p.info.slot,
+                (unsigned long long)hash,(unsigned long long)expected);
+        LOG("mismatch frame=%u slot=%u hash=%llx want=%llx",frame,p.info.slot,(unsigned long long)hash,(unsigned long long)expected);
+    }
     if (!r->live || !frame || (windowed && frame<JOURNAL_FRAMES)) dprintf(r->journal,"%s frame=%u slot=%u latch=%lld hash=%llx\n",
             direct_latch(display) ? "HWC" : "offscreen",frame,p.info.slot,(long long)direct_latch(display),(unsigned long long)hash);
     r->frame_slots = r->panel_imports = r->full_panels = 0;

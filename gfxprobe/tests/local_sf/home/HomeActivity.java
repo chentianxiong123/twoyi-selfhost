@@ -45,7 +45,9 @@ public final class HomeActivity extends Activity {
         List<ResolveInfo> apps = getPackageManager().queryIntentActivities(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
         apps.sort(java.util.Comparator.comparing(app -> app.activityInfo.packageName));
+        int index = 0;
         for (ResolveInfo app : apps) {
+            Log.i("ContainerHome", "entry=" + index++ + " package=" + app.activityInfo.packageName);
             Button button = new Button(this);
             button.setAllCaps(false);
             button.setText(app.loadLabel(getPackageManager()));

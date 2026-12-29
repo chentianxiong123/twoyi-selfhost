@@ -48,7 +48,7 @@ if not args.staged:
 
 # am instrument restarts the target process. Reject stale evidence even if
 # instrumentation fails before GuestSession has replaced its scratch tree.
-private('test -r files/local-system.zip && rm -f files/b/data/presents.log')
+private('test -r files/local-system.zip && rm -f files/b-test/data/presents.log')
 verified = False
 permission_pid = None
 home_pid = None
@@ -59,7 +59,7 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
         while run.poll() is None and not (verified and (not args.permission or permission_pid) and
                                          (not args.home or home_pid)) and time.monotonic() < deadline:
             time.sleep(1)
-            journal = private('cat files/b/data/presents.log 2>/dev/null || true')
+            journal = private('cat files/b-test/data/presents.log 2>/dev/null || true')
             peers = dict(re.findall(r'^role=(\d+) pid=(\d+) ', journal, re.M))
             if set(peers) != set('012345678') or len(set(peers.values())) != 9:
                 continue
@@ -75,7 +75,7 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
                     verified = True
                     print('domain:', *parent[:3], 'guest pids:', *peers.values(), flush=True)
                 if args.permission:
-                    zygote = private('cat files/b/data/8.log 2>/dev/null || true')
+                    zygote = private('cat files/b-test/data/8.log 2>/dev/null || true')
                     request = re.search(r'^GuestZygote: fork request uid=(\d+) gid=\d+ name=com.android.permissioncontroller ', zygote, re.M)
                     if request and not permission_pid:
                         for child, linux_uid in re.findall(
@@ -97,21 +97,21 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
         if run.poll() is None:
             run.kill()
 print(result.strip())
-journal = private('cat files/b/data/presents.log 2>/dev/null || true')
+journal = private('cat files/b-test/data/presents.log 2>/dev/null || true')
 if not journal:
     raise SystemExit('No fresh run journal')
 print(journal.strip())
-observer = private('cat files/b/data/7.log 2>/dev/null || true')
+observer = private('cat files/b-test/data/7.log 2>/dev/null || true')
 print(observer.strip())
-server = private('cat files/b/data/5.log 2>/dev/null || true')
+server = private('cat files/b-test/data/5.log 2>/dev/null || true')
 identity = re.search(r'^Bootstrap: Linux uid=(\d+) guest server uid=1000 local Binder uid=1000$', server, re.M)
 if identity:
     print(identity.group())
-guest = private('cat files/b/data/guest.log')
-zygote = private('cat files/b/data/8.log 2>/dev/null || true')
+guest = private('cat files/b-test/data/guest.log')
+zygote = private('cat files/b-test/data/8.log 2>/dev/null || true')
 if args.permission:
     print(zygote.strip())
-    permission_data = 'files/b/data/misc_de/0/apexdata/com.android.permission/'
+    permission_data = 'files/b-test/data/misc_de/0/apexdata/com.android.permission/'
     permission_checks = permission_checkpoint(
         permission_pid, guest,
         private('cat ' + permission_data + 'roles.xml 2>/dev/null || true'),
@@ -133,20 +133,20 @@ if not (verified and identity and int(identity[1]) >= 10000 and
         'query battery capacity=100' in observer.splitlines() and 'FATAL EXCEPTION' not in guest and
         'requires unavailable shared library' not in guest and
         'does not have android.permission.UPDATE_DEVICE_STATS' not in guest):
-    raise SystemExit('Bootstrap checkpoint incomplete; inspect files/b/data/{guest,0,5,7,8}.log')
+    raise SystemExit('Bootstrap checkpoint incomplete; inspect files/b-test/data/{guest,0,5,7,8}.log')
 if (args.window or args.permission) and not ('query window default=0 size=480x800' in observer.splitlines() and
                         'WindowManagerServiceOnInitReady took' in guest and
                         'EmptySensors: getSensorsList count=0' in server and
                         'Bootstrap: standalone service loaders=6' in server):
-    raise SystemExit('Window services checkpoint incomplete; inspect files/b/data/{guest,0,5,7}.log')
+    raise SystemExit('Window services checkpoint incomplete; inspect files/b-test/data/{guest,0,5,7}.log')
 if args.permission and not all(permission_checks.values()):
-    raise SystemExit('PermissionController checkpoint incomplete; inspect files/b/data/{guest,5,8}.log')
+    raise SystemExit('PermissionController checkpoint incomplete; inspect files/b-test/data/{guest,5,8}.log')
 if args.location and not (
         re.search(r'^query location providers=[0-9]+ passive=1 fused=1 gps=[01] user=0 enabled=[01]$', observer, re.M) and
         'remote time_zone_detector android.app.timezonedetector.ITimeZoneDetectorService ping=ok' in observer and
         'SystemServerTiming: StartLocationManagerService took to complete:' in guest and
         'BOOT FAILURE starting TimeZoneDetectorService' not in guest):
-    raise SystemExit('Location / time-zone checkpoint incomplete; inspect files/b/data/{guest,7}.log')
+    raise SystemExit('Location / time-zone checkpoint incomplete; inspect files/b-test/data/{guest,7}.log')
 if args.home:
     frames = re.search(r'^observation complete frames=(\d+) ', journal, re.M)
     if not (home_pid and frames and int(frames[1]) > 0 and
@@ -157,7 +157,7 @@ if args.home:
             'OnBootPhase_1000 took to complete:' in guest and
             '4 ContainerHome: received android.intent.action.BOOT_COMPLETED' in guest and
             re.search(r'^(?:offscreen|HWC) frame=\d+ slot=\d+ latch=\d+ hash=[0-9a-f]+$', journal, re.M)):
-        raise SystemExit('HOME / SurfaceFlinger checkpoint incomplete; inspect files/b/data/{guest,8,presents}.log')
+        raise SystemExit('HOME / SurfaceFlinger checkpoint incomplete; inspect files/b-test/data/{guest,8,presents}.log')
     print('HOME activity, SurfaceFlinger output, phase 1000 and BOOT_COMPLETED passed in the app domain; '
           'interactive desktop not tested.')
     raise SystemExit(0)
