@@ -36,11 +36,14 @@ flags=(-O2 -Wall -Wextra -Werror -Iguest "${headers[@]}")
     guest/composer.c guest/client_target.c guest/frame_protocol.c -o out/hwcomposer.hidl.so
 "$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     "${flags[@]}" -isystem "$inc/generated-headers/frameworks/native/libs/binder/libbinder/android_vendor.33_arm64_armv8-a_shared/gen/aidl" \
-    tests/local_sf/registry.cpp -L"$root/system/lib64" -lbinder -lutils -lc++ -o out/sf-registry
+    tests/local_sf/registry.cpp tests/local_sf/binder_identity.cpp -Wl,--export-dynamic-symbol=recvmsg -Wl,--export-dynamic-symbol=recvmmsg -L"$root/system/lib64" -lbinder -lutils -lc++ -o out/sf-registry
 "$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     "${flags[@]}" -isystem "$inc/system/libfmq/base" -fPIC -shared -Wl,-z,defs -Wl,-soname,libcontainer_server.so \
-    tests/local_sf/server/identity.cpp -L"$root/system/lib64" -lbinder -lhidlbase \
-    -l:android.hardware.sensors@1.0.so -lutils -lc++ -o out/libcontainer_server.so
+    tests/local_sf/server/identity.cpp tests/local_sf/server/zygote.cpp -L"$root/system/lib64" -lbinder -lhidlbase \
+    -l:android.hardware.sensors@1.0.so -lutils -llog -lc++ -o out/libcontainer_server.so
+"$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
+    "${flags[@]}" tests/local_sf/server/zygote_main.cpp -L"$root/system/lib64" \
+    -landroid_runtime -lbinder -lutils -lc++ -o out/container-zygote
 for client in hidl_client sf_scene; do
 "$cc++" -include ui/FatVector.h -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     -isystem "$inc/system/libfmq/base" "${flags[@]}" "tests/$client.cpp" \

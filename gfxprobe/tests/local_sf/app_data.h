@@ -16,6 +16,7 @@
 namespace android {
 class AppData final : public BBinder {
     const pid_t server;
+    const uid_t serverUid;
     const String16 descriptor{"android.os.IInstalld"};
     enum : uint32_t { CREATE = 4, BATCH = 5, INVALIDATE_MOUNTS = 40, QUOTA_SUPPORTED = 41 };
     struct Request {
@@ -65,12 +66,12 @@ class AppData final : public BBinder {
         return error;
     }
 public:
-    explicit AppData(pid_t pid) : server(pid) {}
+    AppData(pid_t pid, uid_t uid) : server(pid), serverUid(uid) {}
     const String16 &getInterfaceDescriptor() const override { return descriptor; }
     status_t onTransact(uint32_t code, const Parcel &in, Parcel *out, uint32_t flags) override {
         if (code > LAST_CALL_TRANSACTION) return BBinder::onTransact(code,in,out,flags);
         auto ipc = IPCThreadState::self();
-        if (ipc->getCallingPid() != server || ipc->getCallingUid() != getuid() || !out ||
+        if (ipc->getCallingPid() != server || ipc->getCallingUid() != serverUid || !out ||
             !in.enforceInterface(descriptor)) return PERMISSION_DENIED;
         if (code == INVALIDATE_MOUNTS) return out->writeNoException(); // no mount cache
         if (code == QUOTA_SUPPORTED) {

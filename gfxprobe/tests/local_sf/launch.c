@@ -3,6 +3,7 @@
 #include "endpoint.h"
 #include "properties.h"
 #include "window_step.h"
+#include "identities.h"
 #include "../../jni/render_executor.h"
 #include "frame_protocol.h"
 #include <android/log.h>
@@ -47,17 +48,18 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_remembe
 }
 int export_linear_buffer(AHardwareBuffer *, BufferInfo *);
 
-enum { SM, HSM, ALLOC, HWC, CONFIGSTORE, SCENE, SF, OBSERVER, CHILDREN };
+enum { SM, HSM, ALLOC, HWC, CONFIGSTORE, SCENE, SF, OBSERVER, ZYGOTE, CHILDREN };
 enum { JOURNAL_FRAMES = 1024 };
 static const char *const exe[] = {"system/bin/servicemanager", "system/bin/hwservicemanager",
     "vendor/bin/hw/android.hardware.graphics.allocator@2.0-service",
     "vendor/bin/hw/android.hardware.graphics.composer@2.1-service",
-    "vendor/bin/hw/android.hardware.configstore@1.1-service", "data/sf-scene", "system/bin/surfaceflinger", "system/bin/servicemanager"};
-static const char *const channel[] = {[SM]="AC_REGISTRY_FD", [ALLOC]="AC_ALLOCATOR_FD", [HWC]="AC_COMPOSER_FD", [SCENE]="AC_STEP_FD", [SF]="AC_RENDER_FD", [OBSERVER]=NULL};
+    "vendor/bin/hw/android.hardware.configstore@1.1-service", "data/sf-scene", "system/bin/surfaceflinger", "system/bin/servicemanager", "data/container-zygote"};
+static const char *const channel[CHILDREN] = {[SM]="AC_REGISTRY_FD", [ALLOC]="AC_ALLOCATOR_FD", [HWC]="AC_COMPOSER_FD", [SCENE]="AC_STEP_FD", [SF]="AC_RENDER_FD", [OBSERVER]=NULL};
 
 typedef struct {
     pid_t child[CHILDREN];
-    int pair[CHILDREN][2], prop, dir, logdw, log, journal;
+    int pair[CHILDREN][2], prop, dir, logdw, log, journal, identity, zygote;
+    GuestIdentities *identities;
     const char *root;
     char boot[4096], server[4096], standalone[4096], classpath[4096];
     bool system;
@@ -84,8 +86,8 @@ static bool spawn(Run *r, int role) {
     char frames[16];
     snprintf(frames,sizeof(frames),"%d",r->live ? 0 : FRAME_COUNT);
     char *args[] = {role == OBSERVER ? "--observe" : frames, NULL};
-    bool java = role == SCENE && r->sketch;
-    const char *program = java ? "system/bin/app_process64" : exe[role];
+    bool java = (role == SCENE && r->sketch) || role == ZYGOTE;
+    const char *program = java && role != ZYGOTE ? "system/bin/app_process64" : exe[role];
     char *java_args[] = {"-Xusejit:false", "-Xuseprofiledjit:false", "-Xnoimage-dex2oat", "-Xms8m", "-Xmx96m",
                          "/system/bin", r->apk ? "io.androidcontainer.runtime.Launcher" : "io.androidcontainer.sketch.Sketch", frames, NULL};
     if (java && r->system) {
@@ -94,32 +96,47 @@ static bool spawn(Run *r, int role) {
         java_args[6] = "io.androidcontainer.server.Bootstrap";
         java_args[7] = NULL;
     }
+    char identity[64], zygote[64];
+    snprintf(identity, sizeof(identity), "AC_IDENTITY_FD=%d", r->identity);
+    snprintf(zygote, sizeof(zygote), "ANDROID_SOCKET_zygote=%d", r->zygote);
     char *env[] = {"ANDROID_ROOT=/system", "ANDROID_DATA=/data", "ANDROID_RUNTIME_ROOT=/apex/com.android.runtime",
                    "ANDROID_I18N_ROOT=/apex/com.android.i18n", "ANDROID_ART_ROOT=/apex/com.android.art",
                    "ANDROID_TZDATA_ROOT=/apex/com.android.tzdata", "ANDROID_SYSTEM_EXT_ROOT=/system_ext",
                    "TMPDIR=/data", "AC_RENDER_DIRECT=1", "AC_WINDOW=1", channel[role] ? fd : NULL,
+                   role == ZYGOTE ? "CLASSPATH=/data/bootstrap.jar" :
                    java && r->system ? r->classpath : java && r->apk ? "CLASSPATH=/data/runner.apk" : java ? "CLASSPATH=/data/sketch.apk" : NULL,
                    r->boot, r->system ? r->server : NULL, r->standalone,
                    "ANDROID_CONSCRYPT_ROOT=/apex/com.android.conscrypt", "ART_APEX_DATA=/data/misc/apexdata/com.android.art",
-                   "ANDROID_STORAGE=/storage", "EXTERNAL_STORAGE=/sdcard", "TZ=UTC", NULL};
+                   "ANDROID_STORAGE=/storage", "EXTERNAL_STORAGE=/sdcard", "TZ=UTC",
+                   r->system && (java || role == SM) ? identity : NULL, role == ZYGOTE ? zygote : NULL, NULL};
+    // Each role needs a different subset. A missing channel is not the end of envp.
+    size_t used = 0;
+    for (size_t i = 0; i < sizeof(env)/sizeof(*env); ++i) if (env[i] && env[i][0]) env[used++] = env[i];
+    env[used] = NULL;
     pid_t parent = getpid(), pid = fork();
     if (!pid) {
         if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent) _exit(120);
+        if (r->system && (role == SCENE || role == ZYGOTE) && setpgid(0, 0)) _exit(120);
         for (int i = 0; i < CHILDREN; ++i) {
             if (r->pair[i][0] >= 0) close(r->pair[i][0]);
             if (i != role && r->pair[i][1] >= 0) close(r->pair[i][1]);
         }
         close(r->dir); close(r->prop); close(r->logdw); close(r->log); close(r->journal);
+        if (r->identities) munmap(r->identities, sizeof(*r->identities));
+        if (r->identity >= 0 && !(r->system && (java || role == SM))) close(r->identity);
+        if (r->zygote >= 0 && role != ZYGOTE) close(r->zygote);
         int out = open(log,O_WRONLY|O_TRUNC|O_CREAT|O_CLOEXEC,0600);
         if (out < 0 || dup2(out, 2) < 0 || dup2(out, 1) < 0) _exit(121);
         close(out);
         shim_run_root_on_stack(r->root, program,
-                java ? (r->system ? 7 : 8) : (role == SCENE || role == OBSERVER),
+                role == ZYGOTE ? 0 : java ? (r->system ? 7 : 8) : (role == SCENE || role == OBSERVER),
                 java ? java_args : args, env, java ? main_top : NULL, java ? main_room : 0);
         _exit(122);
     }
     if (pid < 0) return false;
     r->child[role] = pid;
+    if (r->system && (role == SCENE || role == ZYGOTE) &&
+            guest_identity_add(r->identities, pid, role == SCENE ? 1000 : 0, 1000) < 0) return false;
     dprintf(r->journal,"role=%d pid=%d %s\n",role,pid,program);
     LOG("role=%d pid=%d %s",role,pid,program);
     if (r->pair[role][1] >= 0) { close(r->pair[role][1]); r->pair[role][1] = -1; }
@@ -527,7 +544,7 @@ static bool read_classpath(int dir, const char *path, const char *prefix, char *
 JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
         JNIEnv *env,jobject self,jstring root,jboolean sketch,jboolean live,jboolean apk,jboolean system,jint seconds) {
     if (system && (seconds < 30 || seconds > 180)) return false;
-    Run r = {.system=system,.system_seconds=seconds,.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.env=env,.activity=self};
+    Run r = {.system=system,.system_seconds=seconds,.apk=apk,.sketch=sketch,.live=live,.journal=-1,.dir=-1,.prop=-1,.logdw=-1,.log=-1,.identity=-1,.zygote=-1,.env=env,.activity=self};
     memset(r.pair,-1,sizeof(r.pair));
     memset(r.leases,-1,sizeof(r.leases));
     bool ok=false;
@@ -547,6 +564,13 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
         int len = snprintf(r.classpath,sizeof(r.classpath),"CLASSPATH=/data/bootstrap.jar:%s",
                            r.server+strlen("SYSTEMSERVERCLASSPATH="));
         REQUIRE(len > 0 && (size_t)len < sizeof(r.classpath));
+        r.identity = memfd_create("guest-identities", MFD_CLOEXEC);
+        REQUIRE(r.identity >= 0 && !ftruncate(r.identity, sizeof(GuestIdentities)));
+        r.identities = mmap(NULL, sizeof(GuestIdentities), PROT_READ|PROT_WRITE, MAP_SHARED, r.identity, 0);
+        if (r.identities == MAP_FAILED) { r.identities = NULL; goto done; }
+        r.identities->magic = GUEST_IDENTITY_MAGIC;
+        r.zygote = service_socket(r.root, "zygote", SOCK_STREAM);
+        REQUIRE(r.zygote >= 0);
     }
     r.prop=service_socket(r.root,"property_service",SOCK_STREAM);
     r.logdw=service_socket(r.root,"logdw",SOCK_DGRAM);
@@ -561,12 +585,16 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
     pid_t peers[] = {r.child[SF],r.child[SCENE],r.child[SCENE]};
     size_t bytes = (system ? 3 : 2) * sizeof(pid_t);
     REQUIRE(send(r.pair[SM][0],peers,bytes,MSG_NOSIGNAL)==(ssize_t)bytes);
-    if (system) REQUIRE(spawn(&r,OBSERVER));
+    if (system) REQUIRE(spawn(&r,ZYGOTE) && spawn(&r,OBSERVER));
     display=direct_open(NULL);
     REQUIRE(display && render(&r,display));
     ok=true;
 done:
     if (!alive(&r)) ok=false;
+    // The original Zygote moves app children to SystemServer's private group.
+    // Both groups were created above; neither includes the host APK process.
+    if (system) for (int i = SCENE; i <= ZYGOTE; ++i)
+        if ((i == SCENE || i == ZYGOTE) && r.child[i] > 0) kill(-r.child[i], SIGKILL);
     for (int i=0;i<CHILDREN;++i) if (r.child[i]>0) kill(r.child[i],SIGKILL);
     for (int i=0;i<CHILDREN;++i) {
         if (r.child[i]>0 && TEMP_FAILURE_RETRY(waitpid(r.child[i],NULL,0)) != r.child[i]) ok=false;
@@ -576,6 +604,9 @@ done:
     if (r.log>=0) close(r.log);
     if (r.journal>=0) close(r.journal);
     if (r.properties) munmap(r.properties,GUEST_AREA_SIZE);
+    if (r.identities) munmap(r.identities,sizeof(*r.identities));
+    if (r.identity>=0) close(r.identity);
+    if (r.zygote>=0) close(r.zygote);
     if (r.dir>=0) close(r.dir);
     if (r.prop>=0) close(r.prop);
     if (r.root) (*env)->ReleaseStringUTFChars(env,root,r.root);

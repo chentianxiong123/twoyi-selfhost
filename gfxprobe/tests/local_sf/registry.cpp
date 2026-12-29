@@ -1,5 +1,6 @@
 // Private Android 13 graphics registry. No host service or kernel Binder access.
 #include "app_data.h"
+#include "binder_identity.h"
 #include <android/os/BnServiceManager.h>
 #include <binder/IPCThreadState.h>
 #include <binder/IPermissionController.h>
@@ -58,7 +59,7 @@ public:
     sp<GraphicsPolicy> policy;
     void startServer(pid_t pid) {
         server = pid;
-        entries["installd"].service = sp<AppData>::make(pid);
+        entries["installd"].service = sp<AppData>::make(pid, binder_guest_uid(pid, getuid()));
     }
     Status getService(const string &name, sp<IBinder> *out) override {
         auto e = find(name);
@@ -74,7 +75,8 @@ public:
         bool graphics = name == "SurfaceFlinger" || name == "SurfaceFlingerAIDL";
         pid_t expected = graphics ? publisher : server;
         fprintf(stderr,"Registry: add %s pid=%d expected=%d uid=%u\n",name.c_str(),pid,expected,ipc->getCallingUid());
-        if (!service || (e && e->service) || expected <= 0 || pid != expected || ipc->getCallingUid() != getuid() ||
+        if (!service || (e && e->service) || expected <= 0 || pid != expected ||
+            ipc->getCallingUid() != uid_t(binder_guest_uid(expected, getuid())) ||
             name.empty() || name.size() > 127 || (!e && entries.size() >= 512))
             return Status::fromExceptionCode(Status::EX_SECURITY);
         if (!e) e = &entries[name];
@@ -192,6 +194,7 @@ static int observe() {
 }
 
 int main(int argc, char **argv) {
+    if (!binder_identity_init()) return 1;
     if (argc == 2 && !strcmp(argv[1], "--observe")) return observe();
     const char *channel = getenv("AC_REGISTRY_FD");
     if (!channel) return 1;

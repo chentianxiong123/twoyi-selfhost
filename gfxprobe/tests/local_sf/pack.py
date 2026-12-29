@@ -68,6 +68,7 @@ if activity:
 
 if system:
     files['system/lib64/libcontainer_server.so'] = OUT / 'libcontainer_server.so'
+    files['data/container-zygote'] = OUT / 'container-zygote'
     SEEDS += ['system/lib64/libandroid_servers.so', 'system/lib64/libalarm_jni.so']
     LIBS.append('apex/com.android.adbd/lib64/')
 
@@ -109,9 +110,10 @@ if sketch:
         target = OUT / 'local/server'
         target.mkdir(parents=True, exist_ok=True)
         subprocess.run(['javac', '--release', '11', '-classpath', jar, '-d', target,
-                        APP / 'tests/local_sf/server/Bootstrap.java'], check=True)
+                        *sorted((APP / 'tests/local_sf/server').glob('*.java'))], check=True)
         subprocess.run([sdk / 'build-tools/35.0.1/d8', '--min-api', '30', '--lib', jar,
-                        '--output', target / 'bootstrap.jar', target / 'io/androidcontainer/server/Bootstrap.class'], check=True)
+                        '--output', target / 'bootstrap.jar',
+                        *sorted((target / 'io/androidcontainer/server').glob('*.class'))], check=True)
         files['data/bootstrap.jar'] = target / 'bootstrap.jar'
         fragments = [ROOT / 'system/etc/classpaths/systemserverclasspath.pb',
                      *sorted(ROOT.glob('apex/*/etc/classpaths/systemserverclasspath.pb'))]
@@ -166,7 +168,8 @@ if sketch:
             values[key] = value
 if system:
     values.update({b'ro.property_service.version': b'2', b'ro.twoyi.ui_profile': b'core', b'debug.sf.nobootanimation': b'1',
-                   b'persist.sys.timezone': b'UTC', b'dalvik.vm.heapsize': b'256m'})
+                   b'persist.sys.timezone': b'UTC', b'dalvik.vm.heapsize': b'256m',
+                   b'dalvik.vm.jdwp-provider': b'none'})
     # Keep the image's no-suspend profile. Do not import its EGL/Vulkan/HWC selectors.
     for line in (ROOT / 'system/build.prop').read_bytes().splitlines():
         key, sep, value = line.partition(b'=')

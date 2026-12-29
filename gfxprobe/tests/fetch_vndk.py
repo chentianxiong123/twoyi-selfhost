@@ -63,6 +63,21 @@ def fetch_sensors():
             raise SystemExit(f'Invalid cached header: {dest}')
 
 
+def fetch_runtime():
+    dest = CACHE / 'native13/android_runtime/AndroidRuntime.h'
+    digest = '6d518a63b8a6918f5428b02e7b2e05e252b89e55d3660a32d86813a7f462f714'
+    if not dest.exists():
+        url = ('https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/'
+               'android-13.0.0_r1/core/jni/include/android_runtime/AndroidRuntime.h')
+        data = subprocess.check_output(['curl', '-fsSL', '--max-time', '30', url])
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise SystemExit('Invalid AndroidRuntime header')
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+    if hashlib.sha256(dest.read_bytes()).hexdigest() != digest:
+        raise SystemExit(f'Invalid cached header: {dest}')
+
+
 def fetch(version, revision, digest):
     dest = CACHE / f'vndk{version}'
     if (dest / 'arm64/include').is_dir():
@@ -97,3 +112,4 @@ if __name__ == '__main__':
         fetch(v, *source)
     fetch_ftl()
     fetch_sensors()
+    fetch_runtime()

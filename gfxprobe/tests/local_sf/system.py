@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+from permission_result import permission_checkpoint
 
 HOST = 'io.androidcontainer.localsf'
 OUT = Path(__file__).resolve().parents[2] / 'out'
@@ -12,6 +13,7 @@ parser.add_argument('serial')
 parser.add_argument('--install', action='store_true', help='full install of container.apk before staging')
 parser.add_argument('--staged', action='store_true', help='reuse the private system archive')
 parser.add_argument('--window', action='store_true', help='also require WMS initialization and a display-size transaction')
+parser.add_argument('--permission', action='store_true', help='also require a real app-domain PermissionController child, phases 550/600 and persisted permissions/role')
 parser.add_argument('--seconds', type=int, default=60, help='observation duration, 30..180 seconds (default 60)')
 args = parser.parse_args()
 if not 30 <= args.seconds <= 180:
@@ -42,15 +44,16 @@ if not args.staged:
 # instrumentation fails before GuestSession has replaced its scratch tree.
 private('test -r files/local-system.zip && rm -f files/b/data/presents.log')
 verified = False
+permission_pid = None
 with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'seconds', str(args.seconds), HOST + '/.SystemBoot'],
                       stdout=subprocess.PIPE, text=True) as run:
     deadline = time.monotonic() + args.seconds + 60
     try:
-        while run.poll() is None and not verified and time.monotonic() < deadline:
+        while run.poll() is None and not (verified and (not args.permission or permission_pid)) and time.monotonic() < deadline:
             time.sleep(1)
             journal = private('cat files/b/data/presents.log 2>/dev/null || true')
             peers = dict(re.findall(r'^role=(\d+) pid=(\d+) ', journal, re.M))
-            if set(peers) != set('01234567') or len(set(peers.values())) != 8:
+            if set(peers) != set('012345678') or len(set(peers.values())) != 9:
                 continue
             ps = [line.split() for line in adb('shell', 'ps', '-AZ').splitlines()[1:]]
             rows = {row[2]: row for row in ps if len(row) >= 5}
@@ -60,8 +63,18 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
             parent = rows.get(children[0][3])
             if (parent and parent[-1] == HOST and parent[0].startswith('u:r:untrusted_app:') and
                     all(row[:2] == parent[:2] and row[3] == parent[2] for row in children)):
-                verified = True
-                print('domain:', *parent[:3], 'guest pids:', *peers.values(), flush=True)
+                if not verified:
+                    verified = True
+                    print('domain:', *parent[:3], 'guest pids:', *peers.values(), flush=True)
+                if args.permission:
+                    zygote = private('cat files/b/data/8.log 2>/dev/null || true')
+                    if 'name=com.android.permissioncontroller ' in zygote:
+                        for child, linux_uid in re.findall(
+                                r'^GuestZygote: child pid=(\d+) Linux uid=(\d+) guest uid=10007$', zygote, re.M):
+                            row = rows.get(child)
+                            if row and row[:2] == parent[:2] and row[3] == peers['8'] and int(linux_uid) >= 10000:
+                                permission_pid = child
+                                print('PermissionController domain:', *row[:4], 'guest uid=10007', flush=True)
         result = run.communicate(timeout=max(1, deadline - time.monotonic()))[0]
     finally:
         if run.poll() is None:
@@ -78,6 +91,19 @@ identity = re.search(r'^Bootstrap: Linux uid=(\d+) guest server uid=1000 local B
 if identity:
     print(identity.group())
 guest = private('cat files/b/data/guest.log')
+zygote = private('cat files/b/data/8.log 2>/dev/null || true')
+if args.permission:
+    print(zygote.strip())
+    permission_data = 'files/b/data/misc_de/0/apexdata/com.android.permission/'
+    permission_checks = permission_checkpoint(
+        permission_pid, guest,
+        private('cat ' + permission_data + 'roles.xml 2>/dev/null || true'),
+        private('cat ' + permission_data + 'runtime-permissions.xml 2>/dev/null || true'))
+    print('PermissionController checks:',
+          ' '.join(name + '=' + ('ok' if passed else 'missing') for name, passed in permission_checks.items()))
+    if all(permission_checks.values()):
+        print('PermissionController checkpoint reached; permissions and SYSTEM_SHELL role persisted. '
+              'Full bootstrap observation is evaluated separately.', flush=True)
 for line in guest.splitlines():
     if re.search(r'SystemServerTiming: (?:Start\w+|start\w+)\s*$|Finished scanning system apps|FATAL EXCEPTION|Caused by:|^java\.lang\.', line):
         print(line)
@@ -90,10 +116,14 @@ if not (verified and identity and int(identity[1]) >= 10000 and
         'query battery capacity=100' in observer.splitlines() and 'FATAL EXCEPTION' not in guest and
         'requires unavailable shared library' not in guest and
         'does not have android.permission.UPDATE_DEVICE_STATS' not in guest):
-    raise SystemExit('Bootstrap checkpoint incomplete; inspect files/b/data/{guest,0,5,7}.log')
-if args.window and not ('query window default=0 size=480x800' in observer.splitlines() and
+    raise SystemExit('Bootstrap checkpoint incomplete; inspect files/b/data/{guest,0,5,7,8}.log')
+if (args.window or args.permission) and not ('query window default=0 size=480x800' in observer.splitlines() and
                         'WindowManagerServiceOnInitReady took' in guest and
                         'EmptySensors: getSensorsList count=0' in server and
                         'Bootstrap: standalone service loaders=6' in server):
     raise SystemExit('Window services checkpoint incomplete; inspect files/b/data/{guest,0,5,7}.log')
-print(('Window' if args.window else 'Core') + ' services checkpoint reached; system-ready and desktop not tested.')
+if args.permission and not all(permission_checks.values()):
+    raise SystemExit('PermissionController checkpoint incomplete; inspect files/b/data/{guest,5,8}.log')
+print(('PermissionController and full bootstrap observation' if args.permission else
+       'Window checkpoint' if args.window else 'Core checkpoint') +
+      ' passed; system-ready and desktop not tested.')

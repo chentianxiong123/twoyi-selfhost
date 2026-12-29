@@ -1,0 +1,165 @@
+2026-12-29 marble: guest Zygote -> PermissionController -> persisted permissions / role
+
+Scope: ordinary app-domain device run; permissions milestone reached; full bootstrap FAILED.
+Host APK: io.androidcontainer.localsf; Linux UID 10227.
+Guest source: local read-only Android 13 compatibility image; framework and socket Binder still required.
+Phone writes: /data only. No system partition, su grant to the APK or host settings changes.
+
+Build / run (cwd gfxprobe; native build and full install performed before this run):
+  bash tests/build_hidl.sh /home/a1/android-container-reference/guest13/erofs_out
+  python3 tests/local_sf/pack.py /home/a1/android-container-reference/guest13/erofs_out --system
+  bash tests/local_sf/build.sh --bundle
+  adb -s 192.168.31.124:5555 install --no-incremental -r out/local/container.apk
+  python3 -u tests/local_sf/system.py 192.168.31.124:5555 --permission --seconds 60
+  Native compile with -Wall -Wextra -Werror: passed; full install: Success.
+  Device run system.py exit: 1 (full observation incomplete, NOT a green boot).
+
+Original live domain / instrumentation output:
+domain: u:r:untrusted_app:s0:c227,c256,c512,c768 u0_a227 15514 guest pids: 15608 15609 15622 15626 15639 15643 15649 15670 15671
+PermissionController domain: u:r:untrusted_app:s0:c227,c256,c512,c768 u0_a227 15949 15670 guest uid=10007
+INSTRUMENTATION_RESULT: observation=early exit
+INSTRUMENTATION_CODE: 0
+
+Direct children and termination journal:
+role=0 pid=15608 system/bin/servicemanager
+role=1 pid=15609 system/bin/hwservicemanager
+role=2 pid=15622 vendor/bin/hw/android.hardware.graphics.allocator@2.0-service
+role=3 pid=15626 vendor/bin/hw/android.hardware.graphics.composer@2.1-service
+role=4 pid=15639 vendor/bin/hw/android.hardware.configstore@1.1-service
+role=5 pid=15643 system/bin/app_process64
+role=6 pid=15649 system/bin/surfaceflinger
+role=8 pid=15670 data/container-zygote
+role=7 pid=15671 system/bin/servicemanager
+exited role=5 status=0x9
+
+Zygote stderr (real ART fork):
+GuestZygote: accepting arm64-v8a pid=15670
+GuestZygote: fork request uid=10007 gid=10007 name=com.android.permissioncontroller flags=0x1280000
+GuestZygote: fork result pid=15949 slot=2 accepted=1
+GuestZygote: child pid=15949 Linux uid=10227 guest uid=10007
+
+SystemServer local identity / hardware:
+Bootstrap: Linux uid=10227 guest server uid=1000 local Binder uid=1000
+Bootstrap: standalone service loaders=6
+EmptySensors: getSensorsList count=0
+VirtualHealth: AC full callback status=0
+
+Authenticated Binder ingress (registry stderr, sample):
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 open
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 ioctl
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 ioctl
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 ioctl
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 open
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 ioctl
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 ioctl
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 ioctl
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 ioctl
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 ioctl
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 ioctl
+GuestBinder: authenticated pid=15643 Linux uid=10227 guest uid=1000 ioctl
+
+Independent Binder queries:
+remote SurfaceFlinger android.ui.ISurfaceComposer ping=ok
+remote platform_compat com.android.internal.compat.IPlatformCompat ping=ok
+remote activity_task android.app.IActivityTaskManager ping=ok
+remote appops com.android.internal.app.IAppOpsService ping=ok
+remote power android.os.IPowerManager ping=ok
+remote display android.hardware.display.IDisplayManager ping=ok
+query display default=0 count=1
+remote activity android.app.IActivityManager ping=ok
+remote package android.content.pm.IPackageManager ping=ok
+query package android uid=1000
+remote sensorservice android.gui.SensorServer ping=ok
+remote batteryproperties android.os.IBatteryPropertiesRegistrar ping=ok
+query battery capacity=100
+remote window android.view.IWindowManager ping=ok
+query window default=0 size=480x800
+
+Original guest log, selected exact lines:
+4 ActivityManager: Start proc 15949:com.android.permissioncontroller/u0a7 for service {com.android.permissioncontroller/com.android.permissioncontroller.permission.service.PermissionControllerServiceImpl}
+4 RuntimePermissionsUpgradeController: Grandfathering SMS and CallLog permissions
+4 RuntimePermissionsUpgradeController: Grandfathering location background permissions
+4 RuntimePermissionsUpgradeController: Grandfathering Storage permissions
+4 PermissionControllerServiceImpl: Updating user sensitive for user 0
+2 SystemServerTiming: OnBootPhase_550 took to complete: 3714ms
+2 SystemServerTiming: OnBootPhase_600 took to complete: 46ms
+4 RoleControllerServiceImpl: Adding package as default/fallback role holder, package: com.android.shell, role: android.app.role.SYSTEM_SHELL
+
+Actual guest-private persistence (pulled after the run, before any rerun):
+  files/b/data/misc_de/0/apexdata/com.android.permission/roles.xml
+  files/b/data/misc_de/0/apexdata/com.android.permission/runtime-permissions.xml
+  Each SystemBoot run replaces files/b; these are fresh state, not a previous boot.
+roles.xml excerpt (XML parsed; formatting normalized):
+  <role name="android.app.role.SYSTEM_SHELL"><holder name="com.android.shell" /></role>
+runtime-permissions.xml root attributes:
+  {'version': '9', 'fingerprint': '5f98c9c21fb72ef45b53b9b3a8ec6ab5fa2842ff?pc_version=330000000'}
+  package entries=7
+  com.android.permissioncontroller permission entries=45
+  granted=45
+Selected permission elements (XML parsed; formatting normalized):
+  <permission name="android.permission.MANAGE_ROLE_HOLDERS" granted="true" flags="0" />
+  <permission name="android.permission.GRANT_RUNTIME_PERMISSIONS" granted="true" flags="0" />
+
+Updated permission_result.py, offline replay of this same saved device run:
+app_domain_child=ok
+service_started=ok
+phase_550=ok
+phase_600=ok
+permissions_updated=ok
+no_permission_failure=ok
+shell_role_persisted=ok
+runtime_permissions_persisted=ok
+  Missing verified child / wrong PID / missing phase600 / authorization denial /
+  missing role XML / invalid permissions XML / missing package / revoked required grant: all rejected.
+  Offline replay is an analyzer check, not another device run. system.py now prints this
+  milestone before its unchanged full-window / no-FATAL gate. The updated CLI was not rerun on phone.
+
+Full bootstrap failure (original guest log):
+6 AndroidRuntime: *** FATAL EXCEPTION IN SYSTEM PROCESS: android.fg
+java.lang.NullPointerException: Attempt to invoke virtual method 'boolean android.location.LocationManager.isLocationEnabledForUser(android.os.UserHandle)' on a null object reference
+	at com.android.server.timezonedetector.ServiceConfigAccessorImpl.getLocationEnabledSetting(ServiceConfigAccessorImpl.java:320)
+	at com.android.server.timezonedetector.ServiceConfigAccessorImpl.getConfigurationInternal(ServiceConfigAccessorImpl.java:304)
+	at com.android.server.timezonedetector.ServiceConfigAccessorImpl.getCurrentUserConfigurationInternal(ServiceConfigAccessorImpl.java:232)
+	at com.android.server.timezonedetector.EnvironmentImpl.getCurrentUserConfigurationInternal(EnvironmentImpl.java:58)
+	at com.android.server.timezonedetector.TimeZoneDetectorStrategyImpl.handleConfigurationInternalChanged(TimeZoneDetectorStrategyImpl.java:690)
+	at com.android.server.timezonedetector.TimeZoneDetectorStrategyImpl.$r8$lambda$XFc6fNbxgIZNP6Z9K56FRJUdSWg(Unknown Source:0)
+	at com.android.server.timezonedetector.TimeZoneDetectorStrategyImpl$$ExternalSyntheticLambda0.onChange(Unknown Source:2)
+	at com.android.server.timezonedetector.EnvironmentImpl$$ExternalSyntheticLambda1.run(Unknown Source:2)
+	at android.os.Handler.handleCallback(Handler.java:942)
+	at android.os.Handler.dispatchMessage(Handler.java:99)
+	at android.os.Looper.loopOnce(Looper.java:201)
+	at android.os.Looper.loop(Looper.java:288)
+	at android.os.HandlerThread.run(HandlerThread.java:67)
+	at com.android.server.ServiceThread.run(ServiceThread.java:44)
+
+Other incomplete later dependencies (not fixed in this milestone):
+  KeyChainService unresolved; contacts provider unavailable; AppSearch libicing.so missing.
+  No claim of system-ready, completed default-role reconciliation, boot completion or desktop.
+
+Process cleanup, read-only ps -AZ after the run:
+Checked recorded guest PIDs: 15608 15609 15622 15626 15639 15643 15649 15670 15671 15949
+Remaining recorded guest PIDs: 0
+
+Local credential regression:
+  c++ -std=c++17 -Wall -Wextra -Werror tests/local_sf/binder_identity_test.cpp -o out/binder-identity-test
+  out/binder-identity-test
+  Binder identity: PID zero, forged credentials, stale PID and both headers passed
+  Exit 0. Tests control operations open/mmap/poll and ioctl UID field without changing TID.
+
+Boundary:
+  PID + kernel starttime anchors guest identity; Linux credentials remain those of the host APK.
+  Private registry authenticates SO_PEERCRED before translating sender UID.
+  Oneway sender_pid stays 0; no PID-zero-to-system shortcut and no framework authorization bypass.
+  All guest processes share one Linux UID; this is not independent kernel security isolation.
+  Framework/services JAR and compatibility Binder binaries are unmodified.
+  No changes to the path-trap/loader-shim line in this milestone.
+
+SHA-256 of saved, ignored raw inputs (out/local/permission-snapshot):
+aadeb1defe95c23a5ebb8c8a52d94229ffab0b9fef25970d21997474d8e96735  0.log  14882 bytes
+034eb458364e3e4d927b1a4015bf9c02fb940ee72e2b5b9d13790c53e68a6449  5.log  773 bytes
+14fe04bb6bc2fc440f452f45bca1a9e32338d7d95a39ae9f548b03666bdeb730  7.log  780 bytes
+5463733eacd1c94bfa1d321ad01514347dab83c60f74c371e1ea01ca900a95f8  8.log  257 bytes
+cb5315ad874e2ea171e16053a8bf05c74a6229363ceedcbd4d46db8c544858ae  guest.log  385183 bytes
+51bd673f5ece35d9743fdbe93a6cdeabea20d354a10f4d54430dae6075891cce  presents.log  509 bytes
+e2eb12a196ad5a9d0ae84d714435b5f805de4ec6d12d3316254affb689f589a5  roles.xml  2090 bytes
+b627d2767731d2dab7529ad3dc8868b1c2f18da449df03214c886ffdee07a0f0  runtime-permissions.xml  47580 bytes

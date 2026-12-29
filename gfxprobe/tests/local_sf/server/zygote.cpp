@@ -1,0 +1,108 @@
+// Rootless native specialization of real guest ART forks. Never changes Linux UID,
+// capabilities, namespaces or SELinux domain. Only the exact SystemServer may fork.
+#include "identity.h"
+#include <android/log.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern "C" void __android_log_close();
+
+namespace {
+GuestIdentities *table;
+jclass zygoteClass;
+jmethodID postFork, preApplication;
+
+void reap(int) {
+    int saved = errno, status;
+    pid_t pid;
+    while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
+        for (auto &entry : table->entries)
+            if (__atomic_load_n(&entry.pid, __ATOMIC_ACQUIRE) == pid)
+                __atomic_store_n(&entry.pid, 0, __ATOMIC_RELEASE);
+    }
+    errno = saved;
+}
+
+jint forkApp(JNIEnv *env, jclass, jint uid, jint gid, jintArray, jint flags,
+        jobjectArray, jint, jstring, jstring name, jintArray closeFds, jintArray,
+        jboolean childZygote, jstring instruction, jstring, jboolean,
+        jobjectArray, jobjectArray, jboolean, jboolean) {
+    jint fds[2];
+    if (childZygote || uid < 10000 || gid < 10000 || !closeFds ||
+            env->GetArrayLength(closeFds) != 2) return -1;
+    env->GetIntArrayRegion(closeFds, 0, 2, fds);
+    ucred peer;
+    socklen_t size = sizeof(peer);
+    if (getsockopt(fds[0], SOL_SOCKET, SO_PEERCRED, &peer, &size) || size != sizeof(peer) ||
+            peer.uid != getuid() || guest_identity_uid(table, peer.pid, -1) != 1000) return -1;
+    const char *text = name ? env->GetStringUTFChars(name, nullptr) : nullptr;
+    fprintf(stderr, "GuestZygote: fork request uid=%d gid=%d name=%s flags=%#x\n",
+            uid, gid, text ? text : "", flags);
+    if (text) env->ReleaseStringUTFChars(name, text);
+    int gate[2];
+    if (pipe2(gate, O_CLOEXEC)) return -1;
+    sigset_t block, saved;
+    sigemptyset(&block);
+    sigaddset(&block, SIGCHLD);
+    if (sigprocmask(SIG_BLOCK, &block, &saved)) { close(gate[0]); close(gate[1]); return -1; }
+    __android_log_close();
+    pid_t parent = getpid(), pid = fork();
+    if (pid == 0) {
+        close(gate[1]);
+        char ready = 0;
+        if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent ||
+                TEMP_FAILURE_RETRY(read(gate[0], &ready, 1)) != 1 || ready != 1) _exit(120);
+        close(gate[0]);
+        signal(SIGCHLD, SIG_DFL);
+        sigprocmask(SIG_SETMASK, &saved, nullptr);
+        // Match the stock descriptor-detach contract before Java closes its sockets.
+        int empty = open("/dev/null", O_RDWR | O_CLOEXEC);
+        if (empty < 0) _exit(121);
+        for (int fd : fds) if (fd >= 0 && dup2(empty, fd) < 0) _exit(121);
+        close(empty);
+        if (mprotect(table, sizeof(*table), PROT_READ) || !initGuestIdentity(env, uid)) _exit(122);
+        env->CallStaticVoidMethod(zygoteClass, preApplication);
+        // These bits belong to libc's optional tagging/zero-init/GWP-ASan policy,
+        // not ART. Keep the inherited host allocator policy and pass ART its flags.
+        flags &= ~((3 << 19) | (3 << 21) | (1 << 23));
+        env->CallStaticVoidMethod(zygoteClass, postFork, flags, JNI_FALSE, JNI_FALSE, instruction);
+        if (env->ExceptionCheck()) { env->ExceptionDescribe(); _exit(123); }
+        fprintf(stderr, "GuestZygote: child pid=%d Linux uid=%u guest uid=%d\n", getpid(), getuid(), uid);
+        return 0;
+    }
+    close(gate[0]);
+    int slot = pid > 0 ? guest_identity_add(table, pid, uid, gid) : -1;
+    char ready = slot >= 0 ? 1 : 0;
+    bool sent = pid > 0 && TEMP_FAILURE_RETRY(write(gate[1], &ready, 1)) == 1 && ready;
+    close(gate[1]);
+    if (pid > 0 && !sent) kill(pid, SIGKILL);
+    sigprocmask(SIG_SETMASK, &saved, nullptr);
+    fprintf(stderr, "GuestZygote: fork result pid=%d slot=%d accepted=%d\n", pid, slot, sent);
+    return sent ? pid : -1;
+}
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_io_androidcontainer_server_GuestZygote_init(JNIEnv *env, jclass) {
+    table = guestIdentities(true);
+    if (!table) return false;
+    jclass type = env->FindClass("com/android/internal/os/Zygote");
+    if (!type) return false;
+    zygoteClass = static_cast<jclass>(env->NewGlobalRef(type));
+    postFork = env->GetStaticMethodID(type, "callPostForkChildHooks", "(IZZLjava/lang/String;)V");
+    preApplication = env->GetStaticMethodID(type, "nativePreApplicationInit", "()V");
+    JNINativeMethod method = {"nativeForkAndSpecialize",
+        "(II[II[[IILjava/lang/String;Ljava/lang/String;[I[IZLjava/lang/String;Ljava/lang/String;Z[Ljava/lang/String;[Ljava/lang/String;ZZ)I",
+        reinterpret_cast<void *>(forkApp)};
+    struct sigaction action = {};
+    action.sa_handler = reap;
+    action.sa_flags = SA_RESTART | SA_NOCLDSTOP;
+    sigemptyset(&action.sa_mask);
+    return postFork && preApplication && env->RegisterNatives(type, &method, 1) == JNI_OK &&
+           !sigaction(SIGCHLD, &action, nullptr);
+}

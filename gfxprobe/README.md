@@ -26,13 +26,17 @@
 
 ### Android 13 系统服务启动检查点（2026-12-29）
 
-这条开发入口沿用同一个宿主 APK。`app_process64 -Xint` 经本项目的 `Bootstrap` 进入原镜像 `com.android.server.SystemServer`，与客体 SF、三个图形 HAL、两个服务管理器及独立 Binder 客户端同跑。它用 `files/b` 临时目录和单独的 `local-system.zip`，每次清空该目录。原应用列表使用 `files/r`。本入口无界面，运行时会重启宿主进程，先退出原应用会话。
+这条开发入口沿用同一个宿主 APK。自研 Bootstrap 启动原镜像 SystemServer，自研 container-zygote 以真正的 ART Zygote 模式接入原版 ZygoteServer 命令循环；客体 SF、三个图形 HAL、两个服务管理器和独立 Binder 客户端同跑，共九个直接子进程。入口使用 files/b 临时目录和单独的 local-system.zip，每次清空该目录；原应用列表使用 files/r。本入口无界面，运行时会重启宿主进程，先退出原应用会话。
 
-marble / Android 13 真机普通 `untrusted_app` 域已验证：PMS 扫描 11 个系统包，`startBootstrapServices`、`startCoreServices`、WMS 初始化及阶段 500、520 返回，进入阶段 550。同轮独立客户端得到 `IDisplayManager.getDisplayIds(false) → [0]`、`IPackageManager.getPackageUid("android", 0, 0) → 1000`、`IBatteryPropertiesRegistrar.getProperty(CAPACITY) → 100` 和 `IWindowManager.getInitialDisplaySize(0) → Point(480,800)`；`sensorservice` 与 `activity` 响应远端 ping。自研 IHealth 回调被 BatteryService 接收，无 `UPDATE_DEVICE_STATS` 拒绝；空设备 HIDL Sensors 1.0 解除了 DeviceStateManager 对 SensorService 的等待。补入 `libalarm_jni.so` 后，AlarmManager 在无唤醒权限时使用原框架的 Handler 降级。
+**已证：客体 Zygote → PermissionController → 权限与角色持久化已打通。** marble / Android 13 真机 Linux UID 10227、untrusted_app 域内，客体 Zygote PID 15670 真正 fork 出 PermissionController PID 15949，父子关系与 SELinux 域均在运行时核对，客体应用 UID 为 10007。原版 PermissionControllerServiceImpl 执行权限升级与用户敏感权限更新，阶段 550、600 分别在 3714ms、46ms 后返回。客体私有目录中的 runtime-permissions.xml 为版本 9，包含 PermissionController 的授权；roles.xml 已将 android.app.role.SYSTEM_SHELL 授予客体 com.android.shell。[真机记录、持久化摘要与失败边界](evidence/2026-12-29-marble-permissioncontroller.txt)。
 
-**当前阻塞**：阶段 550 的 PermissionPolicyService 经 AMS 请求启动 `com.android.permissioncontroller`，客体 `ZygoteProcess` 连接失败，根因为 `Error connecting to zygote` / `No such file or directory`；权限升级失败使 SystemServer 提前退出。此切片目前直接启动服务 ART，没有启动客体 Zygote。最新 `--window --seconds 120` 真机检查因此返回失败，不能算通过。下一步是客体进程派生、应用身份和 PermissionController 的真实启动；尚无完整系统就绪或桌面帧。
+同轮 PMS 扫描 11 个系统包，startBootstrapServices、startCoreServices、WMS 初始化及阶段 500、520 返回。独立客户端实际查询默认显示 0、android 包 UID 1000、虚拟电量 100 和 WMS 初始尺寸 480×800；sensorservice 与 activity 响应远端 ping。自研 IHealth 与空设备 Sensors 1.0 保留，AlarmManager 使用原框架的 Handler 降级。
 
-`libcontainer_server.so` 只加载进客体 SystemServer ART，通过 JNI 将该 JVM 的 `Process.myUid()` 和本进程 Binder 调用解释为客体系统 UID 1000；内核 UID、跨进程 Binder 调用者和宿主 JVM 保持真实值。虚拟 IHealth 与空 Sensors 在客体服务进程中发布，电量描述固定为 AC 满电，与手机真实电池无关。`Bootstrap` 参照 AOSP `ZygoteInit.prefetchStandaloneSystemServerJars`，从镜像 classpaths 预建六个模块 ClassLoader，补足直接入口缺少的初始化。本机 QEMU + llvmpipe 也通过 window services 检查点，其 UID 0 结果不能替代上述真机结果。
+**当前阻塞：完整启动仍失败。** 阶段 600 后，android.fg 的时区检测回调访问缺失的 LocationManager，触发 NullPointerException，SystemServer 退出；另有 KeyChain、contacts、libicing 依赖未齐。最新 60 秒检查结果为 observation=early exit、脚本退出码 1。权限链里程碑不代表完整系统就绪，也没有由此证明桌面启动。本次不继续扩展到后续服务。
+
+libcontainer_server.so 只进入客体 SystemServer / Zygote ART，适配 Java 本地身份与真实 fork 后的应用身份；内核 UID 和宿主 JVM 不变。身份表以 PID 与 /proc/PID/stat 的启动时间绑定，避免复用 PID 继承身份。自研 registry 在私有 socket Binder 的接收端，先以 SO_PEERCRED 校验真实 PID/UID，再把已登记客体 UID 写入传输头，保留原框架权限检查。oneway 的 sender_pid=0 仍保持原语义，权限判断使用已认证的 sender_euid，不能把 PID 0 当作系统。图形专用模式没有身份表时保持原凭据。共享宿主 UID 的客体进程仍不构成独立 Linux 安全隔离。
+
+Bootstrap 参照 AOSP 预建六个模块 ClassLoader，Zygote 复用原镜像的命令解析、ActivityThread 与 fork 后 ART 钩子；自研部分负责应用域可用的派生和凭据传递。原 framework/services JAR 与镜像 Binder 二进制均未修改，仍依赖兼容镜像，不宣称已替换其定制 socket Binder。
 
 切片包含原镜像 `ModuleMetadata.apk` 及 `system/etc/permissions` 声明的 Java 共享库，避免 target-28 元数据包因缺少 `android.test.base` 被 PMS 拒绝。镜像最小模式省略 MediaSessionService，因此在**客体自己的** `data/system/users/0/settings_config.xml` 预置 `activity_manager/bg_media_session_monitor_enabled=false`，通过标准 DeviceConfig 关闭其可选后台监控；这解除阶段 550 的媒体会话空指针异常。没有修改宿主设置，也没有跳过权限初始化。
 
@@ -42,14 +46,19 @@ marble / Android 13 真机普通 `untrusted_app` 域已验证：PMS 扫描 11 �
 
 ```sh
 python3 tests/local_sf/pack.py "$root" --system
-# 可选：本机需要 bwrap、/usr/bin/qemu-aarch64-static、Mesa 软件渲染；原始日志在 out/system-cpu.log
+# 可选的旧 CPU 切片：需 bwrap、QEMU、Mesa；不含本轮手机 Zygote / 权限链验收
 cc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/local_sf/properties.c -o out/properties.so
 python3 tests/local_sf/system_cpu.py --window
 # 手机只做完整安装（--no-incremental -r）；已安装当前宿主时省略 --install
-python3 tests/local_sf/system.py "$serial" --install --window --seconds 120
+python3 tests/local_sf/system.py "$serial" --install --permission --seconds 60
+# 凭据边界的本机回归（无需手机）
+c++ -std=c++17 -Wall -Wextra -Werror tests/local_sf/binder_identity_test.cpp -o out/binder-identity-test
+out/binder-identity-test
 ```
 
-手机脚本用 `run-as` 传入切片并读取日志，执行通过 `am instrument` 进入普通应用域；`--staged` 可复用已传入的切片。核验父子进程 UID、SELinux 域、独立查询、core services 完成、无共享 Java 库缺失或致命 Java 异常与完整观察窗口。`--window` 额外要求 WMS 初始化返回、空 Sensors 调用与实际显示尺寸查询。`--seconds` 接受 30..180，默认 60；仪器只在这次有界测试持有带超时的 PARTIAL_WAKE_LOCK，结束后释放且不点亮屏幕。观察窗口按 `CLOCK_BOOTTIME` 计算以包含休眠，结束前核验子进程仍在，并验证记录的实际期限参数；只看到 `deadline reached` 不算通过。该检查点通过也不代表系统就绪或桌面已显示。
+手机脚本用 run-as 传入切片并读取日志，执行通过 am instrument 进入普通应用域；--staged 可复用已传入的切片。--window 要求 WMS 初始化返回、空 Sensors 调用与实际显示尺寸查询。--permission 另核对 PermissionController 的真实父进程和应用域、AMS 启动记录、550/600 返回，以及两份 XML 的真实权限/角色结果，并在完整观察检查之前单独输出里程碑。当前会先报告权限链达到，再因 SystemServer 后续退出而返回失败；完整存活窗口和无致命异常的要求没有降低。
+
+--seconds 接受 30..180，默认 60；仪器只在这次有界测试持有带超时的 PARTIAL_WAKE_LOCK，结束后释放且不点亮屏幕。观察窗口按 CLOCK_BOOTTIME 计算以包含休眠，结束前核验子进程仍在，并验证记录的实际期限参数；只看到 deadline reached 不算通过。
 
 ### 手机主入口：一个 APK 与应用列表
 
@@ -102,7 +111,7 @@ python3 tests/local_sf/activity.py "$serial" --reuse-runtime
 
 `--verify-fossify` 还会进入 Settings → Customize appearance → App font，检查[选择框与放弃修改确认框](evidence/2026-12-28-marble-fossify-dialogs.webp)的合成画面。依次用 BACK、窗外触摸关闭选择框，再选当前字体、返回并点 Discard，逐级恢复原 Settings 和 MainActivity，算出 15 后退出。2026-12-28 全屏窗口改动后真机回归 292 帧、33 个输入事件，7 个子进程全部回收。只在自动验证期间请求宿主窗口保持亮屏。
 
-已验证标准 Java/XML 双页计算器和原版 Fossify Calculator。启动器使用这版 Android 13 的内部接口和进程内服务适配，未启动 zygote、system_server、完整 AMS/PMS/WMS 或 InputFlinger。当前返回栈只支持同一 APK 内的显式启动；分包、JNI 应用库安装、输入法和后台服务尚未支持；未实现的服务请求会报错。客体仍依赖兼容镜像的 Binder 和框架，未证明任意 APK 兼容。
+已验证标准 Java/XML 双页计算器和原版 Fossify Calculator。此图形专用启动器使用 Android 13 内部接口和进程内服务适配，不启用上节独立开发入口的 Zygote、SystemServer 或完整 AMS/PMS/WMS，也未启用 InputFlinger。当前返回栈只支持同一 APK 内的显式启动；分包、JNI 应用库安装、输入法和后台服务尚未支持；未实现的服务请求会报错。客体仍依赖兼容镜像的 Binder 和框架，未证明任意 APK 兼容。
 
 ### 对照：客体 ART 画板
 
@@ -148,7 +157,7 @@ python3 tests/local_sf/run.py "$serial" --touch
 - `sf-scene` 用 `SurfaceComposerClient` 创建 BufferQueue 窗口，`ANativeWindow_lock` 按行距写入带帧标记的画面，再 `unlockAndPost`。自研 gralloc 按需向宿主借用最多四块线性 AHB；仅在逐行验证唯一 dma-buf 与 NDK 视图一致后才交付 FD。guest CPU 映射读写使用 DMA_BUF 同步。SF 的 GLES RenderEngine 经自研驱动发送句柄与 FD，宿主核对设备号、inode 和布局，在 Adreno 上从同一 AHB 采样，窗口像素不经过指令通道。
 - 输出槽的 memfd 仅用于标识，实际合成写入另两块 AHB。只有独立 HWC 提交通过序号、布局和 inode 检查，宿主才将已封存的同槽 AHB 交给 SurfaceControl。逐帧读回有效像素计算校验值，并等待 present 和可用的 release fence，匹配后放行下一帧。验证含 CPU 写入、读回和同步等待，不等同于整屏截图或性能基准。
 
-两种窗口仍受下文 GLES2 子集和同步封存限制。尚未启动 zygote、system_server、桌面或普通 Activity。
+两种窗口仍受下文 GLES2 子集和同步封存限制。此独立 SF 测试不启动 Zygote、SystemServer、桌面或普通 Activity。
 
 ## Android 13 图形服务联调（电脑）
 
