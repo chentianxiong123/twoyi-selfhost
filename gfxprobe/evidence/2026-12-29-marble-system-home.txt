@@ -1,0 +1,84 @@
+2026-12-29 marble: real system-launched self-written HOME, SF frames and BOOT_COMPLETED
+
+Result: ordinary untrusted_app, Linux UID 10227; 60-second observation exit 0.
+Real PMS/AMS/Zygote/WMS launch io.androidcontainer.home, software Canvas reaches
+guest SurfaceFlinger and the host GPU: 19 verified offscreen HWC presents.
+Framework phase 1000 returns; the HOME receives the real BOOT_COMPLETED broadcast.
+This is not an interactive on-screen desktop test or complete device emulation.
+No SystemUI is included. The compatibility framework and socket Binder remain dependencies.
+Phone writes only under /data. No su grant, system-partition or host-settings changes.
+
+First run / root cause:
+  Installation used adb install --no-incremental -r; original app data retained.
+  Zygote genuinely forked HOME, but Activity.attach -> PhoneWindow -> Settings
+  timed out acquiring the already-installed system SettingsProvider.
+  Existing provider com.android.providers.settings/.SettingsProvider is crashing; detaching ...
+  HOME then raised FATAL EXCEPTION / IContentProvider.call null; frames=0.
+  The matching image's ContentProviderHelper.isProcessAliveLocked DEX calls
+  Process.getUidForPid(pid) and compares it with ProcessRecord.uid (instruction 3158fc).
+  The first reports real Linux uid 10227, the second holds guest uid 1000.
+  The provider is alive; these inconsistent identity views caused false death detection.
+
+Fix:
+  Wrap guest Process.readProcLines using the original exported Android 13 parser
+  android_os_Process_readProcLines. Preserve its errors, proc state, fields and values.
+  Only the Uid: result for an exact /proc/PID/status path may be translated, only
+  when the parser returned this APK's Linux UID and PID+kernel-starttime matches
+  the existing guest identity table. Unregistered/stale PIDs keep the platform result.
+  Java SystemServer/child identity views are consistent; /proc bytes and Linux UID remain real.
+  Bootstrap now checks its own Process.getUidForPid result before starting SystemServer.
+  No framework/JAR edits, permission-check bypass, fake provider or root execution.
+
+Build / run (cwd gfxprobe):
+  bash tests/build_hidl.sh /home/a1/android-container-reference/guest13/erofs_out
+  python3 tests/local_sf/pack.py /home/a1/android-container-reference/guest13/erofs_out --system
+  python3 -u tests/local_sf/system.py 192.168.31.124:5555 --home --seconds 60
+  First run installed the prepared host; second run only replaced the private slice.
+  Native -Wall -Wextra -Werror build passed. Slice: 601 files / 152133915 bytes.
+
+Original second-run output:
+domain: u:r:untrusted_app:s0:c227,c256,c512,c768 u0_a227 6099 guest pids: 6143 6144 6152 6153 6155 6156 6165 6172 6173
+PermissionController domain: u:r:untrusted_app:s0:c227,c256,c512,c768 u0_a227 6368 6172 guest uid=10009
+HOME domain: u:r:untrusted_app:s0:c227,c256,c512,c768 u0_a227 6460 6172 guest uid=10005
+INSTRUMENTATION_RESULT: observation=deadline reached
+INSTRUMENTATION_CODE: -1
+observation complete frames=19 commands=883 seconds=60
+PermissionController checks: app_domain_child=ok service_started=ok phase_550=ok phase_600=ok permissions_updated=ok no_permission_failure=ok shell_role_persisted=ok runtime_permissions_persisted=ok
+
+Selected original logs:
+GuestIdentity: proc uid pid=6156 Linux uid=10227 guest uid=1000
+GuestZygote: fork request uid=10005 gid=10005 name=io.androidcontainer.home flags=0x1282000
+GuestZygote: fork result pid=6460 slot=3 accepted=1
+GuestZygote: child pid=6460 Linux uid=10227 guest uid=10005
+2 SystemServerTiming: OnBootPhase_550 took to complete: 3859ms
+2 SystemServerTiming: OnBootPhase_600 took to complete: 63ms
+4 ContainerHome: created pid=6460 uid=10005 launchable=1
+4 ContainerHome: resumed
+4 ContainerHome: first draw 480x800
+offscreen frame=0 slot=1 latch=0 hash=df14525d252bda2a
+offscreen frame=18 slot=1 latch=0 hash=df14525d252bda2a
+2 ActivityManagerTiming: OnBootPhase_1000 took to complete: 57ms
+2 ActivityManagerTiming: TotalBootTime took to complete: 41251ms
+4 ActivityManager: Posting BOOT_COMPLETED user #0
+4 ContainerHome: received android.intent.action.BOOT_COMPLETED
+4 ActivityManager: Finished processing BOOT_COMPLETED for u0
+
+Validation / cleanup:
+  Final guest.log has no FATAL EXCEPTION, ANR in, or false SettingsProvider-death message.
+  Final script's phase-1000 and broadcast requirements replayed against this exact
+  captured run: pass; deleting either marker from the input is correctly rejected.
+  Those stronger checks were added after this run; no additional phone run for log parsing.
+  Existing host Binder credential regression: pass (forged UID/PID, stale PID, both headers).
+  Recorded PIDs: 6143 6144 6152 6153 6155 6156 6165 6172 6173 6368 6460 6556 6567
+  Remaining recorded processes: 0 (verified using ps -AZ after completion).
+
+Remaining boundaries:
+  Offscreen only (latch=0): no screenshot, user-visible HOME, touch or calculator launch verified.
+  Next: connect this real-system HOME to the host display and real input dispatch.
+  Optional failures remain: no SystemUI, KeyChain, contacts, downloads or libicing;
+  com.android.shell startup is rejected by the current Zygote uid>=10000 policy.
+  Shared host Linux UID is not per-app kernel isolation; framework/socket Binder still from image.
+
+Local ignored logs: out/local/home-final/, out/local/marble-home-second-check.log
+libcontainer_server.so SHA256 f80e92e1b628e84ec97bbfa1a5fb83d7d89e9a71dddb8cdcf036783458dee93f
+local-system.zip SHA256 0064edb590a8eba5a7c941859bc716a836234f349860ae042b08e26a8ca2f43b

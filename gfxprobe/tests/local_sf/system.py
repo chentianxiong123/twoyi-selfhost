@@ -153,10 +153,13 @@ if args.home:
             re.search(r'^4 ContainerHome: created pid=' + home_pid + r' uid=\d+ launchable=[1-9]\d*$', guest, re.M) and
             '4 ContainerHome: resumed' in guest and '4 ContainerHome: first draw ' in guest and
             'No home screen found' not in guest and
+            'Existing provider com.android.providers.settings/.SettingsProvider is crashing' not in guest and
+            'OnBootPhase_1000 took to complete:' in guest and
+            '4 ContainerHome: received android.intent.action.BOOT_COMPLETED' in guest and
             re.search(r'^(?:offscreen|HWC) frame=\d+ slot=\d+ latch=\d+ hash=[0-9a-f]+$', journal, re.M)):
         raise SystemExit('HOME / SurfaceFlinger checkpoint incomplete; inspect files/b/data/{guest,8,presents}.log')
-    print('HOME activity and SurfaceFlinger output passed in the app domain; '
-          'system boot completion and interactive desktop not tested.')
+    print('HOME activity, SurfaceFlinger output, phase 1000 and BOOT_COMPLETED passed in the app domain; '
+          'interactive desktop not tested.')
     raise SystemExit(0)
 print(('Location, PermissionController and full bootstrap observation' if args.location else
        'PermissionController and full bootstrap observation' if args.permission else

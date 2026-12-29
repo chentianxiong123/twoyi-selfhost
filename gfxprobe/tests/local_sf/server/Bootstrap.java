@@ -27,6 +27,7 @@ public final class Bootstrap {
         int linuxUid = Process.myUid();
         System.loadLibrary("container_server");
         if (!initServerIdentity() || Process.myUid() != 1000 || Binder.getCallingUid() != 1000 ||
+                (int) Process.class.getDeclaredMethod("getUidForPid", int.class).invoke(null, Process.myPid()) != 1000 ||
                 Binder.getCallingPid() != Process.myPid()) {
             throw new IllegalStateException("Guest server identity initialization failed");
         }
