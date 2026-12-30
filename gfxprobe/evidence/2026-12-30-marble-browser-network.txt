@@ -1,0 +1,40 @@
+2026-12-30 / marble / Android 13 / Adreno 725
+Host: io.androidcontainer.localsf / Linux UID10227 / ordinary untrusted_app
+Guest: original WebMonkey v04.13.02 + original WebView 109.0.5414.123
+
+Host implementation: tests/local_sf/host_dns.c, native host getaddrinfo,
+current guest libc channel 2 compatibility adapter; no guest binary changes.
+No adb reverse, desktop HTTP service, Debian, su, or system/vendor writes.
+
+https://example.org/
+  dns pid=15794 channel=2 valid=1 error=0 errno=0 entries=4 sent=1
+  Actual remote page displayed.
+https://www.iana.org/domains/reserved
+  dns pid=21535 channel=2 valid=1 error=0 errno=0 entries=4 sent=1
+  Actual page, image, styles, text displayed. 18 guest PIDs reclaimed on exit.
+
+Final APK, http://twoyi-dns-test.invalid/
+  dns pid=25477 channel=2 valid=1 error=7 errno=0 entries=0 sent=1
+  Original browser displays net::ERR_NAME_NOT_RESOLVED.
+  18 guest PIDs reclaimed on exit.
+
+Final APK, http://www.iana.org/domains/reserved
+  dns pid=28913 channel=2 valid=1 error=0 errno=0 entries=4 sent=1
+  dns pid=28913 channel=2 valid=1 error=0 errno=0 entries=4 sent=1
+  Actual HTTP page displayed. 4 contexts, HWC44 frames, main codec17 frames.
+  0 FATAL EXCEPTION, 0 application ANR, 0 codec rejections.
+  system closed frames=44 inputs=0 reason=host
+  18 guest PIDs reclaimed; host remains. No new persistent service.
+
+NDK/Java/full APK builds PASS. Host wire/auth/fragmentation/budget/cleanup
+checks PASS, also under ASan/UBSan. No unchanged full graphics retest.
+Final APK SHA256: 628498d372fdbc80aa937231e531b894eed2d1d1230d2611148ec1d3ab48286b
+Unchanged system ZIP SHA256: a9b55e5b269641b847a50ae89c34e24587176374e87dc1cfb43dad86a5431295
+
+Limits: libc resolver keeps its own timeout; 3-second deadlines only cover
+transport. Raw DNS channel19 and framework network state are not implemented.
+Control channel17 rejected, logs rate limited. Failed to read DnsConfig remains.
+No TLS bypass added; original browser default certificate-error policy cancel,
+with no corresponding guest preference override. Not a complete TLS test suite.
+All guests still share host Linux UID; no independent kernel app isolation.
+Raw logs/screenshots: ignored gfxprobe/out/local/dns-20261230/.

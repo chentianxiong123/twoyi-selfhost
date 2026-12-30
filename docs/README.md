@@ -6,7 +6,7 @@
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。
-3. **当前主线：** [原版浏览器与多进程 WebView](2026-12-30-m5-browser.md)。原版 WebMonkey 经客体原版 WebView、真实系统服务与 HWUI，通过本地 HTTP 网页 CSS/文字、JavaScript、Canvas、链接跳转、BACK 和连续滚动；5个context、167帧、86输入、退出17个客体PID回收。外网停在 DNS 解析失败，HTTPS 尚未验证；下一步集中 DNS/联网和文本输入。此前阶段：[硬件缩略图、真实权限与4K图片查看](2026-12-30-m5-scene-persistence.md) · [原版 Fossify HWUI](2026-12-29-m5-hwui.md) · [真实系统桌面与原版第三方 APK](2026-12-29-m5-system-desktop.md) · [构建与复现](../gfxprobe/README.md)。
+3. **当前主线：** [浏览器真实外网与功能对齐](2026-12-30-m5-browser-network.md)。自研宿主DNS通道2已使原版WebMonkey/WebView打开真实HTTP/HTTPS、两个独立域名；不存在域名诚实失败，各轮18客体PID回收。此前[多进程WebView与网页交互](2026-12-30-m5-browser.md)已通CSS/文字、JavaScript、Canvas、链接、BACK和滚动。下一步集中标准文本输入与真实网络状态；音频/相机等外设未通，不称全部对齐。此前阶段：[硬件缩略图、真实权限与4K图片查看](2026-12-30-m5-scene-persistence.md) · [原版 Fossify HWUI](2026-12-29-m5-hwui.md) · [真实系统桌面与原版第三方 APK](2026-12-29-m5-system-desktop.md) · [构建与复现](../gfxprobe/README.md)。
 4. [M5 共享 backing 验证](2026-12-16-m5-vulkan-shared-backing.md)：共享内存跨进程读回实验，作为 M5 证据补充。
 5. [交接提示词](GPT-handoff-prompt.md)：供新会话接管使用；其中较早章节可能保留历史状态，须以本节第 3 项及其引用证据为准。
 
@@ -25,7 +25,7 @@
 
 ## 3. 参考项目、版本与镜像来源
 
-- [两仪设备桥接与客体设备信息修改](android-container/2026-12-30-twoyi-device-bridges.md)：分清旧公开源码、13 客体 HAL/native 与属性修改；定位当前 libc 的宿主 DNS 通道 2/19。主线尚缺 DNS 对端，本轮仅静态审阅，未改运行代码或上机。
+- [两仪设备桥接与客体设备信息修改](android-container/2026-12-30-twoyi-device-bridges.md)：分清旧公开源码、13 客体HAL/native与属性修改；定位当前libc的宿主DNS通道2/19。后续已据此实现自研通道2并完成外网真机，通道19/其他设备HAL仍缺。
 - [GLES codec 构建与实际绘制往返](android-container/2026-12-29-gles-codec.md)：公开 gfxstream 状态/编解码层已通过 Android arm64 完整链接和本机像素往返；后续已接入窗口/AHB producer 并完成手机应用 HWUI，当前范围见上述浏览器里程碑。[构建说明](../gfxprobe/codec/README.md)。
 - [应用 HWUI：gfxstream、libhybris、Oronix 对照与独立任务提示词](android-container/2026-12-29-hwui-reference.md)：窗口 producer 与 GLES 语义的两项缺口、可复用层和具体适配边界。
 - [镜像 provenance 与 Android 13 入口核对](2026-12-13-image-provenance-and-13-entry.md)

@@ -5,6 +5,7 @@
 #include "window_step.h"
 #include "identities.h"
 #include "app_render.h"
+#include "host_dns.h"
 #include "../../jni/render_executor.h"
 #include "frame_protocol.h"
 #include <android/log.h>
@@ -62,6 +63,7 @@ typedef struct {
     pid_t child[CHILDREN];
     int pair[CHILDREN][2], prop, dir, logdw, log, journal, identity, zygote, app_gpu;
     AppRenderGroup *app_render;
+    HostDns *dns;
     GuestIdentities *identities;
     const char *root;
     char boot[4096], server[4096], standalone[4096], classpath[4096];
@@ -139,6 +141,7 @@ static bool spawn(Run *r, int role) {
         if (r->identity >= 0 && !(r->system && (java || role == SM))) close(r->identity);
         if (r->zygote >= 0 && role != ZYGOTE) close(r->zygote);
         if (r->app_gpu >= 0) close(r->app_gpu);
+        host_dns_after_fork(r->dns);
         int out = open(log,O_WRONLY|O_TRUNC|O_CREAT|O_CLOEXEC,0600);
         if (out < 0 || dup2(out, 2) < 0 || dup2(out, 1) < 0) _exit(121);
         close(out);
@@ -593,7 +596,7 @@ static bool render(Run *r,DirectDisplay *display) {
     int gl=r->pair[SF][0];
     struct pollfd p[]={{gl,POLLIN,0},{r->pair[HWC][0],POLLIN,0},{r->prop,POLLIN,0},{r->logdw,POLLIN,0},
                        {r->pair[ALLOC][0],POLLIN,0},{r->apk || r->system ? r->pair[SCENE][0] : -1,POLLIN,0},
-                       {r->app_gpu,POLLIN,0}};
+                       {r->app_gpu,POLLIN,0},{host_dns_listener(r->dns),POLLIN,0}};
     unsigned ready=0, frame=0, commands=0;
     struct timespec start, now;
     // Screen-off suspend must not extend a headless probe past the ADB deadline.
@@ -617,8 +620,9 @@ static bool render(Run *r,DirectDisplay *display) {
         // Choreographer can schedule zero or many frames for a touch. Keep
         // servicing GPU and HWC traffic even when there is no new input.
         CHECK_LOOP(alive(r));
-        CHECK_LOOP(TEMP_FAILURE_RETRY(poll(p,7,r->apk ? 16 : 100))>=0);
+        CHECK_LOOP(TEMP_FAILURE_RETRY(poll(p,8,r->apk ? 16 : 100))>=0);
         if (p[6].revents) CHECK_LOOP(app_render_accept(r->app_render,r->app_gpu));
+        if (p[7].revents) CHECK_LOOP(host_dns_accept(r->dns));
         // The guest can finish its last Activity or the owner can explicitly
         // close the session. Losing just the display does neither.
         if (p[5].revents) {
@@ -739,6 +743,7 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
     r.log=openat(r.dir,"data/guest.log",O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
     r.journal=openat(r.dir,"data/presents.log",O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
     REQUIRE(r.journal>=0 && (!live || sketch));
+    if (system) { r.dns=host_dns_open(r.journal,r.identities); REQUIRE(r.dns); }
     REQUIRE(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,r.pair[SM]));
     REQUIRE(r.dir>=0 && r.prop>=0 && r.logdw>=0 && r.log>=0 && managers(&r));
     for (int i=ALLOC;i<CHILDREN;++i) if (channel[i])
@@ -769,6 +774,7 @@ done:
         if (r.child[i]>0 && TEMP_FAILURE_RETRY(waitpid(r.child[i],NULL,0)) != r.child[i]) ok=false;
         for (int j=0;j<2;++j) if (r.pair[i][j]>=0) close(r.pair[i][j]);
     }
+    host_dns_close(r.dns);
     if (r.logdw>=0) { logs(&r); close(r.logdw); }
     if (r.log>=0) close(r.log);
     if (r.journal>=0) close(r.journal);

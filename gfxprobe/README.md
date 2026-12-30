@@ -1,6 +1,6 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2026-12-30 当前主线：原版浏览器。** WebMonkey v04.13.02 使用客体原版 WebView，在真实 Android 系统/HWUI 路径通过本地 HTTP 网页的 CSS/文字、JavaScript、Canvas、跳转、BACK 和滚动；5 个 context、HWC167 帧、86 输入全部 accepted，退出17个客体PID全部回收。修复同线程 context 切换的 surface 占用判断，接通受限 WebView 子 Zygote 派生。**外网仍报 ERR_NAME_NOT_RESOLVED，HTTPS 尚未验证；下一步是 DNS/联网与文本输入。** 手机只写自家/data，不改loader/假根，不需要Debian。Framework/ART/socket Binder 仍依赖兼容镜像，多进程不等于独立 Linux 安全隔离。见[浏览器里程碑、参考与复跑](../docs/2026-12-30-m5-browser.md)。以下默认静态探针和历史阶段各有自己的范围。
+**2026-12-30 当前主线：原版浏览器真实外网已通。** 新增自研宿主DNS桥，WebMonkey v04.13.02 / 客体WebView109已打开真实HTTP与HTTPS、两个独立域名；不存在域名正常显示ERR_NAME_NOT_RESOLVED。最终HTTP轮4context/HWC44帧；HTTPS IANA、负例与最终HTTP各轮18客体PID全回收。前轮已通网页CSS/文字、JavaScript、Canvas、链接、BACK和滚动。**下一步是标准InputConnection/客体IME文本输入与真实网络状态；通道19、网络切换、音频/相机等仍缺。** DNS传输有期限，宿主libc解析仍遵循系统resolver超时。手机只写自家/data，不改loader/假根，不需要Debian。Framework/ART/定制libc/socket Binder仍依赖兼容镜像，多进程不等于独立Linux安全隔离。见[外网结果、功能边界与复跑](../docs/2026-12-30-m5-browser-network.md)及[网页图形里程碑](../docs/2026-12-30-m5-browser.md)。以下默认静态探针和历史阶段各有自己的范围。
 
 默认 APK 在手机普通应用域中，用自研 loader 启动静态 Bionic guest。它不含两仪镜像动态库，不需要私有图形服务、虚拟 Binder 或电脑中继。宿主在 fork 后分配 4 个 AHardwareBuffer，通过 SCM_RIGHTS 借给自研 gralloc。guest 提供两套着色器、顶点、uniform 和绘制命令，宿主 Adreno 直接画到 480×800 底层和 256×128 上层各自的双缓冲。启动时检查线性布局，逐帧渲染无需 CPU 填图或读回。
 
