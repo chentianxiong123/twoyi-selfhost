@@ -1,5 +1,7 @@
 # 安卓容器 · 显示（gfxprobe）
 
+**2026-12-30 当前主线：原版浏览器。** WebMonkey v04.13.02 使用客体原版 WebView，在真实 Android 系统/HWUI 路径通过本地 HTTP 网页的 CSS/文字、JavaScript、Canvas、跳转、BACK 和滚动；5 个 context、HWC167 帧、86 输入全部 accepted，退出17个客体PID全部回收。修复同线程 context 切换的 surface 占用判断，接通受限 WebView 子 Zygote 派生。**外网仍报 ERR_NAME_NOT_RESOLVED，HTTPS 尚未验证；下一步是 DNS/联网与文本输入。** 手机只写自家/data，不改loader/假根，不需要Debian。Framework/ART/socket Binder 仍依赖兼容镜像，多进程不等于独立 Linux 安全隔离。见[浏览器里程碑、参考与复跑](../docs/2026-12-30-m5-browser.md)。以下默认静态探针和历史阶段各有自己的范围。
+
 默认 APK 在手机普通应用域中，用自研 loader 启动静态 Bionic guest。它不含两仪镜像动态库，不需要私有图形服务、虚拟 Binder 或电脑中继。宿主在 fork 后分配 4 个 AHardwareBuffer，通过 SCM_RIGHTS 借给自研 gralloc。guest 提供两套着色器、顶点、uniform 和绘制命令，宿主 Adreno 直接画到 480×800 底层和 256×128 上层各自的双缓冲。启动时检查线性布局，逐帧渲染无需 CPU 填图或读回。
 
 `glFlush` 结束一层的命令并导出 native fence。guest 用 `setLayerBuffer → validateDisplay → presentDisplay` 交给自研 HWC2，宿主验证原始 backing 和各层 acquire fence 后用同一笔 SurfaceControl 事务上屏。上层可以独立保持、更新或移除。测试只走不透明、原尺寸、无变换的全屏底层和可选上层，不调用 `setClientTarget`；其他布局仍可协商 CLIENT。
@@ -22,9 +24,9 @@
 
 ## 真机本地 Android 13 SurfaceFlinger（兼容镜像）
 
-[真实系统桌面里程碑](../docs/2026-12-29-m5-system-desktop.md) · [此前标准 Activity 阶段](../docs/2026-12-26-m5-standard-activity.md)。手机主线只安装 `io.androidcontainer.localsf`。本页其他 APK 为历史验证工具。
+[浏览器当前里程碑](../docs/2026-12-30-m5-browser.md) · [真实系统桌面里程碑](../docs/2026-12-29-m5-system-desktop.md) · [此前标准 Activity 阶段](../docs/2026-12-26-m5-standard-activity.md)。手机主线只安装 `io.androidcontainer.localsf`。本页其他 APK 为历史验证工具。
 
-**2026-12-30 当前检查点**：原版 Material Files 1.7.5 已在真实系统/HWUI路径显示30张硬件缩略图；后续补通客体真实AppOps权限页、系统“打开方式”和原版图片查看器，显示1536×1024、4096×3072图片并返回/切页。4K真实AHB为48MiB，尺寸上限每边4096，64MiB登记预算保留，峰值58,490,880B。4K双击放大未确认。授权跨完整宿主更新和客体冷启保留，越权读写被拒绝；Zygote受限支持system:ui并固定原SystemServer PID+starttime作为fork请求者。最终HWC297帧、55输入全部accepted、15客体PID全部回收。前轮后台恢复、书签保留与Fossify/窗口/codec回归仍见历史结果；阶段550偶发未定位，MediaProvider仍缺失。详见[本轮结果、源码参考和待验边界](../docs/2026-12-30-m5-scene-persistence.md)。
+**2026-12-30 图片阶段检查点（后续以顶部浏览器记录为准）**：原版 Material Files 1.7.5 已在真实系统/HWUI路径显示30张硬件缩略图；后续补通客体真实AppOps权限页、系统“打开方式”和原版图片查看器，显示1536×1024、4096×3072图片并返回/切页。4K真实AHB为48MiB，尺寸上限每边4096，64MiB登记预算保留，峰值58,490,880B。4K双击放大未确认。授权跨完整宿主更新和客体冷启保留，越权读写被拒绝；Zygote受限支持system:ui并固定原SystemServer PID+starttime作为fork请求者。最终HWC297帧、55输入全部accepted、15客体PID全部回收。前轮后台恢复、书签保留与Fossify/窗口/codec回归仍见历史结果；阶段550偶发未定位，MediaProvider仍缺失。详见[本轮结果、源码参考和待验边界](../docs/2026-12-30-m5-scene-persistence.md)。
 
 普通系统会话保留 `files/b` 下的客体 data/storage，同字节 APK 复用 PMS 安装；自动回归与无界面仪器使用独立、每次清理的 `files/b-test`。硬件位图独立于窗口 AHB 槽，受格式、尺寸和 64MiB 登记 backing 预算约束；图形桥不依赖两仪私有图形服务，Framework/ART/socket Binder 仍来自兼容镜像。以下 12-29 记录保留当时统计，当前状态以本段及上述场景文档为准。
 

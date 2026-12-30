@@ -23,7 +23,7 @@ final class GuestSession extends ContextWrapper {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
     private final boolean live, sketch, activity, bundled, system, appHwui, isolated;
-    private final String targetPackage;
+    private final String targetPackage, targetUrl;
     private MainActivity owner;
     private SurfaceView display;
     private long generation;
@@ -45,6 +45,7 @@ final class GuestSession extends ContextWrapper {
         sketch = live || intent.getBooleanExtra("sketch", false);
         verifyTouch = intent.getBooleanExtra("verifyTouch", false);
         targetPackage = intent.getStringExtra("package");
+        targetUrl = intent.getStringExtra("url");
     }
 
     // Headless development entry point. Never accept a program or root from an Intent.
@@ -56,6 +57,7 @@ final class GuestSession extends ContextWrapper {
         appHwui = false;
         isolated = true;
         targetPackage = null;
+        targetUrl = null;
         if (!rememberMainStack()) throw new IllegalStateException("main stack unavailable");
     }
 
@@ -232,7 +234,8 @@ final class GuestSession extends ContextWrapper {
         for (String dir : new String[]{"dev/socket", "dev/vbinder", "dev/hwbinder", "tmp", "data/anr", "data/dalvik-cache/arm64", "data/misc/apexdata/com.android.art/dalvik-cache/arm64"})
             Files.createDirectories(new File(root, dir).toPath());
         if (system) for (String dir : new String[]{"system/users/0", "system/heapdump", "system_ce/0", "system_de/0",
-                "misc/appcompat", "misc/user/0", "misc/profiles/cur/0", "misc/profiles/ref", "misc_ce/0", "misc_de/0",
+                "misc/appcompat", "misc/user/0", "misc/profiles/cur/0", "misc/profiles/ref",
+                "misc/shared_relro", "misc_ce/0", "misc_de/0",
                 "user/0", "user_de/0", "app", "local/tmp", "vendor", "property"})
             Files.createDirectories(new File(root, "data/" + dir).toPath());
         // The debug runner stages this archive once via run-as. No arbitrary
@@ -273,6 +276,15 @@ final class GuestSession extends ContextWrapper {
                     throw new IOException("application is not in the private library");
                 Files.write(new File(root, "data/launch-package").toPath(),
                         targetPackage.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            }
+            if (targetUrl != null) {
+                android.net.Uri uri = android.net.Uri.parse(targetUrl);
+                if (targetPackage == null || targetUrl.length() > 8192 ||
+                        !("https".equals(uri.getScheme()) || "http".equals(uri.getScheme())) ||
+                        uri.getHost() == null || uri.getHost().isEmpty() || uri.getUserInfo() != null)
+                    throw new IOException("invalid browser URL");
+                Files.write(new File(root, "data/launch-url").toPath(),
+                        targetUrl.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
         }
         if (activity) {

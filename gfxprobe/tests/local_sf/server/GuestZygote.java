@@ -24,6 +24,10 @@ public final class GuestZygote {
         if (!init()) throw new IllegalStateException("Guest Zygote initialization failed");
         Class<?> runtime = Class.forName("com.android.internal.os.RuntimeInit");
         method(runtime, "preForkInit").invoke(null);
+        // Match ZygoteInit's platform WebView preparation before any app fork.
+        // The reservation is inherited by apps, not a host WebView instance.
+        Class.forName("android.webkit.WebViewFactory")
+                .getMethod("prepareWebViewInZygote").invoke(null);
         FileDescriptor fd = new FileDescriptor();
         method(FileDescriptor.class, "setInt$", int.class).invoke(fd,
                 Integer.parseInt(System.getenv("ANDROID_SOCKET_zygote")));
@@ -51,7 +55,9 @@ public final class GuestZygote {
             if (child == null) throw new IllegalStateException("Zygote loop returned without child");
             // handleChildProc has already run RuntimeInit.commonInit here;
             // install after its handlers, before the original app main runs.
-            GuestDiagnostics.install();
+            // A child zygote has not entered RuntimeInit.commonInit and must
+            // remain a fork server. Its renderer children use platform init.
+            if (Process.myUid() != 1053) GuestDiagnostics.install();
             child.run();
         } catch (InvocationTargetException e) { throw e.getCause(); }
         finally { socket.close(); }

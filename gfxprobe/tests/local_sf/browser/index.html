@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Container browser</title>
+<style>
+  body { margin:0; font:20px sans-serif; background:#10242b; color:white; }
+  main { padding:24px; }
+  button, a { font:inherit; display:block; padding:16px; margin:16px 0;
+    background:#82dec0; color:#10242b; border:0; border-radius:12px; }
+  .card { padding:26px; margin:16px 0; background:#274852; border-radius:12px; }
+  canvas { max-width:100%; background:white; }
+</style>
+<main>
+  <h1>Android browser</h1>
+  <p>Real guest WebView / local HTTP</p>
+  <button id="count">Test JavaScript</button>
+  <a href="second.html">Open second page</a>
+  <canvas id="chart" width="320" height="120"></canvas>
+  <div id="cards"></div>
+  <p>End of page 20</p>
+</main>
+<script>
+  let clicks = 0;
+  const button = document.getElementById('count');
+  button.onclick = () => { button.textContent = 'JavaScript: ' + (++clicks); };
+  const chart = document.getElementById('chart').getContext('2d');
+  chart.fillStyle = '#82dec0';
+  chart.fillRect(0, 0, 320, 120);
+  chart.fillStyle = '#10242b';
+  for (let i = 0; i < 10; ++i) chart.fillRect(12 + i * 31, 110 - i * 8, 20, 10 + i * 8);
+  const cards = document.getElementById('cards');
+  for (let i = 1; i <= 20; ++i) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.textContent = 'Rendered section ' + i;
+    cards.appendChild(card);
+  }
+</script>
+</html>

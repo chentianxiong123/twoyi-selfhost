@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.androidcontainer.localsf">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <instrumentation android:name=".SystemBoot" android:targetPackage="io.androidcontainer.localsf" />
     <application android:debuggable="true" android:allowBackup="false" android:label="安卓容器 · 本机合成" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true" />

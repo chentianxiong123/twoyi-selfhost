@@ -400,7 +400,11 @@ EGLBoolean eglMakeCurrent(EGLDisplay d,EGLSurface draw,EGLSurface read,EGLContex
     auto *c=static_cast<Context *>(handle);
     auto *s=static_cast<Surface *>(draw);
     if (draw!=read || (c ? !contexts.count(c) || !surfaces.count(s) : draw!=EGL_NO_SURFACE)) return bad(EGL_BAD_MATCH);
-    if ((c && c->owned && !pthread_equal(c->owner,pthread_self())) || (s && s->owner && s->owner!=c)) return bad(EGL_BAD_ACCESS);
+    // EGL atomically releases this thread's old context/surface when binding
+    // another context. A surface owned by our current context is transferable;
+    // only a different thread's ownership must reject the new binding.
+    if ((c && c->owned && !pthread_equal(c->owner,pthread_self())) ||
+            (s && s->owner && s->owner!=c && s->owner!=current)) return bad(EGL_BAD_ACCESS);
     if (current==c && (!c || c->surface==s)) return EGL_TRUE;
     if (current && !detach(current)) return bad(EGL_CONTEXT_LOST);
     current=nullptr;

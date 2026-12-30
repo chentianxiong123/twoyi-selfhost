@@ -30,6 +30,8 @@ SHA256 2fe900bf43d725b655008d438f5ca46d0da0f301e3784403b5b96c3fc2df6e8a
 
 此前轮次越过通知权限弹窗退出，实际呈现超过 600 帧，暴露上述系统合成问题。随后沿真实硬件位图分配和 EGLImage 路径补齐缩略图能力，验收如下。
 
+后续主场景已转向[原版浏览器与多进程 WebView](2026-12-30-m5-browser.md)：本地网页 JavaScript/Canvas/跳转/返回/滚动已通，下一步集中 DNS/联网与文本输入。下文保留图片阶段已验证的范围，4K 双击不再单独扩散任务。
+
 ## 硬件图片与多 context 里程碑
 
 - gralloc 识别 texture-only 位图，向宿主申请真实 AHB。位图使用独立 128 槽，不占 24 个窗口槽；仅接受 RGBA/RGBX、非零尺寸，初始上限 2048×2048，后续大图验收提高到每边 4096。host 分配 `CPU_WRITE_OFTEN | GPU_SAMPLED_IMAGE | GPU_FRAMEBUFFER`，核对唯一线性 backing，并以 64MiB 登记线性 backing 总预算约束分配；槽位或预算耗尽返回分配失败。

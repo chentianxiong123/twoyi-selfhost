@@ -40,7 +40,11 @@ static inline int guest_identity_add(GuestIdentities *table, pid_t pid, int uid,
     if (!start) return -1;
     for (int i = 0; i < GUEST_IDENTITIES; ++i) {
         GuestIdentity *entry = &table->entries[i];
-        if (__atomic_load_n(&entry->pid, __ATOMIC_ACQUIRE)) continue;
+        // Primary and WebView zygotes can publish children concurrently.
+        // Reserve a slot before writing its fields; readers ignore pid <= 0.
+        int32_t empty = 0;
+        if (!__atomic_compare_exchange_n(&entry->pid, &empty, -1, false,
+                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) continue;
         entry->start = start;
         entry->uid = uid;
         entry->gid = gid;

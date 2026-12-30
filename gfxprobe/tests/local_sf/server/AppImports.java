@@ -8,6 +8,7 @@ import android.content.IntentFilter;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.OutputStream;
@@ -37,6 +38,18 @@ final class AppImports {
             throw new IllegalArgumentException("Invalid launch package");
         Intent intent = context.getPackageManager().getLaunchIntentForPackage(name);
         if (intent == null) throw new IllegalStateException("No launcher for " + name);
+        File url = new File("/data/launch-url");
+        if (url.isFile()) {
+            String value = new String(Files.readAllBytes(url.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+            Uri uri = Uri.parse(value);
+            if (value.length() > 8192 ||
+                    !("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) ||
+                    uri.getHost() == null || uri.getHost().isEmpty() || uri.getUserInfo() != null)
+                throw new IllegalArgumentException("Invalid browser URL");
+            // Retain the explicit PMS launcher component: a URL cannot redirect
+            // startup to a different guest package or any host application.
+            intent.setAction(Intent.ACTION_VIEW).setData(uri);
+        }
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         System.err.println("ContainerApps: launch package=" + name);
     }

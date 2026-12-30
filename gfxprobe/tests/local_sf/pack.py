@@ -76,8 +76,29 @@ if system:
     files['data/container-zygote'] = OUT / 'container-zygote'
     files['system/app/ContainerHome/ContainerHome.apk'] = OUT / 'local/home.apk'
     files['system/app/ContainerCalculator/ContainerCalculator.apk'] = OUT / 'local/calculator.apk'
-    SEEDS += ['system/lib64/libandroid_servers.so', 'system/lib64/libalarm_jni.so']
+    SEEDS += ['system/lib64/libandroid_servers.so', 'system/lib64/libalarm_jni.so',
+              'system/lib64/libwebviewchromium_loader.so',
+              'system/lib64/libwebviewchromium_plat_support.so']
     LIBS.append('apex/com.android.adbd/lib64/')
+    # Ship the unmodified platform WebView, including its extracted native
+    # libraries. PMS scans this as a real system provider; neither the host
+    # WebView nor the compatibility image's browser APK is used.
+    provider = 'product/app/webview/webview.apk'
+    if not include(provider):
+        raise SystemExit('missing ' + provider)
+    native = OUT / 'local/webview/lib/arm64'
+    native.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(files[provider]) as apk:
+        libraries = [name for name in apk.namelist()
+                     if name.startswith('lib/arm64-v8a/') and name.endswith('.so')]
+        if 'lib/arm64-v8a/libwebviewchromium.so' not in libraries:
+            raise SystemExit('WebView has no arm64 native library')
+        for name in libraries:
+            if name != 'lib/arm64-v8a/' + Path(name).name:
+                raise SystemExit('invalid WebView library path: ' + name)
+            target = native / Path(name).name
+            target.write_bytes(apk.read(name))
+            files['product/app/webview/lib/arm64/' + target.name] = target
 
 for path in SEEDS:
     if not include(path) and not (path.startswith('system/lib64/') and
@@ -140,6 +161,8 @@ if sketch:
                  'system/priv-app/FusedLocation/FusedLocation.apk',
                  'system/priv-app/PackageInstaller/PackageInstaller.apk', 'system/priv-app/IntentResolver/IntentResolver.apk',
                  'system/priv-app/ExternalStorageProvider/ExternalStorageProvider.apk', 'system/priv-app/Shell/Shell.apk']
+        data += [str(f.relative_to(ROOT)) for f in
+                 (ROOT / 'system/etc/security/cacerts').iterdir() if f.is_file()]
         for module, pkg in [('permission', 'PermissionController'), ('extservices', 'ExtServices'), ('adservices', 'SdkSandbox')]:
             apk, = (ROOT / f'apex/com.android.{module}').glob(f'*/{pkg}@*/{pkg}.apk')
             data.append(str(apk.relative_to(ROOT)))

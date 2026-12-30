@@ -3,8 +3,50 @@
 #include "binder_identity.cpp"
 #include <cassert>
 #include <initializer_list>
+#include <sys/mman.h>
+#include <sys/wait.h>
+
+static void concurrentPublishers() {
+    auto *shared = static_cast<GuestIdentities *>(mmap(nullptr, sizeof(GuestIdentities),
+            PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
+    assert(shared != MAP_FAILED);
+    shared->magic = GUEST_IDENTITY_MAGIC;
+    int gate[2];
+    assert(!pipe(gate));
+    pid_t writers[2];
+    for (int i = 0; i < 2; ++i) {
+        writers[i] = fork();
+        assert(writers[i] >= 0);
+        if (!writers[i]) {
+            close(gate[1]);
+            char ready;
+            if (read(gate[0], &ready, 1) != 1) _exit(1);
+            for (int n = 0; n < GUEST_IDENTITIES / 2; ++n)
+                if (guest_identity_add(shared, getpid(), 10000 + i, 10000 + i) < 0) _exit(2);
+            _exit(0);
+        }
+    }
+    close(gate[0]);
+    assert(write(gate[1], "xx", 2) == 2);
+    close(gate[1]);
+    for (pid_t writer : writers) {
+        int status;
+        assert(waitpid(writer, &status, 0) == writer && WIFEXITED(status) && !WEXITSTATUS(status));
+    }
+    int counts[2] = {};
+    for (const auto &entry : shared->entries) {
+        int writer = entry.pid == writers[0] ? 0 : 1;
+        assert(entry.pid == writers[writer] && entry.uid == 10000 + writer &&
+                entry.gid == entry.uid && entry.start);
+        ++counts[writer];
+    }
+    assert(counts[0] == GUEST_IDENTITIES / 2 && counts[1] == GUEST_IDENTITIES / 2);
+    assert(guest_identity_add(shared, getpid(), 1000, 1000) == -1);
+    assert(!munmap(shared, sizeof(*shared)));
+}
 
 int main() {
+    concurrentPublishers();
     GuestIdentities table = {};
     table.magic = GUEST_IDENTITY_MAGIC;
     identities = &table;
@@ -54,5 +96,5 @@ int main() {
     assert(!translate(sockets[0], &message, sizeof(ioctlPacket) - 1, false));
     close(sockets[0]);
     close(sockets[1]);
-    puts("Binder identity: PID zero, forged credentials, stale PID and both headers passed");
+    puts("Binder identity: concurrent publishers, PID zero, forged credentials, stale PID and both headers passed");
 }

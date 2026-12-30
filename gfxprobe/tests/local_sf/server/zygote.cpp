@@ -17,6 +17,7 @@ GuestIdentities *table;
 GuestIdentity systemServer;
 jclass zygoteClass;
 jmethodID postFork, preApplication;
+bool webViewZygote;
 
 void reap(int) {
     int saved = errno, status;
@@ -34,7 +35,7 @@ jint forkApp(JNIEnv *env, jclass, jint uid, jint gid, jintArray, jint flags,
         jboolean childZygote, jstring instruction, jstring, jboolean,
         jobjectArray, jobjectArray, jboolean, jboolean) {
     jint fds[2];
-    if (childZygote || !closeFds ||
+    if (!closeFds ||
             env->GetArrayLength(closeFds) != 2) return -1;
     env->GetIntArrayRegion(closeFds, 0, 2, fds);
     ucred peer;
@@ -48,10 +49,16 @@ jint forkApp(JNIEnv *env, jclass, jint uid, jint gid, jintArray, jint flags,
     // The platform resolver runs as system:ui. Admit only this system UID
     // specialization, requested by the original SystemServer, not other apps
     // that happen to share its guest UID. Linux credentials remain unchanged.
-    bool accepted = (uid >= 10000 && gid >= 10000) ||
-            (uid == 1000 && gid == 1000 && text && !strcmp(text, "system:ui"));
-    fprintf(stderr, "GuestZygote: fork request uid=%d gid=%d name=%s flags=%#x\n",
-            uid, gid, text ? text : "", flags);
+    bool webViewChild = !webViewZygote && childZygote && uid == 1053 && gid == 1053 &&
+            text && !strcmp(text, "webview_zygote");
+    bool accepted = webViewZygote
+            ? !childZygote && uid == gid && uid >= 99000 && uid <= 99999
+            : webViewChild || (!childZygote && ((uid >= 10000 && gid >= 10000) ||
+                (uid == 1000 && gid == 1000 && text && !strcmp(text, "system:ui")) ||
+                (uid == 1037 && gid == 1037 && text &&
+                 !strcmp(text, "WebViewLoader-arm64-v8a"))));
+    fprintf(stderr, "GuestZygote: fork request uid=%d gid=%d name=%s flags=%#x child=%d webview=%d\n",
+            uid, gid, text ? text : "", flags, childZygote, webViewZygote);
     if (text) env->ReleaseStringUTFChars(name, text);
     if (!accepted) return -1;
     int gate[2];
@@ -68,19 +75,23 @@ jint forkApp(JNIEnv *env, jclass, jint uid, jint gid, jintArray, jint flags,
         if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent ||
                 TEMP_FAILURE_RETRY(read(gate[0], &ready, 1)) != 1 || ready != 1) _exit(120);
         close(gate[0]);
-        signal(SIGCHLD, SIG_DFL);
+        if (!webViewChild) signal(SIGCHLD, SIG_DFL);
         sigprocmask(SIG_SETMASK, &saved, nullptr);
         // Match the stock descriptor-detach contract before Java closes its sockets.
         int empty = open("/dev/null", O_RDWR | O_CLOEXEC);
         if (empty < 0) _exit(121);
         for (int fd : fds) if (fd >= 0 && dup2(empty, fd) < 0) _exit(121);
         close(empty);
-        if (mprotect(table, sizeof(*table), PROT_READ) || !initGuestIdentity(env, uid)) _exit(122);
-        env->CallStaticVoidMethod(zygoteClass, preApplication);
+        // Only the two fork servers may publish identities. Ordinary guest
+        // children inherit a read-only view, including WebView renderers.
+        if ((!webViewChild && mprotect(table, sizeof(*table), PROT_READ)) ||
+                !initGuestIdentity(env, uid)) _exit(122);
+        webViewZygote = webViewChild;
+        if (!childZygote) env->CallStaticVoidMethod(zygoteClass, preApplication);
         // These bits belong to libc's optional tagging/zero-init/GWP-ASan policy,
         // not ART. Keep the inherited host allocator policy and pass ART its flags.
         flags &= ~((3 << 19) | (3 << 21) | (1 << 23));
-        env->CallStaticVoidMethod(zygoteClass, postFork, flags, JNI_FALSE, JNI_FALSE, instruction);
+        env->CallStaticVoidMethod(zygoteClass, postFork, flags, JNI_FALSE, childZygote, instruction);
         if (env->ExceptionCheck()) { env->ExceptionDescribe(); _exit(123); }
         fprintf(stderr, "GuestZygote: child pid=%d Linux uid=%u guest uid=%d\n", getpid(), getuid(), uid);
         return 0;

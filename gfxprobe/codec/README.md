@@ -2,6 +2,8 @@
 
 复用公开 gfxstream 的 `GL2Encoder + GLClientState + GLSharedGroup` 和配对的 generated decoder；自有代码只做 Unix stream、直接宿主 GLES dispatch 与参数/协议边界适配。第三方源码、生成文件和二进制均在 Git 外。
 
+2026-12-30 当前主场景已转向原版 WebMonkey 与客体原版 WebView。修复 `eglMakeCurrent` 在同线程切换 context 时错误拒绝旧 context 所持 surface 的问题，保留其他线程的占用检查和原同步/解绑流程。真机本地 HTTP 网页的文字/CSS、JavaScript、Canvas、链接、BACK 与连续滚动通过；5 个 context、HWC167 帧，主窗口 codec122 帧。外网仍报 DNS 解析失败，HTTPS 未验证；下一步集中联网与文本输入。此次没有全面验收任意跨线程 current/share 组合，也未重跑未改动的整套 codec。见[浏览器里程碑](../../docs/2026-12-30-m5-browser.md)。
+
 2026-12-29 已完成 Android arm64 链接、本机真实像素往返，以及 **marble 真机原版 Fossify 的 HWUI 首帧、菜单、设置、`7+8=15`、BACK 和退出回收**。应用 codec 完成 188 帧 / 20,952 个 GLES 包；14 个客体 PID 全部回收。见 [HWUI 里程碑](../../docs/2026-12-29-m5-hwui.md)。默认入口继续软件 Canvas，HWUI 显式开启。
 
 2026-12-30 已通过原版 Material Files 1.7.5 的 **30 张硬件图片缩略图与连续滚动**：上传 context 经 `GL_TEXTURE_2D` 写入登记 AHB，渲染 context 经 `GL_TEXTURE_EXTERNAL_OES` 读取同一 backing，真实 HWUI/SF 上屏。新增受限 EGLImage 桥和同步完成的 KHR fence；后台恢复与书签跨冷启动保留也已验证。修改后的 Fossify 全轮、180 帧固定窗口/触控和本机 codec/协议回归全部通过。首页可保存 HWUI 试用选择；默认仍为软件 Canvas。见 [场景与图片里程碑](../../docs/2026-12-30-m5-scene-persistence.md)。
@@ -64,7 +66,7 @@ gfxstream 可从 [固定 commit](https://github.com/google/gfxstream/tree/f2a035
 2. SO_PEERCRED + PID/starttime 认证控制连接，交接独立 SOCK_STREAM；窗口 bind 校验 BufferInfo、登记 backing 和 lease writer，并持独立 AHB/lease 引用。
 3. BufferQueue dequeue → 等待 acquire → 已登记 GPU AHB → host color FBO + stencil8 → 同步 codec finish/控制 ack → queue(-1)。framebuffer0 重映射保留 guest 查询语义；FLIP_V 随 buffer 交给 SF。
 4. SF 继续使用独立 `libGLES_sf.so`。薄 `libGLES_container.so` 选择 SF 或应用驱动；未重用两仪私有图形协议。
-5. texture-only 硬件位图有独立 128 槽 AHB 池，不占窗口槽；仅 RGBA/RGBX、至多 2048×2048，登记线性 backing 总预算 64MiB。句柄携带 dma-buf 与 lease writer；每次分配按 lease 关闭状态回收，会话结束清理。达到预算或槽位上限返回分配失败。
+5. texture-only 硬件位图有独立 128 槽 AHB 池，不占窗口槽；仅 RGBA/RGBX、每边至多4096，登记线性 backing 总预算 64MiB。句柄携带 dma-buf 与 lease writer；每次分配按 lease 关闭状态回收，会话结束清理。达到预算或槽位上限返回分配失败。
 6. `APP_GPU_IMAGE` 在控制通道传 BufferInfo、GL 对象名和两个 FD，宿主核对登记 backing 与 lease 身份，再对原生 EGLImage 绑定纹理存储。guest 指针不出进程；原 codec 的 raw EGLImage opcode 继续拒绝。公开 encoder 处理 external sampler 到 2D 的映射，宿主临时切换目标纹理后恢复原绑定。
 
 真机公开 ES2、经宿主能力确认的 `GL_OES_rgb8_rgba8`，以及受限登记位图路径的 `GL_OES_EGL_image / GL_OES_EGL_image_external`。EGLImage 的 2D 上传与 external 采样已真机验证；renderbuffer 入口已接入但未单独验收。EGL 的 `KHR_fence_sync` 在真实 host glFinish 往返完成后才创建已 signaled 对象，为同步实现；不导出 native fence FD。本机 codec 测试仍故意使用空扩展集合。ES3、异步 native fence、任意 AHB/YUV、damage/buffer age 尚未支持，不将受限 RGBA 位图路径等同于完整扩展兼容。
