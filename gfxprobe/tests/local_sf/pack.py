@@ -78,6 +78,10 @@ if activity:
     SEEDS.append('apex/com.android.os.statsd/lib64/libstats_jni.so')
 
 if system:
+    subprocess.run([sys.executable, APP / 'binder/vndk.py'], check=True)
+    for prefix in ('system/lib64/', 'apex/com.android.vndk.v33/lib64/'):
+        files[prefix + 'libhidlbase.so'] = OUT / 'binder/vndk33/libhidlbase.so'
+    files['apex/com.android.vndk.v33/lib64/libbinder.so'] = OUT / 'binder/vndk33/libbinder.so'
     # Change an output copy only; the reference image stays read-only.
     original = resolve_guest(str(ROOT), '/system/bin/app_process64')
     if not original:
@@ -162,6 +166,8 @@ while pending := set(files.values()) - seen:
             # Do not short-circuit: two namespaces can share a SONAME.
             if '/' in lib or not sum((d + lib in files) or include(d + lib) for d in LIBS):
                 raise SystemExit(f'{src}: missing {lib}')
+if system:
+    files['system/etc/licenses/LICENSE.container-hidl'] = OUT / 'binder/vndk33/libhidlbase.so.txt'
 if sketch:
     # Android 13 classpath fragments: ART first, then platform, then module
     # order. Only classpath=1 is BOOTCLASSPATH (3 is DEX2OATBOOTCLASSPATH).

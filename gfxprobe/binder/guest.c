@@ -125,6 +125,14 @@ int hw_virtual_binder_open(const char *path, int flags) {
     if (!fn) { errno = ENOSYS; return -1; }
     return fn(path, flags);
 }
+// Only the public VNDK libhidlbase imports this entry. Never fall through to
+// a host device or activate an image driver after a failed public handshake.
+int acHo(const char *path, int flags) {
+    if (!enabled() || !path || strcmp(path, "/dev/hwbinder")) { errno = ENODEV; return -1; }
+    int fd = hw_virtual_binder_open(path, flags);
+    if (fd >= 0) fprintf(stderr, "ContainerBinder: AOSP HIDL 33 connected pid=%d\n", getpid());
+    return fd;
+}
 // libhidlbase's becomeContextManager() returns void. Require a successful
 // broker reply in this process before the directory can publish ready.
 static int hw_context_claimed;
@@ -162,3 +170,38 @@ int close(int fd) {
     if (fd >= TAWCROOT_RESERVED_FD_BASE && enabled()) tawcroot_binder_close(fd);
     return libc_close ? libc_close(fd) : (int)syscall(SYS_close, fd);
 }
+
+// Short names fit in the VNDK DSO's existing string table (see vndk.py).
+extern __typeof(hw_virtual_binder_ioctl) acHi __attribute__((alias("hw_virtual_binder_ioctl")));
+extern __typeof(hw_virtual_binder_mmap) acHm __attribute__((alias("hw_virtual_binder_mmap")));
+
+// Unlike libhidlbase, VNDK libbinder also uses __open_2/access for ordinary
+// files and mmap for Parcel blobs. Only driver paths belong to the broker.
+static const char *binder_device(const char *path) {
+    if (!strcmp(path, "/dev/vbinder")) return "binder";
+    return device_name(path);
+}
+int acBa(const char *path, int mode) {
+    const char *name = binder_device(path);
+    if (!name) return access(path, mode);
+    if (!enabled()) { errno = ENODEV; return -1; }
+    char socket_path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    int n = snprintf(socket_path, sizeof(socket_path), "%s/%s", broker_dir(), name);
+    if (n < 0 || (size_t)n >= sizeof(socket_path)) { errno = ENAMETOOLONG; return -1; }
+    return access(socket_path, mode);
+}
+int acBo(const char *path, int flags) {
+    if (!binder_device(path)) {
+        if ((flags & O_CREAT) || (flags & O_TMPFILE) == O_TMPFILE) { errno = EINVAL; return -1; }
+        return open(path, flags);
+    }
+    if (!enabled()) { errno = ENODEV; return -1; }
+    int fd = virtual_binder_open(path, flags);
+    if (fd >= 0) fprintf(stderr, "ContainerBinder: AOSP Binder 33 connected pid=%d driver=%s\n", getpid(), path);
+    return fd;
+}
+void *acBm(void *p, size_t n, int prot, int flags, int fd, off_t offset) {
+    if (!find_binder(fd)) return mmap(p, n, prot, flags, fd, offset);
+    return virtual_binder_mmap(p, n, prot, flags, fd, offset);
+}
+extern __typeof(virtual_binder_ioctl) acBi __attribute__((alias("virtual_binder_ioctl")));

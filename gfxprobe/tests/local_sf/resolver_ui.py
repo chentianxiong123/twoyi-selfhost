@@ -102,7 +102,7 @@ try:
           not all({'bcs', 'bis'} <= names for names in legacy_sockets)):
         raise RuntimeError('Legacy Binder rollback failed')
     time.sleep(6)  # Include delayed Toast rendering and any SystemUI restart.
-    for name in logs:
+    for name in [*logs, '2.log', '3.log', '4.log', '6.log']:
         logs[name] = private(name)
     failure = re.search(r'FATAL EXCEPTION|Fatal signal|ANR in |Runtime aborting|\[FATAL:|'
                         r'Encountered EGL error|crash detected|returned unexpected error .*aborting|'
@@ -150,7 +150,7 @@ try:
               'guest_pids': sorted(pids), 'gone_before_exit': sorted(already_gone),
               'remaining': sorted(remaining), 'dns': [line for line in journal.splitlines() if line.startswith('dns ')]}
     (saved / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
-    check_hwregistry(journal, logs['1.log'], logs['7.log'])
+    check_hwregistry(journal, logs, public=public_binder)
     if remaining:
         raise RuntimeError('Guest processes remain after normal host exit')
     if failure or browser_pid not in before or ui_starts != 1:

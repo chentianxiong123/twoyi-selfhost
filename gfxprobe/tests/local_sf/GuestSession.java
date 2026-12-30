@@ -267,6 +267,24 @@ final class GuestSession extends ContextWrapper {
         if (owner != null && !closed) owner.ended(ok, firstFrame);
     }
 
+    // Old transports are an explicit diagnostic choice. Read only the three
+    // matching DSOs from the bundled non-system demo, never on a normal boot.
+    private void restoreDemoDrivers(File root) throws IOException {
+        java.util.Set<String> pending = new java.util.HashSet<>(java.util.Arrays.asList(
+                "system/lib64/libhidlbase.so", "apex/com.android.vndk.v33/lib64/libhidlbase.so",
+                "apex/com.android.vndk.v33/lib64/libbinder.so"));
+        try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(getAssets().open("local-sf.zip")))) {
+            ZipEntry entry;
+            while (!pending.isEmpty() && (entry = zip.getNextEntry()) != null) {
+                if (!pending.remove(entry.getName())) continue;
+                File file = new File(root, entry.getName());
+                Files.copy(zip, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                if (!file.setReadOnly()) throw new IOException("chmod " + file);
+            }
+        }
+        if (!pending.isEmpty()) throw new IOException("Missing demo drivers: " + pending);
+    }
+
     private File prepare(boolean system) throws IOException {
         File root = new File(getFilesDir(), system ? (isolated ? "b-test" : "b") : "r");
         Path homes = new File(root, "data/user").toPath();
@@ -300,6 +318,7 @@ final class GuestSession extends ContextWrapper {
             }
         }
         if (system) {
+            if (!nativeBinder) restoreDemoDrivers(root);
             // Renderer choice is also available from the normal home screen.
             if (appHwui) Files.write(new File(root, "data/app-hwui").toPath(), new byte[]{1});
             if (desktop) Files.write(new File(root, "data/desktop-mode").toPath(), new byte[]{1});

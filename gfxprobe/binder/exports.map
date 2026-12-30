@@ -1,5 +1,5 @@
 LIBBINDER {
-    global: virtual_binder_*; hw_virtual_binder_*; container_binder_*;
+    global: virtual_binder_*; hw_virtual_binder_*; container_binder_*; acHo; acHi; acHm; acBo; acBi; acBm; acBa;
     local: *;
 };
 LIBC { global: close; };

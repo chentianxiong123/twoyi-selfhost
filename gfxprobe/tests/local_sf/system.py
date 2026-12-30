@@ -106,9 +106,12 @@ observer = private('cat files/b-test/data/7.log 2>/dev/null || true')
 print(observer.strip())
 directory = private('cat files/b-test/data/1.log 2>/dev/null || true')
 print(directory.strip())
-if args.home:
-    check_hwregistry(journal, directory, observer)
 server = private('cat files/b-test/data/5.log 2>/dev/null || true')
+if args.home:
+    logs = {'1.log': directory, '5.log': server, '7.log': observer}
+    for role in (2, 3, 4, 6):
+        logs[f'{role}.log'] = private(f'cat files/b-test/data/{role}.log')
+    check_hwregistry(journal, logs)
 identity = re.search(r'^Bootstrap: Linux uid=(\d+) guest server uid=1000 local Binder uid=1000$', server, re.M)
 if identity:
     print(identity.group())
