@@ -76,6 +76,7 @@ if system:
     files['data/container-zygote'] = OUT / 'container-zygote'
     files['system/app/ContainerHome/ContainerHome.apk'] = OUT / 'local/home.apk'
     files['system/app/ContainerCalculator/ContainerCalculator.apk'] = OUT / 'local/calculator.apk'
+    files['system/app/ContainerIME/ContainerIME.apk'] = OUT / 'local/ime.apk'
     SEEDS += ['system/lib64/libandroid_servers.so', 'system/lib64/libalarm_jni.so',
               'system/lib64/libwebviewchromium_loader.so',
               'system/lib64/libwebviewchromium_plat_support.so']
@@ -138,10 +139,12 @@ if sketch:
         target = OUT / 'local/server'
         target.mkdir(parents=True, exist_ok=True)
         subprocess.run(['javac', '--release', '11', '-classpath', jar, '-d', target,
-                        *sorted((APP / 'tests/local_sf/server').glob('*.java'))], check=True)
+                        *sorted((APP / 'tests/local_sf/server').glob('*.java')),
+                        APP / 'tests/local_sf/input/ImeProtocol.java'], check=True)
         subprocess.run([sdk / 'build-tools/35.0.1/d8', '--min-api', '30', '--lib', jar,
                         '--output', target / 'bootstrap.jar',
-                        *sorted((target / 'io/androidcontainer/server').glob('*.class'))], check=True)
+                        *sorted((target / 'io/androidcontainer/server').glob('*.class')),
+                        *sorted((target / 'io/androidcontainer/input').glob('*.class'))], check=True)
         files['data/bootstrap.jar'] = target / 'bootstrap.jar'
         fragments = [ROOT / 'system/etc/classpaths/systemserverclasspath.pb',
                      *sorted(ROOT.glob('apex/*/etc/classpaths/systemserverclasspath.pb'))]

@@ -16,6 +16,8 @@ import java.io.FileOutputStream;
 final class InputBridge implements Runnable {
     private static native int[] receiveStep();
     private static native boolean markReady();
+    private static native boolean openChannel();
+    static native boolean reportIme(int[] state);
     private static native void closeChannel();
     private Object manager, windows;
     private Method inject, display, syncWindows;
@@ -50,6 +52,7 @@ final class InputBridge implements Runnable {
     }
 
     private void prepare() throws Exception {
+        if (!openChannel()) throw new IllegalStateException("host input channel unavailable");
         Method service = Class.forName("android.os.ServiceManager").getMethod("getService", String.class);
         long deadline = SystemClock.uptimeMillis() + 90000;
         while (service.invoke(null, "window") == null || service.invoke(null, "input") == null) {
@@ -89,6 +92,7 @@ final class InputBridge implements Runnable {
             SystemClock.sleep(100);
         }
         AppImports.install(context);
+        ImeBridge.prepare(context);
         AppImports.launch(context);
         syncWindows.invoke(windows, true);
         if (!markReady()) throw new IllegalStateException("host input channel closed");
@@ -100,6 +104,10 @@ final class InputBridge implements Runnable {
             prepare();
             int[] step;
             while ((step = receiveStep()) != null) {
+                if (step.length >= io.androidcontainer.input.ImeProtocol.HEADER) {
+                    ImeBridge.command(step);
+                    continue;
+                }
                 if (step[0] <= sequence) throw new IllegalStateException("input sequence");
                 sequence = step[0];
                 if (step[1] == 1 || step[1] == 5) syncWindows.invoke(windows, true);

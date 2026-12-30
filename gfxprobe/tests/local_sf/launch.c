@@ -3,6 +3,7 @@
 #include "endpoint.h"
 #include "properties.h"
 #include "window_step.h"
+#include "ime_packet.h"
 #include "identities.h"
 #include "app_render.h"
 #include "host_dns.h"
@@ -72,7 +73,7 @@ typedef struct {
     void *properties;
     JNIEnv *env;
     jobject activity;
-    jmethodID poll_touch, poll_window, frame_presented;
+    jmethodID poll_touch, poll_window, frame_presented, ime_state;
     unsigned display_generation;
     bool pressed, sketch, live, apk, stopped, touched, displayed, input_ready;
     unsigned sampled, input_seq, panel_imports, frame_slots, full_panels;
@@ -468,6 +469,15 @@ static bool next_frame(Run *r, unsigned frame) {
             r->stopped = true;
             return true;
         }
+        if (r->system && length >= IME_HEADER && length <= IME_HEADER + IME_TEXT) {
+            int32_t packet[IME_HEADER + IME_TEXT];
+            (*env)->GetIntArrayRegion(env,event,0,length,packet);
+            (*env)->DeleteLocalRef(env,event);
+            if ((*env)->ExceptionCheck(env) || !ime_valid(packet,(size_t)length,false)) return false;
+            if (!r->input_ready) return true;
+            ++r->input_seq;
+            return send(r->pair[SCENE][0],packet,(size_t)length*4,MSG_NOSIGNAL|MSG_DONTWAIT) == length*4;
+        }
         if (length != 3) return false;
         jint fields[3];
         (*env)->GetIntArrayRegion(env,event,0,3,fields);
@@ -620,18 +630,29 @@ static bool render(Run *r,DirectDisplay *display) {
         // Choreographer can schedule zero or many frames for a touch. Keep
         // servicing GPU and HWC traffic even when there is no new input.
         CHECK_LOOP(alive(r));
-        CHECK_LOOP(TEMP_FAILURE_RETRY(poll(p,8,r->apk ? 16 : 100))>=0);
+        CHECK_LOOP(TEMP_FAILURE_RETRY(poll(p,8,r->apk || (r->system && r->input_ready) ? 16 : 100))>=0);
         if (p[6].revents) CHECK_LOOP(app_render_accept(r->app_render,r->app_gpu));
         if (p[7].revents) CHECK_LOOP(host_dns_accept(r->dns));
         // The guest can finish its last Activity or the owner can explicitly
         // close the session. Losing just the display does neither.
         if (p[5].revents) {
-            uint8_t state = 0;
-            ssize_t size = recv(p[5].fd,&state,1,MSG_DONTWAIT|MSG_TRUNC);
+            int32_t packet[IME_HEADER + IME_TEXT] = {0};
+            ssize_t size = recv(p[5].fd,packet,sizeof(packet),MSG_DONTWAIT|MSG_TRUNC);
+            uint8_t state = *(uint8_t *)packet;
             if (r->system) {
-                CHECK_LOOP(size == 1 && state == 1 && !r->input_ready);
-                r->input_ready = true;
-                dprintf(r->journal,"system input ready\n");
+                if (size == 1 && state == 1 && !r->input_ready) {
+                    r->input_ready = true;
+                    dprintf(r->journal,"system input ready\n");
+                } else {
+                    CHECK_LOOP(size > 0 && size <= (ssize_t)sizeof(packet) && size%4 == 0 &&
+                            ime_valid(packet,(size_t)size/4,true));
+                    jintArray values = (*r->env)->NewIntArray(r->env,size/4);
+                    CHECK_LOOP(values);
+                    (*r->env)->SetIntArrayRegion(r->env,values,0,size/4,packet);
+                    (*r->env)->CallVoidMethod(r->env,r->activity,r->ime_state,values);
+                    (*r->env)->DeleteLocalRef(r->env,values);
+                    CHECK_LOOP(!(*r->env)->ExceptionCheck(r->env));
+                }
             } else {
                 bool destroyed = size==1 && state==6;
                 dprintf(r->journal,"windows allocated=%u retired=%u spills=%u\n",r->allocated,r->retired,r->spills);
@@ -715,7 +736,8 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
     r.poll_touch=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"pollTouch","()[I");
     r.poll_window=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"pollWindow","()J");
     r.frame_presented=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"framePresented","()V");
-    REQUIRE(r.poll_touch && r.poll_window && r.frame_presented);
+    r.ime_state=(*env)->GetMethodID(env,(*env)->GetObjectClass(env,self),"imeState","([I)V");
+    REQUIRE(r.poll_touch && r.poll_window && r.frame_presented && r.ime_state);
     r.dir=open(r.root,O_DIRECTORY|O_RDONLY|O_CLOEXEC);
     if (sketch) REQUIRE(read_classpath(r.dir,"data/bootclasspath","BOOTCLASSPATH=",r.boot,sizeof(r.boot)));
     if (system) {

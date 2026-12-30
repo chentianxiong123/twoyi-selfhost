@@ -1,5 +1,7 @@
 # 浏览器外网：自研宿主 DNS 桥（2026-12-30）
 
+> 后续：标准InputConnection/客体IME中文输入已完成真机回归，见[输入里程碑](2026-12-30-m5-browser-input.md)。下方“输入尚未实现”等描述保留网络阶段当时状态；网络状态回调/切换仍未完成。
+
 原版 WebMonkey v04.13.02 / 客体 WebView109 已在 marble / Android13 / 普通 untrusted_app 中打开真实外网 HTTP、HTTPS 页面。此前的域名解析缺口已通过自研宿主解析桥补上；没有替换浏览器、WebView、framework 或客体 libc，没有加入证书放行逻辑。**网络状态通知、输入法及全部外设尚未对齐。**
 
 ## 实现与来源

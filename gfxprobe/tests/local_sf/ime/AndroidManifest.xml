@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.androidcontainer.ime">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="28" />
+    <application android:label="容器输入桥" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+        <service android:name=".BridgeIme" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/method" />
+        </service>
+    </application>
+</manifest>

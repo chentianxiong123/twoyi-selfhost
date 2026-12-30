@@ -1,6 +1,6 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2026-12-30 当前主线：原版浏览器真实外网已通。** 新增自研宿主DNS桥，WebMonkey v04.13.02 / 客体WebView109已打开真实HTTP与HTTPS、两个独立域名；不存在域名正常显示ERR_NAME_NOT_RESOLVED。最终HTTP轮4context/HWC44帧；HTTPS IANA、负例与最终HTTP各轮18客体PID全回收。前轮已通网页CSS/文字、JavaScript、Canvas、链接、BACK和滚动。**下一步是标准InputConnection/客体IME文本输入与真实网络状态；通道19、网络切换、音频/相机等仍缺。** DNS传输有期限，宿主libc解析仍遵循系统resolver超时。手机只写自家/data，不改loader/假根，不需要Debian。Framework/ART/定制libc/socket Binder仍依赖兼容镜像，多进程不等于独立Linux安全隔离。见[外网结果、功能边界与复跑](../docs/2026-12-30-m5-browser-network.md)及[网页图形里程碑](../docs/2026-12-30-m5-browser.md)。以下默认静态探针和历史阶段各有自己的范围。
+**2026-12-30 当前主线：浏览器中文输入已通，下一轮补全系统桌面。** 手机现用中文键盘经自研InputConnection/标准客体IME进入原版WebMonkey/WebView109；最终19项检查、26条DOM事件通过，含组合输入、emoji删除、选区、旧焦点拒绝、4500字符和跨4096周边快照选区。HWC84帧/主codec50帧，19客体PID全回收。此前真实HTTP/HTTPS和基本HOME/应用启动返回已通。**下一步集中SystemServer HWUI、SystemUI、导航/通知/最近任务及启动稳定性；网络状态、下载与媒体仍缺。** 密码路径未专测、富文本等未覆盖。手机只写自家/data，不用su、不改loader/假根，无需Debian。Framework/ART/定制libc/socket Binder仍依赖兼容镜像，共享LinuxUID。见[输入实现、验收与复跑](../docs/2026-12-30-m5-browser-input.md)、[外网结果](../docs/2026-12-30-m5-browser-network.md)及[基本桌面](../docs/2026-12-29-m5-system-desktop.md)。以下默认静态探针和历史阶段各有自己的范围。
 
 默认 APK 在手机普通应用域中，用自研 loader 启动静态 Bionic guest。它不含两仪镜像动态库，不需要私有图形服务、虚拟 Binder 或电脑中继。宿主在 fork 后分配 4 个 AHardwareBuffer，通过 SCM_RIGHTS 借给自研 gralloc。guest 提供两套着色器、顶点、uniform 和绘制命令，宿主 Adreno 直接画到 480×800 底层和 256×128 上层各自的双缓冲。启动时检查线性布局，逐帧渲染无需 CPU 填图或读回。
 

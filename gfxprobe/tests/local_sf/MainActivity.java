@@ -10,7 +10,7 @@ import java.util.zip.ZipFile;
 /** A replaceable display and input endpoint for a single guest session. */
 public final class MainActivity extends Activity implements SurfaceHolder.Callback {
     private GuestSession session;
-    private SurfaceView view;
+    private GuestInputView view;
     private android.widget.TextView loading;
     private boolean activity;
     private long generation;
@@ -41,12 +41,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         if (system || !live || getIntent().getBooleanExtra("verify",false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         session = (GuestSession)getLastNonConfigurationInstance();
         if (session == null) session = new GuestSession(this, live, activity, bundled);
-        view = new SurfaceView(this) {
-            @Override protected void onMeasure(int width, int height) {
-                int w = Math.min(MeasureSpec.getSize(width), MeasureSpec.getSize(height) * 3 / 5);
-                setMeasuredDimension(w, w * 5 / 3);
-            }
-        };
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        view = new GuestInputView(this, session);
         view.setOnTouchListener(session::touch);
         FrameLayout frame = new FrameLayout(this);
         frame.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -73,6 +69,10 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
 
     @Override public Object onRetainNonConfigurationInstance() { return session; }
+    @Override protected void onPause() {
+        if (session != null) session.suspendIme(this);
+        super.onPause();
+    }
 
     @Override protected void onDestroy() {
         if (session != null) session.unbind(this, isChangingConfigurations());

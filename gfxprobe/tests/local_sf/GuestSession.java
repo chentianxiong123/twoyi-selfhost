@@ -12,6 +12,7 @@ import java.nio.file.*;
 import java.util.ArrayDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.*;
+import io.androidcontainer.input.ImeProtocol;
 
 /** The worker owns the guest and GPU resources. Only its current UI may replace the display. */
 final class GuestSession extends ContextWrapper {
@@ -30,6 +31,8 @@ final class GuestSession extends ContextWrapper {
     private boolean started, finished, success, firstFrame, verifyTouch, windowChanged, gestureActive;
     private volatile boolean closed;
     private int pointer = -1;
+    private int imeSerial;
+    private int[] imeState;
     private String viewport;
 
     GuestSession(MainActivity host, boolean live, boolean activity, boolean bundled) {
@@ -92,6 +95,9 @@ final class GuestSession extends ContextWrapper {
         view.getLocationOnScreen(xy);
         viewport = "viewport=" + xy[0] + "," + xy[1] + "," + view.getWidth() + "," + view.getHeight();
         start();
+        if (view instanceof GuestInputView && imeState != null) {
+            int[] state = imeState; ui.post(() -> { if (view == display) ((GuestInputView)view).receive(state); });
+        }
         return generation;
     }
 
@@ -99,12 +105,37 @@ final class GuestSession extends ContextWrapper {
         if (host != owner || generation != expected || display == null) return;
         display = null;
         windowChanged = true;
-        touches.clear();
+        touches.removeIf(p -> p.length == 3);
         // A DOWN already delivered to the guest must not survive losing input focus.
         if (gestureActive) touches.addLast(new int[]{MotionEvent.ACTION_CANCEL, 0, 0});
         pointer = -1;
         if (!activity && !system) closed = true;
         notifyAll();
+    }
+
+    synchronized int imeCommand(MainActivity host, int epoch, int op, int a, int b, int c, CharSequence text) {
+        if (host != owner || !system || closed || finished || display == null || imeState == null ||
+                imeState[2] != epoch || (imeState[10] & ImeProtocol.ACTIVE) == 0 || touches.size() >= 128) return 0;
+        int[] p = ImeProtocol.packet(op, epoch, ++imeSerial, a, b, text); p[6] = c;
+        touches.addLast(p); notifyAll(); return imeSerial;
+    }
+    synchronized void suspendIme(MainActivity host) {
+        if (host != owner) return;
+        if (imeState != null && (imeState[10] & ImeProtocol.ACTIVE) != 0 && !closed && !finished) {
+            touches.addLast(ImeProtocol.packet(ImeProtocol.FINISH, imeState[2], ++imeSerial, 0, 0, null));
+            touches.addLast(ImeProtocol.packet(ImeProtocol.HIDE, imeState[2], ++imeSerial, 0, 0, null));
+        }
+        if (display instanceof GuestInputView) ((GuestInputView)display).releaseInput();
+    }
+    // Render-thread callback. Text is not written to any session journal or log.
+    private synchronized void imeState(int[] state) {
+        if (!ImeProtocol.valid(state, true) || closed || finished) return;
+        if (imeState != null && (state[2] < imeState[2] ||
+                (state[2] == imeState[2] && state[3] < imeState[3]))) return;
+        imeState = state;
+        SurfaceView target = display;
+        ui.post(() -> { if (target != null && target == display && !closed && !finished)
+            ((GuestInputView)target).receive(state); });
     }
 
     // Called only on the render thread. Coalesce rapid replacements before consuming
@@ -140,8 +171,8 @@ final class GuestSession extends ContextWrapper {
         // Keep transitions, but collapse high-frequency move samples between frames.
         if (action == MotionEvent.ACTION_MOVE && !touches.isEmpty() &&
                 touches.getLast()[0] == MotionEvent.ACTION_MOVE) touches.removeLast();
-        if (touches.size() >= 32) {
-            touches.clear();
+        if (touches.size() >= 128) {
+            touches.removeIf(p -> p.length == 3);
             action = MotionEvent.ACTION_CANCEL;
         }
         touches.addLast(new int[]{action, x, y});
@@ -176,7 +207,7 @@ final class GuestSession extends ContextWrapper {
         }
         if (closed && live) return new int[0];
         int[] event = touches.pollFirst();
-        if (event != null && event[0] != 4)
+        if (event != null && event.length == 3 && event[0] != 4)
             gestureActive = event[0] == MotionEvent.ACTION_DOWN || event[0] == MotionEvent.ACTION_MOVE;
         return event;
     }
@@ -223,6 +254,8 @@ final class GuestSession extends ContextWrapper {
 
     private synchronized void ended(boolean ok) {
         finished = true;
+        imeState = null; touches.clear();
+        if (display instanceof GuestInputView) ((GuestInputView)display).releaseInput();
         success = ok;
         if (owner != null && !closed) owner.ended(ok, firstFrame);
     }

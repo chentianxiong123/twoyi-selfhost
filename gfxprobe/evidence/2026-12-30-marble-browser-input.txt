@@ -1,0 +1,28 @@
+2026-12-30 / marble / Android13 / Adreno725
+Host: io.androidcontainer.localsf; untrusted_app; Linux UID10227.
+Guest: original WebMonkey v04.13.02 / WebView109, standard self-written bridge IME.
+No su; phone writes confined to the host application data.
+
+Normal activity session, separate from instrumentation:
+  Real phone keyboard pinyin nihao -> candidate 你好 -> guest input / DOM first=你好.
+  Screenshot: 2026-12-30-marble-browser-input.webp
+
+Final instrumentation:
+  INSTRUMENTATION_RESULT: result=PASS host InputConnection to guest WebView; checks=19
+  INSTRUMENTATION_CODE: -1
+  Independent DOM events: 26
+  Chinese compose/commit, emoji/codepoint delete, UTF16 delete, selection/region: PASS
+  Focus change and stale InputConnection rejection: PASS
+  4500 characters / bounded 4096 snapshot / absolute selection outside snapshot: PASS
+  Final first=中文; second=第二框
+  HWC frames=84; main codec frames=50; three codec connections closed ok=1
+  Guest registered PIDs=19; all reaped
+  Runtime app-domain check: PASS
+  No guest FATAL EXCEPTION / ContainerInput failure / journal codec rejection
+  Total check duration=56.3 seconds (not a cold-start benchmark).
+
+Local packet validation under ASan/UBSan: IME bounded packet checks passed.
+Raw files: gfxprobe/out/local/ime-20261230/{summary.json,instrumentation.txt,
+  app-domain.txt,dom-events.json,guest.log,input.log,presents.log,zygote.log,final.png}
+Earlier basic-check/: 15 assertions, 22 DOM events, 19 PIDs reaped; not final-run counts.
+Password and rich-content paths are not included in the verified scope.
