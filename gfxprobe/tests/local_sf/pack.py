@@ -30,6 +30,9 @@ SEEDS += ['system/lib64/' + name + '.so' for name in
 LIBS = ['system/lib64/', 'vendor/lib64/', 'apex/com.android.vndk.v33/lib64/',
         'apex/com.android.i18n/lib64/', 'apex/com.android.runtime/lib64/bionic/']
 files = {'system/bin/servicemanager': OUT / 'sf-registry',
+         'system/lib64/libcontainer_binder.so': OUT / 'binder/ndk/libcontainer_binder.so',
+         'vendor/lib64/libcontainer_binder.so': OUT / 'binder/ndk/libcontainer_binder.so',
+         'system/etc/licenses/LICENSE.container-binder': OUT / 'binder/generated/LICENSE.wayondroid',
          'vendor/lib64/hw/gralloc.default.so': OUT / 'gralloc.window.so',
          'vendor/lib64/hw/hwcomposer.default.so': OUT / 'hwcomposer.hidl.so',
          'vendor/lib64/egl/libGLES_container.so': OUT / 'libGLES_container.so',
@@ -121,8 +124,33 @@ for path in SEEDS:
     if not include(path) and not (path.startswith('system/lib64/') and
                                   any(include(d + Path(path).name) for d in LIBS)):
         raise SystemExit('missing ' + path)
+# Interpose only the packaged executable copies, before libbinder/libhidlbase.
+# DNS stays second in app_process; both DSOs are DF_1_GLOBAL. No reference input changes.
+for path, original in list(files.items()):
+    if not (path.startswith(('system/bin/', 'vendor/bin/')) or path in ('data/sf-scene', 'data/container-zygote')):
+        continue
+    with original.open('rb') as stream:
+        if stream.read(4) != b'\x7fELF':
+            continue
+    # The ELF interpreter is itself an entry in system/bin, but must remain
+    # dependency-free. Only dynamically interpreted guest programs get hooks.
+    program_headers = subprocess.check_output(['readelf', '-lW', str(original)], text=True)
+    if 'INTERP' not in program_headers:
+        continue
+    patched = OUT / 'binder/entries' / path
+    patched.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(original, patched)
+    needed = subprocess.check_output(['patchelf', '--print-needed', str(patched)], text=True).splitlines()
+    if not needed or needed[0] != 'libcontainer_binder.so':
+        subprocess.run(['patchelf', '--remove-needed', 'libcontainer_binder.so', str(patched)], check=True)
+        subprocess.run(['patchelf', '--add-needed', 'libcontainer_binder.so', str(patched)], check=True)
+        needed = subprocess.check_output(['patchelf', '--print-needed', str(patched)], text=True).splitlines()
+    if needed[:1] != ['libcontainer_binder.so'] or (system and path == 'system/bin/app_process64' and
+                                                   needed[1:2] != ['libcontainer_dns.so']):
+        raise SystemExit('incorrect guest transport dependency order: ' + path)
+    files[path] = patched
 # Keep the system and vendor namespace variants distinct, including VNDK.
-seen = {path for path in files.values() if path.suffix == '.apk'}
+seen = {path for path in files.values() if path.suffix == '.apk' or path.name == 'LICENSE.wayondroid'}
 while pending := set(files.values()) - seen:
     for src in pending:
         seen.add(src)

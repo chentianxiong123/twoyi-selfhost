@@ -1,0 +1,5 @@
+LIBBINDER {
+    global: virtual_binder_*; hw_virtual_binder_*; container_binder_*;
+    local: *;
+};
+LIBC { global: close; };

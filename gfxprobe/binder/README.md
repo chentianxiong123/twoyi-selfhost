@@ -1,0 +1,41 @@
+# Android 13 客体 Binder / HIDL 传输
+
+系统桌面和 `SystemBoot` 默认使用 `libcontainer_binder.so`。库只进入客体，宿主
+APK 不链接它。自研 Registry 在自己的工作线程中启动一个 broker，分别服务
+`binder`、`hwbinder`、`vndbinder` 三个上下文。目录 `/dev/container-binder`
+位于容器私有根下。这里没有使用手机内核 Binder 代办客体事务。
+
+## 来源与边界
+
+[Wayondroid / tawcroot](https://github.com/yoro1836/wayondroid/tree/99f64b19a62500f03ee3b82175fe06ebcf54299c/tawcroot)
+的 MIT 用户态 Binder 提供 BC/BR 事务、引用、死亡通知、FD 和共享内存等核心实现。
+`build.py` 固定提交和五个文件的 SHA-256，只取客户端、broker、两个头文件和许可。
+不取其镜像、启动器、根目录实现或图形栈。生成文件在 `out/binder/generated/`，
+打包保留 `system/etc/licenses/LICENSE.container-binder`。本项目负责 ABI 适配、
+启动与回退、身份映射、打包和回归。上游没有实现内核优先级继承、冻结、oneway
+滥发检测和异步空间记账。共享宿主 Linux UID，不提供独立的内核隔离。
+
+`guest.c` 接管镜像 `virtual_binder_*` / `hw_virtual_binder_*` 入口，仍需镜像的
+上层 `libbinder`、`libhidlbase`、`hwservicemanager` 等。普通 Binder 依据
+`SO_PEERCRED` 和启动器 PID/启动时间表解析已登记的客体 UID；未登记者保留
+Linux UID。HIDL 保留经校验的同应用 Linux UID，匹配当前 HSM 的发布/查询规则。
+HSM 必须在 hwbinder 上完成一次握手才报告启动成功。`AC_BINDER_DIR` 只对本机
+测试有效。回退模式通过 `RTLD_NEXT` 使用原入口，新模式失败不静默回退。
+
+## 在 gfxprobe 目录构建
+
+```sh
+python3 binder/build.py all
+python3 binder/test.py
+python3 binder/test.py --hidl
+python3 binder/build.py host --sanitize
+python3 binder/test.py --sanitize
+python3 binder/test.py --sanitize --hidl
+```
+
+缺省从本地参考目录或固定 GitHub raw URL 取输入，也可传 `--source /path/to/tawcroot`。
+缓存：`~/.cache/android-container/binder/<commit>/`。本机需要 Linux Binder UAPI
+头文件，无需驱动；Android 使用 NDK 28.2、arm64 API 33。ASan/UBSan 排除
+alignment 检查。三进程测试使用真实的 `BINDER_WRITE_READ` 命令，分别检查
+两域发送 UID、同步返回、双向 FD、远端对象、PTR/FDA、oneway、死亡和 EFAULT。
+服务注册、权限和实际显示由[真机回归](../../docs/2026-12-30-m5-public-binder.md)检查。

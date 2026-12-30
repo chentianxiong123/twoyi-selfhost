@@ -68,7 +68,7 @@ typedef struct {
     GuestIdentities *identities;
     const char *root;
     char boot[4096], server[4096], standalone[4096], classpath[4096];
-    bool system, native_dns;
+    bool system, native_dns, native_binder;
     int system_seconds;
     void *properties;
     JNIEnv *env;
@@ -79,7 +79,7 @@ typedef struct {
     unsigned sampled, input_seq, panel_imports, frame_slots, full_panels;
     unsigned offscreen_slot, offscreen_texture;
     int leases[WINDOW_COUNT];
-    unsigned retired, spills;
+    unsigned retired, spills, peak_windows;
     int px, py;
     RegisteredBuffer pool[POOL_SIZE], inputs[WINDOW_COUNT];
     AHardwareBuffer *windows[WINDOW_COUNT];
@@ -126,7 +126,8 @@ static bool spawn(Run *r, int role) {
                    "ANDROID_STORAGE=/storage", "EXTERNAL_STORAGE=/sdcard", "TZ=UTC",
                    r->system && (java || role == SM) ? identity : NULL, role == ZYGOTE ? zygote : NULL,
                    r->system && !r->system_seconds && role == SCENE ? "AC_SYSTEM_UI=1" : NULL,
-                   r->native_dns ? "AC_DNS_NATIVE=1" : NULL, NULL};
+                   r->native_dns ? "AC_DNS_NATIVE=1" : NULL,
+                   r->native_binder ? "AC_BINDER_NATIVE=1" : NULL, NULL};
     // Each role needs a different subset. A missing channel is not the end of envp.
     size_t used = 0;
     for (size_t i = 0; i < sizeof(env)/sizeof(*env); ++i) if (env[i] && env[i][0]) env[used++] = env[i];
@@ -247,6 +248,8 @@ static void drop_window(Run *r, unsigned i) {
 
 // Never reuse a slot on allocator free alone. HIDL, BLAST and EGL may
 // independently retain the writer. Also pin sampled inputs through POST.
+_Static_assert(WINDOW_COUNT <= 32 && WINDOW_FIRST + WINDOW_COUNT <= BITMAP_FIRST,
+               "window indices must fit the frame bitset and not overlap bitmaps");
 static bool retire_windows(Run *r) {
     for (unsigned i=0;i<WINDOW_COUNT;++i) {
         if (r->leases[i]<0 || (r->frame_slots & (1u<<i)) ||
@@ -337,7 +340,10 @@ static bool loan(Run *r) {
         size_t estimate=(size_t)request.info.width*request.info.height*4;
         if (i == WINDOW_COUNT || estimate>budget-r->window_bytes) {
             if (!r->apk && !r->system) return false;
-            ++r->spills;
+            if (++r->spills <= 8) dprintf(r->journal,
+                "window pool full size=%ux%u gpu=%u retained=%zu slots=%u limit=%u\n",
+                request.info.width,request.info.height,request.action,r->window_bytes,
+                r->allocated-r->retired,(unsigned)WINDOW_COUNT);
             reply.type = ALLOC_PANEL;
             return send_packet(channel,&reply,NULL,0);
         }
@@ -345,7 +351,6 @@ static bool loan(Run *r) {
         if (pipe2(lease,O_CLOEXEC)) return false;
         r->leases[i] = lease[0];
         writer = lease[1];
-        ++r->allocated;
         AHardwareBuffer_Desc desc = {.width=request.info.width,.height=request.info.height,.layers=1,
             .format=request.info.format == FORMAT_RGBX8888 ? AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM :
                     AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
@@ -372,6 +377,12 @@ static bool loan(Run *r) {
             return send_packet(channel,&reply,NULL,0);
         }
         r->window_bytes+=bytes;
+        ++r->allocated;
+        if (r->allocated-r->retired>r->peak_windows) {
+            r->peak_windows=r->allocated-r->retired;
+            dprintf(r->journal,"window peak=%u size=%ux%u retained=%zu\n",
+                    r->peak_windows,desc.width,desc.height,r->window_bytes);
+        }
         reply.type = BUFFER;
     } else if (request.type == ALLOC_TARGET && r->targets < SLOT_COUNT) {
         unsigned i = r->targets++;
@@ -783,6 +794,8 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
     REQUIRE(r.journal>=0 && (!live || sketch));
     if (system) {
         r.native_dns=!faccessat(r.dir,"data/native-dns",F_OK,0);
+        r.native_binder=!faccessat(r.dir,"data/native-binder",F_OK,0);
+        dprintf(r.journal,"binder transport=%s\n",r.native_binder ? "public-userspace-v1" : "compatibility");
         r.dns=r.native_dns ? host_dns_open_native(r.journal,r.identities) : host_dns_open(r.journal,r.identities);
         REQUIRE(r.dns);
         dprintf(r.journal,"dns transport=%s legacy-listener=%d\n",r.native_dns ? "container-v1" : "twoyi-channel2",!r.native_dns);

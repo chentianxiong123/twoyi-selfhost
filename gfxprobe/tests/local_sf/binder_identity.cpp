@@ -65,6 +65,8 @@ void discardRights(msghdr *message) {
 }
 }
 
+extern "C" void container_binder_set_identity(int (*)(int, int)) __attribute__((weak));
+
 bool binder_identity_init() {
     const char *value = getenv("AC_IDENTITY_FD");
     if (!value) return true; // Graphics-only sessions keep their original UID.
@@ -74,7 +76,9 @@ bool binder_identity_init() {
     unsetenv("AC_IDENTITY_FD");
     if (area == MAP_FAILED) return false;
     identities = static_cast<const GuestIdentities *>(area);
-    return identities->magic == GUEST_IDENTITY_MAGIC;
+    if (identities->magic != GUEST_IDENTITY_MAGIC) return false;
+    if (container_binder_set_identity) container_binder_set_identity(binder_guest_uid);
+    return true;
 }
 
 int binder_guest_uid(pid_t pid, int fallback) {

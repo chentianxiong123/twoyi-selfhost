@@ -11,7 +11,9 @@ enum { SLOT_COUNT = 2, WIDTH = 480, HEIGHT = 800, FRAME_COUNT = 180, FORMAT_RGBA
 static inline bool window_format(uint32_t f) { return f == FORMAT_RGBA8888 || f == FORMAT_RGBX8888; }
 enum { OVERLAY_W = 256, OVERLAY_H = 128, POOL_SIZE = 2 * SLOT_COUNT, MAX_FDS = 4 };
 // Local SF window inputs never overlap display targets or overlay slots.
-enum { WINDOW_FIRST = POOL_SIZE, WINDOW_COUNT = 24 };
+// Desktop, WebView and a transient SystemUI Toast can hold more than 24
+// simultaneous leases. The host still enforces its independent 64 MiB cap.
+enum { WINDOW_FIRST = POOL_SIZE, WINDOW_COUNT = 32 };
 static inline bool window_slot(uint32_t slot) { return slot - WINDOW_FIRST < WINDOW_COUNT; }
 // Sampled hardware bitmaps are independent of BufferQueue/window loans.
 // Permit full-resolution photos; the allocator separately enforces its 64 MiB

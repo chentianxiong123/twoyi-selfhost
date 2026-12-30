@@ -27,6 +27,7 @@ public final class GuestFilesTest {
             write(root, "data/bootstrap.jar", "old bootstrap");
             write(root, "data/app-hwui", "old choice");
             write(root, "data/native-dns", "old resolver choice");
+            write(root, "data/native-binder", "old Binder choice");
             write(root, "data/launch-package", "old target");
             write(root, "data/launch-url", "https://old.example/");
             Files.createSymbolicLink(root.resolve("data/import"), outside);
@@ -36,7 +37,7 @@ public final class GuestFilesTest {
             check(Files.readString(root.resolve("data/system/packages.xml")).equals("package state"), "lost PMS state");
             check(Files.exists(root.resolve("storage/emulated/0/Pictures/user.png")), "lost shared storage");
             check(!Files.exists(root.resolve("system/runtime")), "stale runtime");
-            for (String name : new String[]{"data/bootstrap.jar", "data/app-hwui", "data/native-dns", "data/launch-package",
+            for (String name : new String[]{"data/bootstrap.jar", "data/app-hwui", "data/native-dns", "data/native-binder", "data/launch-package",
                     "data/launch-url", "data/import", "runtime-link"})
                 check(!Files.exists(root.resolve(name), LinkOption.NOFOLLOW_LINKS), "stale input: " + name);
             check(Files.readString(outside.resolve("keep")).equals("untouched"), "followed deletion symlink");

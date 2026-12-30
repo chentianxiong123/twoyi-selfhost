@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Run the public broker with two separate Binder UAPI consumers."""
+import os
+import argparse
+from pathlib import Path
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+parser = argparse.ArgumentParser(__doc__)
+parser.add_argument('--sanitize', action='store_true')
+parser.add_argument('--hidl', action='store_true')
+args = parser.parse_args()
+OUT = HERE.parent / ('out/binder/host-asan' if args.sanitize else 'out/binder/host')
+subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-include', 'stddef.h',
+                str(HERE / 'transport_test.c'), '-L' + str(OUT), '-lcontainer_binder',
+                '-Wl,-rpath,' + str(OUT), '-o', str(OUT / 'transport-test')] +
+               (['-fsanitize=address,undefined', '-fno-sanitize=alignment', '-fno-sanitize-recover=all']
+                if args.sanitize else []), check=True)
+with tempfile.TemporaryDirectory(prefix='acbinder-') as directory:
+    env = dict(os.environ, AC_BINDER_NATIVE='1', AC_BINDER_DIR=directory)
+    env['AC_BINDER_TEST_DEVICE'] = '/dev/hwbinder' if args.hidl else '/dev/vbinder'
+    peers = []
+    try:
+        for role in ('broker', 'server'):
+            process = subprocess.Popen([str(OUT / 'transport-test'), role], env=env,
+                                       stdout=subprocess.PIPE, text=True)
+            peers.append(process)
+            if process.stdout.readline().strip() != 'READY':
+                raise RuntimeError(role + ' did not become ready')
+        subprocess.run([str(OUT / 'transport-test'), 'client'], env=env, check=True, timeout=25)
+        if peers[1].wait(timeout=5) != 0:
+            raise RuntimeError('server failed')
+    finally:
+        for process in reversed(peers):
+            if process.poll() is None:
+                process.terminate()
+            process.wait(timeout=5)
