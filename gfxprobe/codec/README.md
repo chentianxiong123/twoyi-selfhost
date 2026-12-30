@@ -4,6 +4,8 @@
 
 2026-12-29 已完成 Android arm64 链接、本机真实像素往返，以及 **marble 真机原版 Fossify 的 HWUI 首帧、菜单、设置、`7+8=15`、BACK 和退出回收**。应用 codec 完成 188 帧 / 20,952 个 GLES 包；14 个客体 PID 全部回收。见 [HWUI 里程碑](../../docs/2026-12-29-m5-hwui.md)。默认入口继续软件 Canvas，HWUI 显式开启。
 
+2026-12-30 已通过原版 Material Files 1.7.5 的 **30 张硬件图片缩略图与连续滚动**：上传 context 经 `GL_TEXTURE_2D` 写入登记 AHB，渲染 context 经 `GL_TEXTURE_EXTERNAL_OES` 读取同一 backing，真实 HWUI/SF 上屏。新增受限 EGLImage 桥和同步完成的 KHR fence；后台恢复与书签跨冷启动保留也已验证。修改后的 Fossify 全轮、180 帧固定窗口/触控和本机 codec/协议回归全部通过。首页可保存 HWUI 试用选择；默认仍为软件 Canvas。见 [场景与图片里程碑](../../docs/2026-12-30-m5-scene-persistence.md)。
+
 ## 构建
 
 ```sh
@@ -56,11 +58,13 @@ gfxstream 可从 [固定 commit](https://github.com/google/gfxstream/tree/f2a035
 
 已接入的应用路径位于 `src/guest_egl.cpp` 与 `src/app_host.cpp`：
 
-1. 每 context 独立 encoder/state/decoder 与 TLS current，share context 共享 GLSharedGroup 和真实 host EGL share group。线程归属检查禁止同时 current。此次 Fossify 仅实际创建一个 GL context，多 context/跨线程路径尚未实测。
+1. 每 context 独立 encoder/state/decoder 与 TLS current，share context 共享 GLSharedGroup 和真实 host EGL share group。线程归属检查禁止同时 current。Fossify 使用一个 context；Material Files 已实测上传与渲染两个 context 的 EGLImage 共享存储，尚未全面覆盖任意跨线程 current/share group 组合。
 2. SO_PEERCRED + PID/starttime 认证控制连接，交接独立 SOCK_STREAM；窗口 bind 校验 BufferInfo、登记 backing 和 lease writer，并持独立 AHB/lease 引用。
 3. BufferQueue dequeue → 等待 acquire → 已登记 GPU AHB → host color FBO + stencil8 → 同步 codec finish/控制 ack → queue(-1)。framebuffer0 重映射保留 guest 查询语义；FLIP_V 随 buffer 交给 SF。
 4. SF 继续使用独立 `libGLES_sf.so`。薄 `libGLES_container.so` 选择 SF 或应用驱动；未重用两仪私有图形协议。
+5. texture-only 硬件位图有独立 128 槽 AHB 池，不占窗口槽；仅 RGBA/RGBX、至多 2048×2048，登记线性 backing 总预算 64MiB。句柄携带 dma-buf 与 lease writer；每次分配按 lease 关闭状态回收，会话结束清理。达到预算或槽位上限返回分配失败。
+6. `APP_GPU_IMAGE` 在控制通道传 BufferInfo、GL 对象名和两个 FD，宿主核对登记 backing 与 lease 身份，再对原生 EGLImage 绑定纹理存储。guest 指针不出进程；原 codec 的 raw EGLImage opcode 继续拒绝。公开 encoder 处理 external sampler 到 2D 的映射，宿主临时切换目标纹理后恢复原绑定。
 
-真机只公开 ES2，以及经真实宿主 ES3/扩展能力确认的 `GL_OES_rgb8_rgba8`。该格式扩展是 Skia 接受 RGBA8 窗口目标所需，不引入额外 opcode。本机测试仍故意使用空扩展集合。未开放应用 EGLImage、ES3、异步 native fence、damage/buffer age 等尚未完成的语义。
+真机公开 ES2、经宿主能力确认的 `GL_OES_rgb8_rgba8`，以及受限登记位图路径的 `GL_OES_EGL_image / GL_OES_EGL_image_external`。EGLImage 的 2D 上传与 external 采样已真机验证；renderbuffer 入口已接入但未单独验收。EGL 的 `KHR_fence_sync` 在真实 host glFinish 往返完成后才创建已 signaled 对象，为同步实现；不导出 native fence FD。本机 codec 测试仍故意使用空扩展集合。ES3、异步 native fence、任意 AHB/YUV、damage/buffer age 尚未支持，不将受限 RGBA 位图路径等同于完整扩展兼容。
 
 真机复跑：在 `gfxprobe/` 构建/投放当前 system ZIP 与宿主后运行 `python3 tests/local_sf/system_ui.py 192.168.31.124:5555 --fossify --hwui`。脚本核对实际显示、原 APK SHA、原应用 SQLite、输入、域/父进程与退出回收；只写手机 `/data`。

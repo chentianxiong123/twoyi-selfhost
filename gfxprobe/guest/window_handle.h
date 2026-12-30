@@ -15,5 +15,6 @@ static inline bool unpack_graphic_handle(const native_handle_t *h, ClientHandle 
     if (!h || h->version != 12 || (h->numFds != 1 && h->numFds != 2) || h->numInts != 5) return false;
     *out = (ClientHandle){.version=12, .num_fds=1, .num_ints=5, .fd=h->data[0]};
     memcpy(&out->info, h->data + h->numFds, sizeof(out->info));
-    return window_slot(out->info.slot) ? h->numFds == 2 && h->data[1] >= 0 : h->numFds == 1;
+    return window_slot(out->info.slot) || bitmap_slot(out->info.slot) ?
+        h->numFds == 2 && h->data[1] >= 0 : h->numFds == 1;
 }

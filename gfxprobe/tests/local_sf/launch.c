@@ -81,6 +81,13 @@ typedef struct {
     RegisteredBuffer pool[POOL_SIZE], inputs[WINDOW_COUNT];
     AHardwareBuffer *windows[WINDOW_COUNT];
     bool gpu_windows[WINDOW_COUNT];
+    struct {
+        AHardwareBuffer *buffer;
+        RegisteredBuffer registered;
+        int lease;
+        size_t bytes;
+    } bitmaps[BITMAP_COUNT];
+    size_t bitmap_bytes;
     unsigned targets, allocated, imports, used, last_imports;
 } Run;
 
@@ -244,12 +251,71 @@ static bool retire_windows(Run *r) {
     return true;
 }
 
+static bool loan_bitmap(Run *r, int channel, const Packet *request) {
+    if (!bitmap_size(request->info.width,request->info.height) ||
+            !window_format(request->info.format) || request->action) return false;
+    unsigned free_slot=BITMAP_COUNT;
+    for (unsigned i=0;i<BITMAP_COUNT;++i) {
+        if (r->bitmaps[i].buffer) {
+            struct pollfd p={.fd=r->bitmaps[i].lease};
+            if (TEMP_FAILURE_RETRY(poll(&p,1,0))<0 || (p.revents&(POLLERR|POLLNVAL))) return false;
+            if (p.revents&POLLHUP) {
+                app_codec_forget(app_render_codecs(r->app_render),BITMAP_FIRST+i);
+                AHardwareBuffer_release(r->bitmaps[i].buffer);
+                close(r->bitmaps[i].lease);
+                r->bitmap_bytes-=r->bitmaps[i].bytes;
+                r->bitmaps[i].buffer=NULL;
+            }
+        }
+        if (!r->bitmaps[i].buffer && free_slot==BITMAP_COUNT) free_slot=i;
+    }
+    Packet reply={.type=ALLOC_PANEL};
+    // Bound retained AHB memory as well as the number of descriptors.
+    const size_t budget=64u*1024u*1024u;
+    size_t estimate=(size_t)request->info.width*request->info.height*4;
+    if (free_slot==BITMAP_COUNT || estimate>budget-r->bitmap_bytes)
+        return send_packet(channel,&reply,NULL,0);
+    AHardwareBuffer_Desc desc={.width=request->info.width,.height=request->info.height,.layers=1,
+        .format=request->info.format,
+        .usage=AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+               AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER};
+    AHardwareBuffer *buffer=NULL;
+    int lease[2]={-1,-1}, fd=-1;
+    RegisteredBuffer registered={.info={BITMAP_FIRST+free_slot,desc.width,desc.height,0,desc.format}};
+    bool ok=!AHardwareBuffer_allocate(&desc,&buffer);
+    if (ok) fd=export_linear_buffer(buffer,&registered.info);
+    size_t bytes=(size_t)registered.info.stride*desc.height*4;
+    ok=ok && fd>=0 && bytes<=budget-r->bitmap_bytes && !fstat(fd,&registered.identity) &&
+        !pipe2(lease,O_CLOEXEC) &&
+        app_codec_publish(app_render_codecs(r->app_render),buffer,&registered,lease[1]);
+    if (ok) {
+        r->bitmaps[free_slot].buffer=buffer;
+        r->bitmaps[free_slot].registered=registered;
+        r->bitmaps[free_slot].lease=lease[0];
+        r->bitmaps[free_slot].bytes=bytes;
+        r->bitmap_bytes+=bytes;
+        reply.type=BUFFER; reply.info=registered.info;
+        int rights[]={fd,lease[1]};
+        ok=send_packet(channel,&reply,rights,2);
+        dprintf(r->journal,"bitmap loan slot=%u size=%ux%u bytes=%zu retained=%zu\n",
+            registered.info.slot,desc.width,desc.height,bytes,r->bitmap_bytes);
+    } else {
+        if (buffer) AHardwareBuffer_release(buffer);
+        if (lease[0]>=0) close(lease[0]);
+        ok=send_packet(channel,&reply,NULL,0);
+    }
+    if (fd>=0) close(fd);
+    if (lease[1]>=0) close(lease[1]);
+    return ok;
+}
+
 static bool loan(Run *r) {
     int channel = r->pair[ALLOC][0], fds[MAX_FDS];
     Packet request, reply = {0};
     int count = receive_packet(channel,&request,fds);
     for (int i=0; i<count; ++i) close(fds[i]);
     if (count != 0) return false;
+    if (request.type==ALLOC_BITMAP) return loan_bitmap(r,channel,&request);
     int fd;
     RegisteredBuffer *slot;
     int writer = -1;
@@ -715,6 +781,10 @@ done:
     if (r.root) (*env)->ReleaseStringUTFChars(env,root,r.root);
     local_render_close();
     for (unsigned i=0;i<WINDOW_COUNT;++i) drop_window(&r,i);
+    for (unsigned i=0;i<BITMAP_COUNT;++i) if (r.bitmaps[i].buffer) {
+        close(r.bitmaps[i].lease);
+        AHardwareBuffer_release(r.bitmaps[i].buffer);
+    }
     direct_close(display);
     return ok;
 }

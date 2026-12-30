@@ -24,7 +24,9 @@
 
 [真实系统桌面里程碑](../docs/2026-12-29-m5-system-desktop.md) · [此前标准 Activity 阶段](../docs/2026-12-26-m5-standard-activity.md)。手机主线只安装 `io.androidcontainer.localsf`。本页其他 APK 为历史验证工具。
 
-**2026-12-30 当前变化**：首页可选择“硬件加速（试用）”；普通系统会话保留 `files/b` 下的客体数据和共享存储，同字节 APK 复用 PMS 安装。自动回归与无界面仪器改用独立、每次清理的 `files/b-test`。Material Files 1.7.5 已实际启动主窗口、弹窗和真实 PermissionController 权限窗口，推动修正系统场景的源像素假设、SF 离屏 AHB 绘制及 HWC 缓存判断。图片列表/滚动/多窗口/后台恢复及应用内数据跨冷启动仍待完整验收。详见[本轮结果和待验边界](../docs/2026-12-30-m5-scene-persistence.md)。以下 12-29 记录保留当时的统计。
+**2026-12-30 当前检查点**：原版 Material Files 1.7.5 已在真实系统/HWUI 路径显示 30 张硬件图片缩略图并连续滚动；上传 context 写 AHB、渲染 context 经 EGLImage external 采样，累计呈现 443 帧。主窗口、Dialog 与菜单、后台恢复同一 guest PID/starttime 且画面一致、应用书签跨完整安装/冷启动保留均已验收。首页 HWUI 开关点击和偏好保存通过。修改后的 Fossify HWUI 全轮、180 帧窗口/触控、本机正常/37 字节分片 codec 与协议负例均通过。单图查看仍受缺少客体“所有文件访问权限”设置页阻挡；阶段550偶发失败未定位。详见[本轮结果和待验边界](../docs/2026-12-30-m5-scene-persistence.md)。
+
+普通系统会话保留 `files/b` 下的客体 data/storage，同字节 APK 复用 PMS 安装；自动回归与无界面仪器使用独立、每次清理的 `files/b-test`。硬件位图独立于窗口 AHB 槽，受格式、尺寸和 64MiB 登记 backing 预算约束；图形桥不依赖两仪私有图形服务，Framework/ART/socket Binder 仍来自兼容镜像。以下 12-29 记录保留当时统计，当前状态以本段及上述场景文档为准。
 
 ### Android 13 真实系统桌面与输入（2026-12-29）
 
@@ -34,9 +36,9 @@
 
 **后续 HWUI 已打通同一原版 Fossify 场景**：公开 gfxstream GL2Encoder/client state/shared group 与自研 EGL/window/AHB 桥接后，真实 HWUI 主界面、菜单、设置、`7+8=15`、BACK 和退出回收通过。应用 codec 完成 188 帧 / 20,952 个 GLES 包，SF/HWC 呈现 282 帧，19 条输入全部 accepted，14 个客体 PID 全部回收。窗口方向正确，全屏像素仍逐一校验。见 [HWUI 里程碑](../docs/2026-12-29-m5-hwui.md)、[真机记录](evidence/2026-12-29-marble-hwui.txt)和 [codec 构建](codec/README.md)。
 
-HWUI 可在首页勾选“硬件加速（试用）”，默认仍为软件 Canvas；开发参数 `--ez hwui true` 可覆盖选择。完整复跑为 `python3 tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify --hwui`，使用独立 `b-test`。应用侧当前开放 ES2 + 宿主确认的 RGB8/RGBA8，SystemServer HWUI、应用 EGLImage、ES3 和异步 native fence 尚未验收；不依赖两仪私有图形服务。
+HWUI 可在首页勾选“硬件加速（试用）”，默认仍为软件 Canvas；开发参数 `--ez hwui true` 可覆盖选择。完整复跑为 `python3 tests/local_sf/system_ui.py 192.168.31.124:5555 --staged --fossify --hwui`，使用独立 `b-test`。应用侧当前开放 ES2 + 宿主确认的 RGB8/RGBA8，12-30 新增受限登记 RGBA/RGBX 位图 EGLImage 与同步 KHR fence；SystemServer HWUI、ES3 和异步 native fence 尚未支持，不依赖两仪私有图形服务。
 
-这条入口沿用同一个宿主 APK。自研 Bootstrap 启动原镜像 SystemServer，自研 container-zygote 以真正的 ART Zygote 模式接入原版 ZygoteServer 命令循环；客体 SF、三个图形 HAL、两个服务管理器和独立 Binder 客户端同跑，共九个直接子进程，应用由客体 Zygote 继续派生。入口使用 `files/b` 临时目录和单独的 `local-system.zip`，每次重建该目录；原图形专用应用列表使用 `files/r`。投放系统 ZIP 后，从宿主首页点“启动 Android 桌面”；可见模式没有固定运行期限，通过“退出容器”结束。无界面仪器入口仍保留作有界观察，两种入口使用前均应先退出原会话。
+这条入口沿用同一个宿主 APK。自研 Bootstrap 启动原镜像 SystemServer，自研 container-zygote 以真正的 ART Zygote 模式接入原版 ZygoteServer 命令循环；客体 SF、三个图形 HAL、两个服务管理器和独立 Binder 客户端同跑，共九个直接子进程，应用由客体 Zygote 继续派生。入口使用 `files/b` 和单独的 `local-system.zip`，12-30 起刷新 runtime 并保留客体 data/storage；原图形专用应用列表使用 `files/r`。投放系统 ZIP 后，从宿主首页点“启动 Android 桌面”；可见模式没有固定运行期限，通过“退出容器”结束。无界面仪器入口仍保留作有界观察，两种入口使用前均应先退出原会话。
 
 输入桥等待客体启动完成并同步 WMS 输入窗口，宿主同时确认实际呈现后才移除启动遮罩。当前关闭客体任务快照与转场特效：Android 13 的边缘扩展转场调用 SystemServer 的 `lockHardwareCanvas`，尚缺独立 HWUI 通道。框架、JAR 和目标 APK 没有为此改写；基本启动、窗口、输入和返回继续经过真实系统服务。可见会话仅持有客体亮屏锁与宿主 Activity 亮屏标志，不修改手机设置。宿主对 READ_PIXELS 的拒绝保留，最终交互无需读回构图。
 

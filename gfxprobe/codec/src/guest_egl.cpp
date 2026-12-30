@@ -14,6 +14,7 @@
 #include "gfxstream/guest/ChecksumCalculator.h"
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <poll.h>
 #include <stdio.h>
@@ -58,12 +59,20 @@ struct Surface {
     Context *owner=nullptr;
     int width=1,height=1;
 };
+struct Image {
+    ClientHandle handle{};
+    int lease=-1;
+    ~Image() { if (handle.fd>=0) close(handle.fd); if (lease>=0) close(lease); }
+};
 std::recursive_mutex mutex;
 std::set<Context *> contexts;
 std::set<Surface *> surfaces;
+std::set<Image *> images;
+std::set<char *> syncs;
 std::map<EGLint,EGLint> config_attrs;
 thread_local Context *current=nullptr;
 bool initialized=false;
+bool image_capable=false;
 EGLBoolean bad(EGLint e) { error=e; return EGL_FALSE; }
 bool valid(EGLDisplay d) { if (d!=&display_handle) return bad(EGL_BAD_DISPLAY); return true; }
 gl2_client_context_t *accessor() { return current ? current->encoder.get() : nullptr; }
@@ -108,6 +117,27 @@ bool control(Context *c, unsigned op) {
     if (!barrier(c)) return false;
     RenderMessage m{}; m.op=op;
     return rpc(c->control,m);
+}
+void image_target(void *self, GLenum target, GLeglImageOES opaque) {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    auto *encoder=static_cast<GL2Encoder *>(self);
+    auto *image=static_cast<Image *>(opaque);
+    if (!current || current->encoder.get()!=encoder || !images.count(image)) {
+        encoder->setError(GL_INVALID_VALUE); return;
+    }
+    if (target!=GL_TEXTURE_2D && target!=GL_TEXTURE_EXTERNAL_OES && target!=GL_RENDERBUFFER) {
+        encoder->setError(GL_INVALID_ENUM); return;
+    }
+    GLuint name=target==GL_RENDERBUFFER ? current->state.boundRenderbuffer() : current->state.getBoundTexture(target);
+    if (!name) { encoder->setError(GL_INVALID_OPERATION); return; }
+    RenderMessage m{}; m.op=APP_GPU_IMAGE; m.a[0]=target; m.a[1]=name; m.size=sizeof(BufferInfo);
+    memcpy(m.data,&image->handle.info,sizeof(BufferInfo));
+    int rights[]={image->handle.fd,image->lease};
+    if (!barrier(current) || !rpc(current->control,m,rights,2)) {
+        encoder->setError(GL_INVALID_OPERATION); return;
+    }
+    if (m.a[1]) { encoder->setError(m.a[1]); return; }
+    encoder->associateEGLImage(target,opaque,image->handle.info.width,image->handle.info.height);
 }
 bool acquire(Context *c, Surface *s) {
     if (!s->window || s->buffer) return true;
@@ -175,6 +205,7 @@ EGLBoolean eglInitialize(EGLDisplay d,EGLint *major,EGLint *minor) {
         bool ok=rpc(fd,m) && m.a[1]==APP_GPU_VERSION && m.size && m.size%(2*sizeof(EGLint))==0;
         close(fd);
         if (!ok) return bad(EGL_NOT_INITIALIZED);
+        image_capable=m.a[2]!=0;
         for (unsigned i=0;i<m.size/(2*sizeof(EGLint));++i) {
             EGLint pair[2]; memcpy(pair,m.data+i*sizeof(pair),sizeof(pair)); config_attrs[pair[0]]=pair[1];
         }
@@ -194,9 +225,10 @@ const char *eglQueryString(EGLDisplay d,EGLint key) {
         case EGL_VENDOR: return "AndroidContainer";
         case EGL_VERSION: return "1.4 AndroidContainer public GLES codec";
         case EGL_CLIENT_APIS: return "OpenGL_ES";
-        // No damage, buffer age, foreign image or fence extension is exposed
-        // until its object semantics are implemented end to end.
-        case EGL_EXTENSIONS: return "";
+        // Only registered native buffers and synchronous completed fences;
+        // no damage, buffer age, arbitrary buffers or native fence FD export.
+        case EGL_EXTENSIONS: return image_capable ?
+            "EGL_KHR_image_base EGL_ANDROID_image_native_buffer EGL_KHR_fence_sync" : "EGL_KHR_fence_sync";
         default: bad(EGL_BAD_PARAMETER); return nullptr;
     }
 }
@@ -290,10 +322,15 @@ EGLContext eglCreateContext(EGLDisplay d,EGLConfig config,EGLContext share,const
     // Skia wraps an RGBA8 window target only when this ES2 capability is
     // advertised. It adds formats to existing core calls, not new opcodes.
     if (caps.features&APP_GPU_RGB8_RGBA8) c->extensions="GL_OES_rgb8_rgba8";
+    if (caps.features&APP_GPU_EGL_IMAGE) c->extensions=(caps.features&APP_GPU_RGB8_RGBA8) ?
+        "GL_OES_rgb8_rgba8 GL_OES_EGL_image GL_OES_EGL_image_external" :
+        "GL_OES_EGL_image GL_OES_EGL_image_external";
     c->encoder->setExtensions(c->extensions,{}); c->encoder->setInitialized(); c->encoder->setNoHostError(false);
     // Upstream defaults advertise ES3 and external images even for an ES2
     // encoder. Describe only the capabilities this transport actually exposes.
     c->encoder->glGetString=&codec_string;
+    c->encoder->glEGLImageTargetTexture2DOES=&image_target;
+    c->encoder->glEGLImageTargetRenderbufferStorageOES=&image_target;
     Context *result=c.release(); contexts.insert(result);
     fprintf(stderr,"Container EGL: context=%u public encoder ES2 stencil=8\n",result->id);
     return result;
@@ -447,6 +484,78 @@ EGLenum eglQueryAPI() { return EGL_OPENGL_ES_API; }
 EGLBoolean eglWaitClient() { return !current || control(current,APP_GPU_FINISH) ? EGL_TRUE : bad(EGL_CONTEXT_LOST); }
 EGLBoolean eglWaitGL() { return eglWaitClient(); }
 EGLBoolean eglWaitNative(EGLint engine) { return engine==EGL_CORE_NATIVE_ENGINE ? EGL_TRUE : bad(EGL_BAD_PARAMETER); }
+EGLImageKHR eglCreateImageKHR(EGLDisplay d,EGLContext context,EGLenum target,EGLClientBuffer buffer,const EGLint *attrs) {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    if (!valid(d)) return EGL_NO_IMAGE_KHR;
+    if (!image_capable || context!=EGL_NO_CONTEXT || target!=EGL_NATIVE_BUFFER_ANDROID || !buffer) {
+        bad(EGL_BAD_PARAMETER); return EGL_NO_IMAGE_KHR;
+    }
+    for (const EGLint *a=attrs;a && *a!=EGL_NONE;a+=2)
+        if (a[0]!=EGL_IMAGE_PRESERVED_KHR || (a[1]!=EGL_TRUE && a[1]!=EGL_FALSE)) {
+            bad(EGL_BAD_ATTRIBUTE); return EGL_NO_IMAGE_KHR;
+        }
+    auto *native=reinterpret_cast<ANativeWindowBuffer *>(buffer);
+    ClientHandle h{}; struct stat st;
+    if (native->common.magic!=ANDROID_NATIVE_BUFFER_MAGIC || !unpack_graphic_handle(native->handle,&h) ||
+        !bitmap_slot(h.info.slot) || !bitmap_size(h.info.width,h.info.height) || !window_format(h.info.format) ||
+        native->width!=static_cast<int>(h.info.width) || native->height!=static_cast<int>(h.info.height) ||
+        native->stride!=static_cast<int>(h.info.stride) || native->format!=static_cast<int>(h.info.format) ||
+        h.info.stride<h.info.width || h.info.stride>16384 || fstat(h.fd,&st) ||
+        st.st_size<static_cast<off_t>(h.info.stride)*h.info.height*4) {
+        bad(EGL_BAD_PARAMETER); return EGL_NO_IMAGE_KHR;
+    }
+    auto image=std::make_unique<Image>(); image->handle=h;
+    image->handle.fd=fcntl(h.fd,F_DUPFD_CLOEXEC,0);
+    image->lease=fcntl(native->handle->data[1],F_DUPFD_CLOEXEC,0);
+    if (image->handle.fd<0 || image->lease<0) { bad(EGL_BAD_ALLOC); return EGL_NO_IMAGE_KHR; }
+    Image *result=image.release(); images.insert(result); return result;
+}
+EGLBoolean eglDestroyImageKHR(EGLDisplay d,EGLImageKHR opaque) {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    if (!valid(d)) return EGL_FALSE;
+    auto *image=static_cast<Image *>(opaque);
+    if (!images.erase(image)) return bad(EGL_BAD_PARAMETER);
+    delete image; return EGL_TRUE;
+}
+EGLSyncKHR eglCreateSyncKHR(EGLDisplay d,EGLenum type,const EGLint *attrs) {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    if (!valid(d)) return EGL_NO_SYNC_KHR;
+    if (type!=EGL_SYNC_FENCE_KHR || (attrs && *attrs!=EGL_NONE)) {
+        bad(EGL_BAD_ATTRIBUTE); return EGL_NO_SYNC_KHR;
+    }
+    if (!current) { bad(EGL_BAD_MATCH); return EGL_NO_SYNC_KHR; }
+    // Synchronous implementation: the real host glFinish roundtrip completes
+    // every prior command before publishing a signaled fence object.
+    if (!barrier(current)) { bad(EGL_CONTEXT_LOST); return EGL_NO_SYNC_KHR; }
+    auto *sync=new char; syncs.insert(sync); return sync;
+}
+EGLBoolean eglDestroySyncKHR(EGLDisplay d,EGLSyncKHR opaque) {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    if (!valid(d)) return EGL_FALSE;
+    auto *sync=static_cast<char *>(opaque);
+    if (!syncs.erase(sync)) return bad(EGL_BAD_PARAMETER);
+    delete sync; return EGL_TRUE;
+}
+EGLint eglClientWaitSyncKHR(EGLDisplay d,EGLSyncKHR sync,EGLint flags,EGLTimeKHR timeout) {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    (void)timeout;
+    if (!valid(d)) return EGL_FALSE;
+    if (!syncs.count(static_cast<char *>(sync)) || (flags&~EGL_SYNC_FLUSH_COMMANDS_BIT_KHR))
+        return bad(EGL_BAD_PARAMETER);
+    return EGL_CONDITION_SATISFIED_KHR;
+}
+EGLBoolean eglGetSyncAttribKHR(EGLDisplay d,EGLSyncKHR sync,EGLint attribute,EGLint *value) {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    if (!valid(d)) return EGL_FALSE;
+    if (!value || !syncs.count(static_cast<char *>(sync))) return bad(EGL_BAD_PARAMETER);
+    switch (attribute) {
+        case EGL_SYNC_TYPE_KHR: *value=EGL_SYNC_FENCE_KHR; break;
+        case EGL_SYNC_STATUS_KHR: *value=EGL_SIGNALED_KHR; break;
+        case EGL_SYNC_CONDITION_KHR: *value=EGL_SYNC_PRIOR_COMMANDS_COMPLETE_KHR; break;
+        default: return bad(EGL_BAD_ATTRIBUTE);
+    }
+    return EGL_TRUE;
+}
 __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *name) {
     static void *self=nullptr;
     if (!self) {

@@ -24,6 +24,10 @@ static int decode(buffer_handle_t h, ClientHandle *out) {
 #endif
     bool base = b.slot < SLOT_COUNT;
 #ifdef AC_LOCAL_WINDOW
+    if (bitmap_slot(b.slot))
+        return bitmap_size(b.width,b.height) && window_format(b.format) && b.stride >= b.width &&
+            b.stride <= 16384 && !fstat(out->fd,&st) &&
+            st.st_size >= (off_t)b.stride*b.height*4 ? 0 : -EINVAL;
     if (b.slot == PANEL_SLOT && panel_size(b.width,b.height) && b.stride == b.width &&
         window_format(b.format) && !fstat(out->fd,&st) && st.st_size == (off_t)b.width*b.height*4) return 0;
     if (window_slot(b.slot)) base = true;
@@ -84,7 +88,7 @@ static bool offline(void) {
 }
 
 static int sync_buffer(int fd, unsigned slot, uint64_t flags) {
-    if (offline() && !window_slot(slot)) return 0;
+    if (offline() && !window_slot(slot) && !bitmap_slot(slot)) return 0;
     struct dma_buf_sync sync = {.flags = flags};
     return TEMP_FAILURE_RETRY(ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync)) ? -errno : 0;
 }
@@ -156,19 +160,23 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
 #ifdef AC_OFFLINE_SHM
 #ifdef AC_LOCAL_WINDOW
     bool gpu = (usage & GRALLOC_USAGE_HW_RENDER) && !(usage & GRALLOC_USAGE_HW_FB);
+    bool bitmap = (usage & GRALLOC_USAGE_HW_TEXTURE) &&
+        !(usage & (GRALLOC_USAGE_SW_WRITE_MASK | GRALLOC_USAGE_HW_RENDER |
+                   GRALLOC_USAGE_HW_COMPOSER | GRALLOC_USAGE_HW_FB));
     // BLAST may preallocate with consumer-only usage (HW_COMPOSER|HW_TEXTURE)
     // before EGL attaches and adds HW_RENDER. These are still producer windows.
     bool window = (gpu || (usage & (GRALLOC_USAGE_SW_WRITE_MASK | GRALLOC_USAGE_HW_COMPOSER))) &&
                   !(usage & GRALLOC_USAGE_HW_FB);
-    if (window) supported_format = window_format(format);
+    if (window || bitmap) supported_format = window_format(format);
     bool panel = window && (w != WIDTH || height != HEIGHT) && panel_size(w,height);
 #else
     bool panel = false;
     bool gpu = false;
+    bool bitmap = false;
 #endif
     // RenderEngine placeholder and small scene inputs are private allocations.
     // Never consume (or impersonate) a presentable slot for it.
-    if (!gpu && (panel || (w > 0 && w <= 64 && height > 0 && height <= 64)) && supported_format && out && stride &&
+    if (!gpu && !bitmap && (panel || (w > 0 && w <= 64 && height > 0 && height <= 64)) && supported_format && out && stride &&
         !(usage & GRALLOC_USAGE_PROTECTED)) {
         return private_buffer(panel,w,height,format,out,stride);
     }
@@ -176,6 +184,7 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
     bool supported = w == WIDTH && height == HEIGHT;
 #ifdef AC_LOCAL_WINDOW
     supported |= gpu && panel_size(w,height);
+    supported |= bitmap && bitmap_size(w,height);
 #endif
 #ifdef AC_FRAME_ALLOCATOR
     supported |= w == OVERLAY_W && height == OVERLAY_H;
@@ -193,7 +202,7 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
 #ifdef AC_LOCAL_WINDOW
     // Consumer framebuffer targets and producer windows may have identical
     // dimensions. A CPU-locked window needs a real, coherent sampled dma-buf.
-    Packet request = {.type = window ? ALLOC_WINDOW : ALLOC_TARGET,
+    Packet request = {.type = bitmap ? ALLOC_BITMAP : window ? ALLOC_WINDOW : ALLOC_TARGET,
         .info={.width=w,.height=height,.format=format},.action=gpu};
     static pthread_mutex_t loans = PTHREAD_MUTEX_INITIALIZER;
     pthread_mutex_lock(&loans);
@@ -201,10 +210,11 @@ static int allocate(alloc_device_t *dev, int w, int height, int format, int usag
     pthread_mutex_unlock(&loans);
     // All direct slots may still be held by live windows. Only software
     // producers may fall back to a private size-sealed buffer.
-    if (window && !gpu && !count && p.type == ALLOC_PANEL) return private_buffer(true,w,height,format,out,stride);
-    if (window) expected = 2;
-    unsigned type = window ? BUFFER : SHARED_MEMORY;
-    if (count == expected && (window ? !window_slot(p.info.slot) : p.info.slot >= SLOT_COUNT)) {
+    if (window && !bitmap && !gpu && !count && p.type == ALLOC_PANEL) return private_buffer(true,w,height,format,out,stride);
+    if (window || bitmap) expected = 2;
+    unsigned type = window || bitmap ? BUFFER : SHARED_MEMORY;
+    if (count == expected && (bitmap ? !bitmap_slot(p.info.slot) :
+            window ? !window_slot(p.info.slot) : p.info.slot >= SLOT_COUNT)) {
         for (int i = 0; i < count; ++i) close(fds[i]);
         return -EINVAL;
     }
