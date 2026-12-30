@@ -6,6 +6,8 @@
 
 2026-12-30 已通过原版 Material Files 1.7.5 的 **30 张硬件图片缩略图与连续滚动**：上传 context 经 `GL_TEXTURE_2D` 写入登记 AHB，渲染 context 经 `GL_TEXTURE_EXTERNAL_OES` 读取同一 backing，真实 HWUI/SF 上屏。新增受限 EGLImage 桥和同步完成的 KHR fence；后台恢复与书签跨冷启动保留也已验证。修改后的 Fossify 全轮、180 帧固定窗口/触控和本机 codec/协议回归全部通过。首页可保存 HWUI 试用选择；默认仍为软件 Canvas。见 [场景与图片里程碑](../../docs/2026-12-30-m5-scene-persistence.md)。
 
+后续同日已通客体真实权限授权、系统选择器和原版图片查看器；1536×1024、4096×3072 图片实际显示。位图每边上限4096，原64MiB登记backing预算保留；4K AHB为48MiB，最终峰值58,490,880B。4K双击放大尚未确认；本轮没有新增第三方依赖，也未重跑上述未改动的整套codec/固定窗口回归。最终会话HWC297帧、55输入、15客体PID回收，详见同一里程碑。
+
 ## 构建
 
 ```sh

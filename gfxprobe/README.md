@@ -24,7 +24,7 @@
 
 [真实系统桌面里程碑](../docs/2026-12-29-m5-system-desktop.md) · [此前标准 Activity 阶段](../docs/2026-12-26-m5-standard-activity.md)。手机主线只安装 `io.androidcontainer.localsf`。本页其他 APK 为历史验证工具。
 
-**2026-12-30 当前检查点**：原版 Material Files 1.7.5 已在真实系统/HWUI 路径显示 30 张硬件图片缩略图并连续滚动；上传 context 写 AHB、渲染 context 经 EGLImage external 采样，累计呈现 443 帧。主窗口、Dialog 与菜单、后台恢复同一 guest PID/starttime 且画面一致、应用书签跨完整安装/冷启动保留均已验收。首页 HWUI 开关点击和偏好保存通过。修改后的 Fossify HWUI 全轮、180 帧窗口/触控、本机正常/37 字节分片 codec 与协议负例均通过。单图查看仍受缺少客体“所有文件访问权限”设置页阻挡；阶段550偶发失败未定位。详见[本轮结果和待验边界](../docs/2026-12-30-m5-scene-persistence.md)。
+**2026-12-30 当前检查点**：原版 Material Files 1.7.5 已在真实系统/HWUI路径显示30张硬件缩略图；后续补通客体真实AppOps权限页、系统“打开方式”和原版图片查看器，显示1536×1024、4096×3072图片并返回/切页。4K真实AHB为48MiB，尺寸上限每边4096，64MiB登记预算保留，峰值58,490,880B。4K双击放大未确认。授权跨完整宿主更新和客体冷启保留，越权读写被拒绝；Zygote受限支持system:ui并固定原SystemServer PID+starttime作为fork请求者。最终HWC297帧、55输入全部accepted、15客体PID全部回收。前轮后台恢复、书签保留与Fossify/窗口/codec回归仍见历史结果；阶段550偶发未定位，MediaProvider仍缺失。详见[本轮结果、源码参考和待验边界](../docs/2026-12-30-m5-scene-persistence.md)。
 
 普通系统会话保留 `files/b` 下的客体 data/storage，同字节 APK 复用 PMS 安装；自动回归与无界面仪器使用独立、每次清理的 `files/b-test`。硬件位图独立于窗口 AHB 槽，受格式、尺寸和 64MiB 登记 backing 预算约束；图形桥不依赖两仪私有图形服务，Framework/ART/socket Binder 仍来自兼容镜像。以下 12-29 记录保留当时统计，当前状态以本段及上述场景文档为准。
 

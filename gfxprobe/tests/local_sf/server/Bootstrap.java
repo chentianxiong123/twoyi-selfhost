@@ -34,6 +34,7 @@ public final class Bootstrap {
         System.err.println("Bootstrap: Linux uid=" + linuxUid + " guest server uid=" + Process.myUid()
                 + " local Binder uid=" + Binder.getCallingUid());
         if (!publishHardware()) throw new IllegalStateException("Guest virtual hardware registration failed");
+        StorageAccess.publish();
         if ("1".equals(System.getenv("AC_SYSTEM_UI"))) InputBridge.start();
         try {
             Class<?> server = Class.forName("com.android.server.SystemServer");

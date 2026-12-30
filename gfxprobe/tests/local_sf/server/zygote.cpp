@@ -14,6 +14,7 @@ extern "C" void __android_log_close();
 
 namespace {
 GuestIdentities *table;
+GuestIdentity systemServer;
 jclass zygoteClass;
 jmethodID postFork, preApplication;
 
@@ -33,17 +34,26 @@ jint forkApp(JNIEnv *env, jclass, jint uid, jint gid, jintArray, jint flags,
         jboolean childZygote, jstring instruction, jstring, jboolean,
         jobjectArray, jobjectArray, jboolean, jboolean) {
     jint fds[2];
-    if (childZygote || uid < 10000 || gid < 10000 || !closeFds ||
+    if (childZygote || !closeFds ||
             env->GetArrayLength(closeFds) != 2) return -1;
     env->GetIntArrayRegion(closeFds, 0, 2, fds);
     ucred peer;
     socklen_t size = sizeof(peer);
     if (getsockopt(fds[0], SOL_SOCKET, SO_PEERCRED, &peer, &size) || size != sizeof(peer) ||
-            peer.uid != getuid() || guest_identity_uid(table, peer.pid, -1) != 1000) return -1;
+            peer.uid != getuid() || peer.pid != systemServer.pid ||
+            guest_process_start(peer.pid) != systemServer.start ||
+            guest_identity_uid(table, peer.pid, -1) != 1000) return -1;
     const char *text = name ? env->GetStringUTFChars(name, nullptr) : nullptr;
+    if (name && !text) return -1;
+    // The platform resolver runs as system:ui. Admit only this system UID
+    // specialization, requested by the original SystemServer, not other apps
+    // that happen to share its guest UID. Linux credentials remain unchanged.
+    bool accepted = (uid >= 10000 && gid >= 10000) ||
+            (uid == 1000 && gid == 1000 && text && !strcmp(text, "system:ui"));
     fprintf(stderr, "GuestZygote: fork request uid=%d gid=%d name=%s flags=%#x\n",
             uid, gid, text ? text : "", flags);
     if (text) env->ReleaseStringUTFChars(name, text);
+    if (!accepted) return -1;
     int gate[2];
     if (pipe2(gate, O_CLOEXEC)) return -1;
     sigset_t block, saved;
@@ -91,6 +101,18 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_io_androidcontainer_server_GuestZygote_init(JNIEnv *env, jclass) {
     table = guestIdentities(true);
     if (!table) return false;
+    // The launcher registers SystemServer before starting this zygote. Pin its
+    // PID and kernel start time before any application (including system:ui)
+    // can be forked; fail closed on an absent or ambiguous authority.
+    for (const auto &entry : table->entries) {
+        pid_t pid = __atomic_load_n(&entry.pid, __ATOMIC_ACQUIRE);
+        if (pid <= 0 || entry.uid != 1000 || entry.gid != 1000) continue;
+        if (systemServer.pid || !entry.start || entry.start != guest_process_start(pid)) return false;
+        systemServer = entry;
+    }
+    if (!systemServer.pid) return false;
+    fprintf(stderr, "GuestZygote: SystemServer pid=%d start=%llu\n",
+            systemServer.pid, static_cast<unsigned long long>(systemServer.start));
     jclass type = env->FindClass("com/android/internal/os/Zygote");
     if (!type) return false;
     zygoteClass = static_cast<jclass>(env->NewGlobalRef(type));

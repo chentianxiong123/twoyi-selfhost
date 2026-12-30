@@ -1,6 +1,6 @@
 # 系统合成场景与冷启动数据保留（2026-12-30）
 
-本轮沿已通的原版 Fossify HWUI 链，扩展到官方原版 Material Files 1.7.5，完成 **30 张硬件图片缩略图显示与连续滚动、主窗口与弹窗合成、后台恢复和书签跨冷启动保留**。原版应用由真实 PMS/AMS/Zygote/WMS 启动，经过原版 HWUI、公开 gfxstream encoder、自研 socket/decoder、宿主 AHB/GLES 与客体 SurfaceFlinger 实际上屏。单图查看和大图仍未验收。
+本轮沿已通的原版 Fossify HWUI 链，扩展到官方原版 Material Files 1.7.5，完成 **30 张硬件图片缩略图显示与连续滚动、主窗口与弹窗合成、后台恢复和书签跨冷启动保留**。后续又补通真实客体权限设置、系统“打开方式”和原版图片查看器，显示 1536×1024、4096×3072 图片。原版应用由真实 PMS/AMS/Zygote/WMS 启动，经过原版 HWUI、公开 gfxstream encoder、自研 socket/decoder、宿主 AHB/GLES 与客体 SurfaceFlinger 实际上屏。大图双击放大尚未确认，不能将显示通过等同于全部手势通过。
 
 ## 已实现和已检查
 
@@ -32,7 +32,7 @@ SHA256 2fe900bf43d725b655008d438f5ca46d0da0f301e3784403b5b96c3fc2df6e8a
 
 ## 硬件图片与多 context 里程碑
 
-- gralloc 识别 texture-only 位图，向宿主申请真实 AHB。位图使用独立 128 槽，不占 24 个窗口槽；仅接受 RGBA/RGBX、非零且至多 2048×2048。host 分配 `CPU_WRITE_OFTEN | GPU_SAMPLED_IMAGE | GPU_FRAMEBUFFER`，核对唯一线性 backing，并以 64MiB 登记线性 backing 总预算约束分配；槽位或预算耗尽返回分配失败。
+- gralloc 识别 texture-only 位图，向宿主申请真实 AHB。位图使用独立 128 槽，不占 24 个窗口槽；仅接受 RGBA/RGBX、非零尺寸，初始上限 2048×2048，后续大图验收提高到每边 4096。host 分配 `CPU_WRITE_OFTEN | GPU_SAMPLED_IMAGE | GPU_FRAMEBUFFER`，核对唯一线性 backing，并以 64MiB 登记线性 backing 总预算约束分配；槽位或预算耗尽返回分配失败。
 - 句柄携带已登记 dma-buf 与 lease 管道写端。分配时按 lease 关闭状态回收登记与 AHB，会话结束清理；不将位图降级到软件 panel 或绕过 DMA_BUF 同步。
 - guest EGLImage 在进程内保留复制的 dma-buf/lease FD。`APP_GPU_IMAGE` 控制请求仅发送 BufferInfo、GL 对象名与 FD；host 核对 backing 设备号/inode、布局、lease 身份和写端权限后，创建原生 EGLImage 并导入当前 context 的对象。原 codec 的 raw EGLImage opcode 继续拒绝，guest 内存指针不跨进程。
 - 修正创建 context 时 `info()` 回复字段覆盖请求 `share_id` 的问题。每 context 保有独立 encoder/state/decoder，share group 和 TLS/current 延用现有实现。
@@ -52,7 +52,42 @@ SHA256 2fe900bf43d725b655008d438f5ca46d0da0f301e3784403b5b96c3fc2df6e8a
 
 768000B 仅为该池登记线性 backing 的统计，不代表全部 GPU 内存。后台恢复和窗口验收限于表中具体场景，不宣称任意多窗口/应用兼容。
 
-单图/“Open with”仍触发应用的所有文件访问权限提示；切片缺少 `android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION` 的 Settings Activity。此前该跳转的 ActivityNotFoundException 已保存；本轮在提示处选择 Cancel，没有完成授权或单图查看。下一步补客体内真实权限管理入口，再验证单图和大图。
+上述缩略图阶段，单图/“Open with”被缺少客体所有文件访问权限设置页阻挡。此断点已由下述后续工作越过，保留历史失败记录，不再将它列为当前阻塞。
+
+## 后续：真实权限、系统选择器和大图查看
+
+新增 `StorageAccessActivity` 到已有客体 HOME，响应标准 `MANAGE_APP_ALL_FILES_ACCESS_PERMISSION` / `package:` Intent。用户显式点击开关后，由自研 `container.storage_access` Binder endpoint 调用真实 AppOps 的 `setUidMode`，授权为 `MODE_ALLOWED`，撤销为 `MODE_ERRORED`。没有修改原 APK、跳过应用权限判断或编辑 AppOps XML。
+
+端点只接受 PMS 认定的预装 HOME 独立 UID；目标须为声明 `MANAGE_EXTERNAL_STORAGE` 的 user0 普通独立 UID 第三方包。查询和设置均检查身份，独立 observer 的两种越权请求实际得到 `EX_SECURITY`。每次修改后调用本地 AppOpsService 原有 `writeState()` / AtomicFile 路径，避免其默认批量写回延迟超过短容器会话。
+
+授权后，原版 Material Files 按自身源码发出 `ACTION_VIEW` / content URI，真实 PMS 选择平台 `ResolverActivity`。此前 Zygote 拒绝所有低于 10000 的 UID，导致 `system:ui` fork 失败。现在仅增加 `uid=gid=1000`、进程名精确为 `system:ui` 的特例；同时将 fork 请求者从“任一 guest UID1000”收紧为初始化时固定的原 SystemServer **PID+内核 starttime**。拒绝 child zygote 和其他低 UID；本轮客体 shell UID2000 仍被拒绝。Linux UID、capabilities、namespace 和 SELinux 均未改变。未做恶意 system:ui 伪造 fork 的独立动态测试，不将源码约束冒称为已通过该负例。
+
+| 场景 | 实际结果 |
+|---|---|
+| 权限页 | 原版应用跳转、查询 mode3/未允许，显式授权 mode0、撤销 mode2、再次授权 mode0；撤销时 AMS 真实终止应用并在返回后重启 |
+| 权限持久化 | 完整更新宿主 APK、客体冷启后不再提示；读取原始 512B AppOps ABX，guest UID10010 / op92 / mode0 仍在 |
+| 系统“打开方式” | 原框架 ResolverActivity / `system:ui` 实际启动并显示；手动选原版 Material Files Image viewer / Just once，未伪设 preferred activity |
+| 1536×1024 PNG | 原版 ImageViewerActivity 显示四象限网格，早一轮双击放大可见；最终版本预加载同尺寸真实 AHB |
+| 4096×3072 PNG | 原尺寸 AHB 50,331,648B，图片实际完整显示、返回列表与切换下一张通过；双击尝试未确认放大，不计通过 |
+| 内存预算 | 最终会话登记 backing 峰值 58,490,880B，低于原有 64MiB；该统计不含全部 GPU/应用内存 |
+| 最终会话 | HWC 297帧（0..296）、55输入全部 accepted、宿主退出后15个客体PID全部回收；未见 FATAL/ANR、codec reject 或硬件位图分配失败 |
+
+4K 图首次在 2048 上限下触发真实分配失败；扩容后更新了匹配的 guest、codec 和宿主产物，最终会话通过。提高尺寸上限没有提高 64MiB 登记预算，也没有放开格式、FD/backing、lease 或 raw EGLImage 校验。4K 放大未确认可能涉及注入时序/输入桥或应用行为，尚未定位；不能写成已证根因。
+
+非致命缺口仍可见：没有客体 MediaProvider，图片扫描输出 provider 缺失；本轮 content URI 打开仍成功。阶段550偶发失败、异步 native fence、ES3、任意 AHB/YUV、SystemServer 通用 HWUI 和任务转场仍未解决。本轮没有重跑此前已通过且未修改的整套 codec/固定窗口回归；执行了 NDK/Java/完整宿主构建、权限负例和上述真实应用链。
+
+### 本轮参考与复用边界
+
+- [AOSP13 ManageExternalStorageDetails](https://github.com/aosp-mirror/platform_packages_apps_settings/blob/android-13.0.0_r1/src/com/android/settings/applications/appinfo/ManageExternalStorageDetails.java)：核对真实 AppOps 开关语义；本地只实现当前缺少的窄设置入口，没有搬整套 Settings。AppOpsService 源码同时核对了延迟写回和原生持久化方法。
+- [Material Files v1.7.5 FileListFragment](https://github.com/zhanghai/MaterialFiles/blob/v1.7.5/app/src/main/java/me/zhanghai/android/files/filelist/FileListFragment.kt) 与 [ImageViewerAdapter](https://github.com/zhanghai/MaterialFiles/blob/v1.7.5/app/src/main/java/me/zhanghai/android/files/viewer/image/ImageViewerAdapter.kt)：确认真正权限判断、content URI/Resolver 路径，以及原尺寸加载和大图子采样选择；原 APK 不改写。
+- [Oronix wlgpu_sc.c](https://github.com/qrzbing/oronix/blob/11a2339c2c4fce0225c98dcf965922fe8882317b/app/jni/gpu/wlgpu_sc.c)：已对照 busy 槽、代次、背压和回调释放。它对后续异步同步与寿命管理有参考价值；本轮没有引入其 Wayland 栈或声称已实现其异步释放方案。
+- GLES 编码状态继续复用已固定的公开 gfxstream，本轮没有新增第三方运行依赖；窗口/AHB 桥和客体权限入口为本项目自有实现。Framework/ART/socket Binder 的兼容镜像依赖不变。
+
+基础首帧与真实应用主链已越过；权限、组件和具体应用兼容可逐项推进。长期稳定、多窗口/多 context 资源寿命与同步、通用扩展支持仍有难点，不能把剩余工作统称为简单收尾。
+
+本轮忽略目录 `gfxprobe/out/local/image-access-20261230/` 保存授权/撤销截图、`pre-resolver-*` 历史失败、最终 `final-*` 日志、`image-4096-fit.png`、`image-4096-return-list.png`、`appops-after-cold-start.{abx,json}`、`graphics-summary.json`、`exit-check.json`。`image-4096-zoom*.png` 名称仅表示尝试，不能作为放大成功证据。手机已通过自家“退出容器”按钮结束会话。
+
+最终完整宿主 APK SHA256 `5ecf550332a7c18343d51b1d957a0bc79649a6bd2f20c42772ad6883c2a018b4`；system ZIP SHA256 `e3c2c647d8a0e13edd04471a5802f217b3d07fbb199fb901cc8fd4126439b722`。下文旧 SHA 保留为缩略图阶段产物，不代表本次安装。
 
 ## 启动失败诊断
 
@@ -81,6 +116,6 @@ python3 tests/local_sf/system_ui.py SERIAL --fossify --hwui
 
 本轮图片、书签与恢复原始记录：`gfxprobe/out/local/material-followup-20261230/`，其中 `external-thumbnails.png`、`thumbnails-bottom.png`、`before-background.png`、`after-background.png`、`resume-check.json`、`graphics-summary.json` 和前后书签 XML 保存具体结果。此前合成记录：`gfxprobe/out/local/material-scene-20261230/`。第三方源码、APK/ELF、生成代码和原始日志均不入 Git。
 
-本轮安装 APK SHA256 `46fefdfdfd64c22fb5b21e934e6f715c2b648781ae9ba98b42d2397345ab4d9f`；canonical system ZIP SHA256 `31a21a32f01b26b2da086cd25e9c9a08f3e96640832945d1e513144518bb9df8`。canonical ZIP 未追加测试图片；图片在正式 `b` 的持久目录。
+缩略图阶段安装 APK SHA256 `46fefdfdfd64c22fb5b21e934e6f715c2b648781ae9ba98b42d2397345ab4d9f`；canonical system ZIP SHA256 `31a21a32f01b26b2da086cd25e9c9a08f3e96640832945d1e513144518bb9df8`。canonical ZIP 未追加测试图片；图片在正式 `b` 的持久目录。
 
 仍只操作自家宿主，手机写入全部在 `/data`，未碰 system、宿主设置、su 或 loader/假根线；无需 Debian。Framework/ART/socket Binder 的兼容镜像依赖不变。ES3、任意AHB/YUV、异步native fence、SystemServer HWUI、任务快照与转场特效尚未支持；不能将本轮图片里程碑称为完整 Android 兼容。

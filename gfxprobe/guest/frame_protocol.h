@@ -14,7 +14,9 @@ enum { OVERLAY_W = 256, OVERLAY_H = 128, POOL_SIZE = 2 * SLOT_COUNT, MAX_FDS = 4
 enum { WINDOW_FIRST = POOL_SIZE, WINDOW_COUNT = 24 };
 static inline bool window_slot(uint32_t slot) { return slot - WINDOW_FIRST < WINDOW_COUNT; }
 // Sampled hardware bitmaps are independent of BufferQueue/window loans.
-enum { BITMAP_FIRST = 64, BITMAP_COUNT = 128, BITMAP_MAX = 2048 };
+// Permit full-resolution photos; the allocator separately enforces its 64 MiB
+// retained backing budget, including stride, before publishing any lease.
+enum { BITMAP_FIRST = 64, BITMAP_COUNT = 128, BITMAP_MAX = 4096 };
 static inline bool bitmap_slot(uint32_t slot) { return slot - BITMAP_FIRST < BITMAP_COUNT; }
 static inline bool bitmap_size(uint32_t w, uint32_t h) {
     return w && h && w <= BITMAP_MAX && h <= BITMAP_MAX;

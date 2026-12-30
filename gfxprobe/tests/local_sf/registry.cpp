@@ -122,6 +122,22 @@ extern "C" int virtual_binder_driver_main(const char *, int) __attribute__((weak
 static bool query(const sp<IBinder> &service, const String16 &descriptor) {
     Parcel request, reply;
     Status result;
+    if (descriptor == String16("io.androidcontainer.IStorageAccess")) {
+        // This independent observer is not the preinstalled consent UI. Both
+        // disclosure and mutation must fail before examining a target package.
+        for (uint32_t code : {uint32_t(IBinder::FIRST_CALL_TRANSACTION),
+                              uint32_t(IBinder::FIRST_CALL_TRANSACTION + 1)}) {
+            Parcel request, reply;
+            Status denied;
+            request.writeInterfaceToken(descriptor);
+            request.writeString16(String16("me.zhanghai.android.files"));
+            if (code == IBinder::FIRST_CALL_TRANSACTION + 1) request.writeInt32(1);
+            if (service->transact(code,request,&reply) || denied.readFromParcel(reply) ||
+                    denied.exceptionCode() != Status::EX_SECURITY) return false;
+        }
+        fprintf(stderr,"query storage access unauthorized read/write denied\n");
+        return true;
+    }
     if (descriptor == String16("android.hardware.display.IDisplayManager")) {
         request.writeInterfaceToken(descriptor);
         request.writeInt32(0); // getDisplayIds(includeDisabled=false)
@@ -201,7 +217,7 @@ static int observe() {
     auto sm = defaultServiceManager();
     const char *names[] = {"SurfaceFlinger", "platform_compat", "activity_task", "appops",
                            "power", "display", "activity", "package", "battery", "batteryproperties", "sensorservice", "window",
-                           "location", "time_zone_detector"};
+                           "location", "time_zone_detector", "container.storage_access"};
     bool seen[sizeof(names)/sizeof(*names)] = {};
     bool queried[sizeof(names)/sizeof(*names)] = {};
     for (;;) {
