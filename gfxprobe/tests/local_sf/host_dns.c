@@ -8,6 +8,7 @@
 #include <pthread.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <time.h>
@@ -104,6 +105,15 @@ static bool resolve_request(const GuestDnsRequest *request, GuestDnsResponse *re
         (!node_len && !service_len) || !socket_valid(type,protocol)) return false;
     if (flags & ~0x40f) { response_error(response,DNS_BADFLAGS,0); return false; }
     if (family != 0 && family != 2 && family != 10) { response_error(response,DNS_FAMILY,0); return false; }
+    // RFC 6761 section 6.4: never forward .invalid to a resolver that may
+    // synthesize an address. Match a complete final label, with optional root dot.
+    size_t end = node_len ? node_len - 1 : 0;
+    if (end && request->node[end-1] == '.') --end;
+    if (end >= 7 && (end == 7 || request->node[end-8] == '.') &&
+            !strncasecmp(request->node + end - 7, "invalid", 7)) {
+        response_error(response, DNS_NONAME, 0);
+        return true;
+    }
     struct addrinfo hints = {.ai_family=family == 10 ? AF_INET6 : family == 2 ? AF_INET : AF_UNSPEC,
         .ai_socktype=type == 1 ? SOCK_STREAM : type == 2 ? SOCK_DGRAM : type == 3 ? SOCK_RAW : 0,
         .ai_protocol=protocol == 6 ? IPPROTO_TCP : protocol == 17 ? IPPROTO_UDP : protocol};

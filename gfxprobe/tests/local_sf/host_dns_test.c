@@ -94,6 +94,17 @@ int main(void) {
     r=request("not-a-numeric-address",0);
     assert(host_dns_resolve(&r,&response,getaddrinfo));
     assert(le32toh(response.error) == 8 && !response.system_error && !response.count);
+    const char *reserved[]={"invalid", "INVALID.", "a.b.InVaLiD", "a.invalid."};
+    for (unsigned i=0; i<sizeof(reserved)/sizeof(*reserved); ++i) {
+        r=request(reserved[i],0); r.flags=0;
+        if (i & 1) r.magic=htole32(CONTAINER_DNS_MAGIC);
+        assert(host_dns_resolve(&r,&response,forbidden));
+        assert(response.magic == r.magic && le32toh(response.error) == 8 && !response.count && !response.system_error);
+    }
+    r=request("notinvalid.",0); r.flags=0;
+    assert(host_dns_resolve(&r,&response,system_failure) && le32toh(response.error) == 11);
+    r=request("invalid.example",0); r.flags=0;
+    assert(host_dns_resolve(&r,&response,system_failure) && le32toh(response.error) == 11);
     r=request("127.0.0.1",2);
     assert(host_dns_resolve(&r,&response,system_failure));
     assert(le32toh(response.error) == 11 && le32toh(response.system_error) == ENETUNREACH);
