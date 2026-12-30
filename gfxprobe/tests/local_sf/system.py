@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+from hwregistry_result import check_hwregistry
 from permission_result import permission_checkpoint
 
 HOST = 'io.androidcontainer.localsf'
@@ -103,12 +104,20 @@ if not journal:
 print(journal.strip())
 observer = private('cat files/b-test/data/7.log 2>/dev/null || true')
 print(observer.strip())
+directory = private('cat files/b-test/data/1.log 2>/dev/null || true')
+print(directory.strip())
+if args.home:
+    check_hwregistry(journal, directory, observer)
 server = private('cat files/b-test/data/5.log 2>/dev/null || true')
 identity = re.search(r'^Bootstrap: Linux uid=(\d+) guest server uid=1000 local Binder uid=1000$', server, re.M)
 if identity:
     print(identity.group())
 guest = private('cat files/b-test/data/guest.log')
 zygote = private('cat files/b-test/data/8.log 2>/dev/null || true')
+if args.home:
+    if (zygote.count('name=com.android.systemui ') != 1 or
+            re.search(r'Runtime aborting|Fatal signal|ANR in |Scheduling restart of crashed service com.android.systemui', guest)):
+        raise SystemExit('Guest crash or SystemUI restart during HOME observation')
 if args.permission:
     print(zygote.strip())
     permission_data = 'files/b-test/data/misc_de/0/apexdata/com.android.permission/'

@@ -20,7 +20,9 @@ sketch = activity or sys.argv[2:] == ['--sketch']
 if len(sys.argv) != 2 and not sketch:
     raise SystemExit('usage: pack.py ROOT [--sketch|--activity|--system]')
 ROOT = Path(sys.argv[1]).resolve(strict=True)
-SEEDS = ['system/bin/' + name for name in ('linker64', 'hwservicemanager', 'surfaceflinger')]
+SEEDS = ['system/bin/' + name for name in ('linker64', 'surfaceflinger')]
+if not system:
+    SEEDS.append('system/bin/hwservicemanager')
 SEEDS += ['vendor/bin/hw/android.hardware.' + name + '-service' for name in
           ('graphics.allocator@2.0', 'graphics.composer@2.1', 'configstore@1.1')]
 SEEDS += ['vendor/lib64/hw/android.hardware.graphics.' + name + '.so' for name in
@@ -88,6 +90,7 @@ if system:
     if not needed or needed[0] != 'libcontainer_dns.so':
         raise SystemExit('guest resolver must be the first app_process dependency')
     files['system/bin/app_process64'] = patched
+    files['system/bin/container-hwregistry'] = OUT / 'container-hwregistry'
     files['system/lib64/libcontainer_dns.so'] = OUT / 'libcontainer_dns.so'
     files['system/lib64/libcontainer_server.so'] = OUT / 'libcontainer_server.so'
     files['data/container-zygote'] = OUT / 'container-zygote'

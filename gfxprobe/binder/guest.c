@@ -125,8 +125,17 @@ int hw_virtual_binder_open(const char *path, int flags) {
     if (!fn) { errno = ENOSYS; return -1; }
     return fn(path, flags);
 }
+// libhidlbase's becomeContextManager() returns void. Require a successful
+// broker reply in this process before the directory can publish ready.
+static int hw_context_claimed;
+int container_binder_hw_context_claimed(void) { return hw_context_claimed; }
 int hw_virtual_binder_ioctl(int fd, unsigned cmd, void *arg) {
-    if (enabled()) return virtual_binder_ioctl(fd, cmd, arg);
+    if (enabled()) {
+        int rc = virtual_binder_ioctl(fd, cmd, arg);
+        if (!rc && (cmd == BINDER_SET_CONTEXT_MGR || cmd == BINDER_SET_CONTEXT_MGR_EXT))
+            hw_context_claimed = 1;
+        return rc;
+    }
     int (*fn)(int, unsigned, void *) = original("hw_virtual_binder_ioctl");
     if (!fn) { errno = ENOSYS; return -1; }
     return fn(fd, cmd, arg);

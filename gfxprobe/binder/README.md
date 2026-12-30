@@ -16,10 +16,11 @@ APK 不链接它。自研 Registry 在自己的工作线程中启动一个 broke
 滥发检测和异步空间记账。共享宿主 Linux UID，不提供独立的内核隔离。
 
 `guest.c` 接管镜像 `virtual_binder_*` / `hw_virtual_binder_*` 入口，仍需镜像的
-上层 `libbinder`、`libhidlbase`、`hwservicemanager` 等。普通 Binder 依据
+上层 `libbinder`、`libhidlbase` 等。普通 Binder 依据
 `SO_PEERCRED` 和启动器 PID/启动时间表解析已登记的客体 UID；未登记者保留
-Linux UID。HIDL 保留经校验的同应用 Linux UID，匹配当前 HSM 的发布/查询规则。
-HSM 必须在 hwbinder 上完成一次握手才报告启动成功。`AC_BINDER_DIR` 只对本机
+Linux UID。HIDL 保留经校验的同应用 Linux UID，发布还须匹配启动器指定的 PID。
+系统 ZIP 已移除镜像 hwservicemanager。[自研目录](../../docs/2026-12-31-m5-hwregistry.md)
+在默认传输下检查握手和上下文注册结果后才发布 ready。`AC_BINDER_DIR` 只对本机
 测试有效。回退模式通过 `RTLD_NEXT` 使用原入口，新模式失败不静默回退。
 
 ## 在 gfxprobe 目录构建

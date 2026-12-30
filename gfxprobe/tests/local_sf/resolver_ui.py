@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+from hwregistry_result import check_hwregistry
 from PIL import Image
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -149,6 +150,7 @@ try:
               'guest_pids': sorted(pids), 'gone_before_exit': sorted(already_gone),
               'remaining': sorted(remaining), 'dns': [line for line in journal.splitlines() if line.startswith('dns ')]}
     (saved / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+    check_hwregistry(journal, logs['1.log'], logs['7.log'])
     if remaining:
         raise RuntimeError('Guest processes remain after normal host exit')
     if failure or browser_pid not in before or ui_starts != 1:

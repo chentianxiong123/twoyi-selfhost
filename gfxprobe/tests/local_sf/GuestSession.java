@@ -60,7 +60,8 @@ final class GuestSession extends ContextWrapper {
         live = sketch = true;
         activity = bundled = false;
         system = true;
-        appHwui = false;
+        // SystemUI still creates EGL contexts when the display is offscreen.
+        appHwui = true;
         desktop = false;
         nativeDns = true;
         nativeBinder = true;

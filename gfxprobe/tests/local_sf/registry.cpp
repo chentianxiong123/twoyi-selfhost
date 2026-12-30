@@ -212,6 +212,7 @@ static bool query(const sp<IBinder> &service, const String16 &descriptor) {
 
 // A separate client must find and transact with the remote objects. Do not
 // make synchronous calls to publishers on the registry's own polling thread.
+bool observe_hidl();
 static int observe() {
     ProcessState::initWithDriver("/dev/vbinder");
     auto sm = defaultServiceManager();
@@ -220,6 +221,7 @@ static int observe() {
                            "location", "time_zone_detector", "container.storage_access"};
     bool seen[sizeof(names)/sizeof(*names)] = {};
     bool queried[sizeof(names)/sizeof(*names)] = {};
+    bool hidl = false;
     for (;;) {
         for (size_t i = 0; i < sizeof(names)/sizeof(*names); ++i) {
             if (queried[i]) continue;
@@ -231,6 +233,7 @@ static int observe() {
             seen[i] = true;
             queried[i] = query(service,service->getInterfaceDescriptor());
         }
+        if (!hidl && queried[0]) hidl = observe_hidl();
         usleep(100000);
     }
 }

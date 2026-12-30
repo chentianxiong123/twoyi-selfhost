@@ -58,7 +58,7 @@ static const char *const exe[] = {"system/bin/servicemanager", "system/bin/hwser
     "vendor/bin/hw/android.hardware.graphics.allocator@2.0-service",
     "vendor/bin/hw/android.hardware.graphics.composer@2.1-service",
     "vendor/bin/hw/android.hardware.configstore@1.1-service", "data/sf-scene", "system/bin/surfaceflinger", "system/bin/servicemanager", "data/container-zygote"};
-static const char *const channel[CHILDREN] = {[SM]="AC_REGISTRY_FD", [ALLOC]="AC_ALLOCATOR_FD", [HWC]="AC_COMPOSER_FD", [SCENE]="AC_STEP_FD", [SF]="AC_RENDER_FD", [OBSERVER]=NULL};
+static const char *const channel[CHILDREN] = {[SM]="AC_REGISTRY_FD", [HSM]="AC_HWREGISTRY_FD", [ALLOC]="AC_ALLOCATOR_FD", [HWC]="AC_COMPOSER_FD", [SCENE]="AC_STEP_FD", [SF]="AC_RENDER_FD", [OBSERVER]=NULL};
 
 typedef struct {
     pid_t child[CHILDREN];
@@ -98,12 +98,13 @@ typedef struct {
 static bool spawn(Run *r, int role) {
     char log[512], fd[64];
     snprintf(log,sizeof(log),"%s/data/%d.log",r->root,role);
-    if (channel[role]) snprintf(fd,sizeof(fd),"%s=%d",channel[role],r->pair[role][1]);
+    if (channel[role] && r->pair[role][1] >= 0) snprintf(fd,sizeof(fd),"%s=%d",channel[role],r->pair[role][1]);
     char frames[16];
     snprintf(frames,sizeof(frames),"%d",r->live ? 0 : FRAME_COUNT);
     char *args[] = {role == OBSERVER ? "--observe" : frames, NULL};
     bool java = (role == SCENE && r->sketch) || role == ZYGOTE;
     const char *program = java && role != ZYGOTE ? "system/bin/app_process64" : exe[role];
+    if (role == HSM && r->system) program = "system/bin/container-hwregistry";
     char *java_args[] = {"-Xusejit:false", "-Xuseprofiledjit:false", "-Xnoimage-dex2oat", "-Xms8m", "-Xmx96m",
                          "/system/bin", r->apk ? "io.androidcontainer.runtime.Launcher" : "io.androidcontainer.sketch.Sketch", frames, NULL};
     if (java && r->system) {
@@ -118,7 +119,7 @@ static bool spawn(Run *r, int role) {
     char *env[] = {"ANDROID_ROOT=/system", "ANDROID_DATA=/data", "ANDROID_RUNTIME_ROOT=/apex/com.android.runtime",
                    "ANDROID_I18N_ROOT=/apex/com.android.i18n", "ANDROID_ART_ROOT=/apex/com.android.art",
                    "ANDROID_TZDATA_ROOT=/apex/com.android.tzdata", "ANDROID_SYSTEM_EXT_ROOT=/system_ext",
-                   "TMPDIR=/data", "AC_RENDER_DIRECT=1", "AC_WINDOW=1", channel[role] ? fd : NULL,
+                   "TMPDIR=/data", "AC_RENDER_DIRECT=1", "AC_WINDOW=1", channel[role] && r->pair[role][1] >= 0 ? fd : NULL,
                    role == ZYGOTE ? "CLASSPATH=/data/bootstrap.jar" :
                    java && r->system ? r->classpath : java && r->apk ? "CLASSPATH=/data/runner.apk" : java ? "CLASSPATH=/data/sketch.apk" : NULL,
                    r->boot, r->system ? r->server : NULL, r->standalone,
@@ -801,10 +802,17 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
         dprintf(r.journal,"dns transport=%s legacy-listener=%d\n",r.native_dns ? "container-v1" : "twoyi-channel2",!r.native_dns);
     }
     REQUIRE(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,r.pair[SM]));
+    if (system) REQUIRE(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,r.pair[HSM]));
     REQUIRE(r.dir>=0 && r.prop>=0 && r.logdw>=0 && r.log>=0 && managers(&r));
     for (int i=ALLOC;i<CHILDREN;++i) if (channel[i])
         REQUIRE(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,r.pair[i]));
     for (int i=ALLOC;i<=SF;++i) REQUIRE(spawn(&r,i));
+    if (system) {
+        pid_t publishers[] = {r.child[ALLOC], r.child[HWC], r.child[CONFIGSTORE], r.child[SCENE]};
+        REQUIRE(send(r.pair[HSM][0], publishers, sizeof(publishers), MSG_NOSIGNAL) == sizeof(publishers));
+        close(r.pair[HSM][0]);
+        r.pair[HSM][0] = -1;
+    }
     pid_t peers[] = {r.child[SF],r.child[SCENE],r.child[SCENE]};
     size_t bytes = (system ? 3 : 2) * sizeof(pid_t);
     REQUIRE(send(r.pair[SM][0],peers,bytes,MSG_NOSIGNAL)==(ssize_t)bytes);

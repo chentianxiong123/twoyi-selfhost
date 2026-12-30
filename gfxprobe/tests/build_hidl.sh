@@ -23,6 +23,7 @@ for dir in "$inc"/{system/{core/{libutils,libcutils,libsystem},libbase,libhidl/{
     "$inc"/generated-headers/hardware/interfaces/graphics/common/aidl/*-V3-ndk-source/gen/include \
     "$inc"/frameworks/native/libs/binder/ndk/include_cpp \
     "$inc"/system/logging/liblog/include_vndk \
+    "$inc"/generated-headers/system/libhidl/transport/manager/1.{1,2}/*/gen \
     "$inc"/generated-headers/system/libhidl/transport/{base,manager,token}/1.0/*/gen \
     "$inc"/generated-headers/hardware/interfaces/graphics/{common/1.{0,1,2},bufferqueue/{1,2}.0,mapper/2.0,allocator/2.0}/*/gen \
     "$cache"/vndk30/arm64/include/generated-headers/hardware/interfaces/graphics/composer/2.1/*/gen \
@@ -30,7 +31,7 @@ for dir in "$inc"/{system/{core/{libutils,libcutils,libsystem},libbase,libhidl/{
     test -d "$dir" || { echo "Missing VNDK headers: $dir" >&2; exit 1; }
     headers+=(-isystem "$dir")
 done
-flags=(-O2 -Wall -Wextra -Werror -Iguest "${headers[@]}")
+flags=(-isystem "$inc/system/libfmq/base" -O2 -Wall -Wextra -Werror -Iguest "${headers[@]}")
 python3 binder/build.py ndk
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared -Wl,-z,defs -Wl,-z,global \
     -Wl,-soname,libcontainer_dns.so -Wl,--version-script=tests/local_sf/dns_exports.map \
@@ -39,8 +40,10 @@ python3 binder/build.py ndk
     -fPIC -shared -fvisibility=hidden -Wl,-z,defs -Wl,-soname,hwcomposer.container.so \
     guest/composer.c guest/client_target.c guest/frame_protocol.c -o out/hwcomposer.hidl.so
 "$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
+    "${flags[@]}" tests/local_sf/hwregistry.cpp -Lout/binder/ndk -lcontainer_binder -L"$root/system/lib64" -lhidlbase -lutils -lc++ -o out/container-hwregistry
+"$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     "${flags[@]}" -isystem "$inc/generated-headers/frameworks/native/libs/binder/libbinder/android_vendor.33_arm64_armv8-a_shared/gen/aidl" \
-    tests/local_sf/registry.cpp tests/local_sf/binder_identity.cpp -Wl,--export-dynamic-symbol=recvmsg -Wl,--export-dynamic-symbol=recvmmsg -Lout/binder/ndk -Wl,--no-as-needed -lcontainer_binder -Wl,--as-needed -L"$root/system/lib64" -lbinder -lutils -lc++ -o out/sf-registry
+    tests/local_sf/registry.cpp tests/local_sf/hwobserver.cpp tests/local_sf/binder_identity.cpp -Wl,--export-dynamic-symbol=recvmsg -Wl,--export-dynamic-symbol=recvmmsg -Lout/binder/ndk -Wl,--no-as-needed -lcontainer_binder -Wl,--as-needed -L"$root/system/lib64" -lbinder -lhidlbase -lutils -lc++ -o out/sf-registry
 "$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     "${flags[@]}" -isystem "$inc/system/libfmq/base" -fPIC -shared -Wl,-z,defs -Wl,-soname,libcontainer_server.so \
     tests/local_sf/server/identity.cpp tests/local_sf/server/zygote.cpp tests/local_sf/server/input.cpp -L"$root/system/lib64" -lbinder -lhidlbase \
