@@ -23,7 +23,7 @@ final class GuestSession extends ContextWrapper {
     private static final AtomicBoolean running = new AtomicBoolean();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
-    private final boolean live, sketch, activity, bundled, system, appHwui, isolated, desktop;
+    private final boolean live, sketch, activity, bundled, system, appHwui, isolated, desktop, nativeDns;
     private final String targetPackage, targetUrl;
     private MainActivity owner;
     private SurfaceView display;
@@ -41,6 +41,7 @@ final class GuestSession extends ContextWrapper {
         this.live = live;
         system = intent.getBooleanExtra("system", false);
         desktop = system && intent.getBooleanExtra("desktop", true);
+        nativeDns = system && intent.getBooleanExtra("nativeDns", false);
         appHwui = desktop || system && intent.getBooleanExtra("hwui",
                 getSharedPreferences("display", MODE_PRIVATE).getBoolean("hwui", false));
         isolated = system && intent.getBooleanExtra("verify", false);
@@ -60,6 +61,7 @@ final class GuestSession extends ContextWrapper {
         system = true;
         appHwui = false;
         desktop = false;
+        nativeDns = false;
         isolated = true;
         targetPackage = null;
         targetUrl = null;
@@ -298,6 +300,7 @@ final class GuestSession extends ContextWrapper {
             // Renderer choice is also available from the normal home screen.
             if (appHwui) Files.write(new File(root, "data/app-hwui").toPath(), new byte[]{1});
             if (desktop) Files.write(new File(root, "data/desktop-mode").toPath(), new byte[]{1});
+            if (nativeDns) Files.write(new File(root, "data/native-dns").toPath(), new byte[]{1});
             File[] apps = new File(getFilesDir(), "apps").listFiles((dir, name) -> name.endsWith(".apk"));
             if (apps != null) for (File apk : apps) {
                 android.content.pm.PackageInfo info = HomeActivity.inspect(getPackageManager(), apk);

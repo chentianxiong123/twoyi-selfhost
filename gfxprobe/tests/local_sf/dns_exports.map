@@ -1,0 +1,6 @@
+LIBC {
+    global: getaddrinfo; freeaddrinfo;
+    local: *;
+};
+LIBC_Q { global: android_getaddrinfofornet; } LIBC;
+LIBC_PRIVATE { global: android_getaddrinfofornetcontext; } LIBC_Q;

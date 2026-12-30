@@ -31,6 +31,9 @@ for dir in "$inc"/{system/{core/{libutils,libcutils,libsystem},libbase,libhidl/{
     headers+=(-isystem "$dir")
 done
 flags=(-O2 -Wall -Wextra -Werror -Iguest "${headers[@]}")
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared -Wl,-z,defs -Wl,-z,global \
+    -Wl,-soname,libcontainer_dns.so -Wl,--version-script=tests/local_sf/dns_exports.map \
+    tests/local_sf/dns_guest.c tests/local_sf/dns_exports.c -ldl -o out/libcontainer_dns.so
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -Iguest/platform -isystem "$(sh hwc-headers.sh)" \
     -fPIC -shared -fvisibility=hidden -Wl,-z,defs -Wl,-soname,hwcomposer.container.so \
     guest/composer.c guest/client_target.c guest/frame_protocol.c -o out/hwcomposer.hidl.so
@@ -42,7 +45,7 @@ flags=(-O2 -Wall -Wextra -Werror -Iguest "${headers[@]}")
     tests/local_sf/server/identity.cpp tests/local_sf/server/zygote.cpp tests/local_sf/server/input.cpp -L"$root/system/lib64" -lbinder -lhidlbase \
     -l:android.hardware.sensors@1.0.so -landroid_runtime -lutils -llog -lc++ -o out/libcontainer_server.so
 "$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
-    "${flags[@]}" tests/local_sf/server/zygote_main.cpp -L"$root/system/lib64" \
+    "${flags[@]}" tests/local_sf/server/zygote_main.cpp -Lout -Wl,--no-as-needed -lcontainer_dns -Wl,--as-needed -L"$root/system/lib64" \
     -landroid_runtime -lbinder -lutils -lc++ -o out/container-zygote
 for client in hidl_client sf_scene; do
 "$cc++" -include ui/FatVector.h -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \

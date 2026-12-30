@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import re
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -72,6 +73,19 @@ if activity:
     SEEDS.append('apex/com.android.os.statsd/lib64/libstats_jni.so')
 
 if system:
+    # Change an output copy only; the reference image stays read-only.
+    original = resolve_guest(str(ROOT), '/system/bin/app_process64')
+    if not original:
+        raise SystemExit('missing guest app_process64')
+    patched = OUT / 'local/dns/app_process64'
+    patched.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / original[0].lstrip('/'), patched)
+    subprocess.run(['patchelf', '--add-needed', 'libcontainer_dns.so', str(patched)], check=True)
+    needed = subprocess.check_output(['patchelf', '--print-needed', str(patched)], text=True).splitlines()
+    if not needed or needed[0] != 'libcontainer_dns.so':
+        raise SystemExit('guest resolver must be the first app_process dependency')
+    files['system/bin/app_process64'] = patched
+    files['system/lib64/libcontainer_dns.so'] = OUT / 'libcontainer_dns.so'
     files['system/lib64/libcontainer_server.so'] = OUT / 'libcontainer_server.so'
     files['data/container-zygote'] = OUT / 'container-zygote'
     files['system/app/ContainerHome/ContainerHome.apk'] = OUT / 'local/home.apk'

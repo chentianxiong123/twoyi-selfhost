@@ -33,6 +33,7 @@ typedef struct {
 } DnsClient;
 struct HostDns {
     int listener, journal, stop[2];
+    bool native;
     uint32_t unsupported;
     const GuestIdentities *identities;
     DnsClient clients[DNS_CLIENTS];
@@ -90,16 +91,17 @@ static void response_error(GuestDnsResponse *response, int error, int system_err
             (system_error > 0 && system_error < 4096 ? system_error : EIO) : 0);
 }
 
-bool host_dns_resolve(const GuestDnsRequest *request, GuestDnsResponse *response, HostDnsResolve resolve) {
+static bool resolve_request(const GuestDnsRequest *request, GuestDnsResponse *response, HostDnsResolve resolve) {
     response_error(response, DNS_BADHINTS, 0);
+    uint32_t magic=le32toh(request->magic);
     uint32_t node_len=le32toh(request->node_len), service_len=le32toh(request->service_len);
     int family=le32toh(request->family), type=le32toh(request->socktype);
     int protocol=le32toh(request->protocol), flags=le32toh(request->flags);
-    if (le32toh(request->magic) != GUEST_DNS_MAGIC || le16toh(request->version) != 1 ||
+    if ((magic != GUEST_DNS_MAGIC && magic != CONTAINER_DNS_MAGIC) || le16toh(request->version) != 1 ||
         le16toh(request->size) != sizeof(*request) || request->reserved[0] || request->reserved[1] ||
-        !string_valid(request->node,node_len,sizeof(request->node),true) ||
+        !string_valid(request->node,node_len,sizeof(request->node),magic == GUEST_DNS_MAGIC) ||
         !string_valid(request->service,service_len,sizeof(request->service),false) ||
-        !socket_valid(type,protocol)) return false;
+        (!node_len && !service_len) || !socket_valid(type,protocol)) return false;
     if (flags & ~0x40f) { response_error(response,DNS_BADFLAGS,0); return false; }
     if (family != 0 && family != 2 && family != 10) { response_error(response,DNS_FAMILY,0); return false; }
     struct addrinfo hints = {.ai_family=family == 10 ? AF_INET6 : family == 2 ? AF_INET : AF_UNSPEC,
@@ -111,7 +113,7 @@ bool host_dns_resolve(const GuestDnsRequest *request, GuestDnsResponse *response
     if (flags & 8) hints.ai_flags |= AI_NUMERICSERV;
     if (flags & 0x400) hints.ai_flags |= AI_ADDRCONFIG;
     struct addrinfo *addresses=NULL;
-    int error=resolve(request->node,service_len ? request->service : NULL,&hints,&addresses);
+    int error=resolve(node_len ? request->node : NULL,service_len ? request->service : NULL,&hints,&addresses);
     int saved=errno;
     response_error(response,guest_error(error),saved);
     if (error) { if (addresses) freeaddrinfo(addresses); return true; }
@@ -150,6 +152,12 @@ bool host_dns_resolve(const GuestDnsRequest *request, GuestDnsResponse *response
     return true;
 }
 
+bool host_dns_resolve(const GuestDnsRequest *request, GuestDnsResponse *response, HostDnsResolve resolve) {
+    bool valid=resolve_request(request,response,resolve);
+    if (le32toh(request->magic) == CONTAINER_DNS_MAGIC) response->magic=htole32(CONTAINER_DNS_MAGIC);
+    return valid;
+}
+
 static int64_t milliseconds(void) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC,&now);
@@ -183,6 +191,21 @@ static bool authenticated(const DnsClient *client) {
 
 static void *serve(void *opaque) {
     DnsClient *client=opaque;
+    if (client->owner->native) {
+        GuestDnsRequest request;
+        GuestDnsResponse response;
+        if (transfer(client,&request,sizeof(request),false) && authenticated(client) &&
+                le32toh(request.magic) == CONTAINER_DNS_MAGIC) {
+            bool valid=host_dns_resolve(&request,&response,getaddrinfo);
+            bool sent=authenticated(client) && transfer(client,&response,sizeof(response),true);
+            dprintf(client->owner->journal,"dns pid=%d transport=container-v1 valid=%d error=%u errno=%u entries=%u sent=%d\n",
+                    client->pid,valid,le32toh(response.error),le32toh(response.system_error),
+                    le32toh(response.count),sent);
+        }
+        shutdown(client->fd,SHUT_RDWR);
+        __atomic_store_n(&client->finished,true,__ATOMIC_RELEASE);
+        return NULL;
+    }
     uint32_t channel=0;
     if (transfer(client,&channel,sizeof(channel),false) && authenticated(client)) {
         if (le32toh(channel) == 2) {
@@ -209,19 +232,20 @@ static void *serve(void *opaque) {
     return NULL;
 }
 
-HostDns *host_dns_open(int journal, const GuestIdentities *identities) {
+static HostDns *open_bridge(int journal, const GuestIdentities *identities, bool native) {
     HostDns *dns=calloc(1,sizeof(*dns));
     if (!dns) return NULL;
     dns->listener=dns->stop[0]=dns->stop[1]=-1;
-    dns->journal=journal; dns->identities=identities;
+    dns->journal=journal; dns->identities=identities; dns->native=native;
     // The compatibility ABI fixes this abstract name. Refuse collisions; never
     // attach to, replace or kill an existing endpoint belonging to another app.
     struct sockaddr_un address={.sun_family=AF_UNIX};
-    const char name[]="twoyi_hal";
-    memcpy(address.sun_path+1,name,sizeof(name));
+    const char *name=native ? CONTAINER_DNS_SOCKET : "twoyi_hal";
+    size_t length=strlen(name)+1;
+    memcpy(address.sun_path+1,name,length);
     dns->listener=socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC|SOCK_NONBLOCK,0);
     if (dns->listener < 0 || pipe2(dns->stop,O_CLOEXEC|O_NONBLOCK) ||
-            bind(dns->listener,(struct sockaddr *)&address,offsetof(struct sockaddr_un,sun_path)+sizeof(name)) ||
+            bind(dns->listener,(struct sockaddr *)&address,offsetof(struct sockaddr_un,sun_path)+length) ||
             listen(dns->listener,DNS_CLIENTS)) {
         int error=errno;
         host_dns_close(dns);
@@ -229,6 +253,14 @@ HostDns *host_dns_open(int journal, const GuestIdentities *identities) {
         return NULL;
     }
     return dns;
+}
+
+HostDns *host_dns_open(int journal, const GuestIdentities *identities) {
+    return open_bridge(journal,identities,false);
+}
+
+HostDns *host_dns_open_native(int journal, const GuestIdentities *identities) {
+    return open_bridge(journal,identities,true);
 }
 
 int host_dns_listener(const HostDns *dns) { return dns ? dns->listener : -1; }

@@ -29,7 +29,7 @@ final class GuestFiles {
         if (system) {
             // These are session inputs, never installed application state.
             for (String name : PAYLOAD) remove(root.resolve(name), java.util.Collections.emptySet());
-            for (String name : new String[]{"data/import", "data/app-hwui", "data/desktop-mode",
+            for (String name : new String[]{"data/import", "data/app-hwui", "data/desktop-mode", "data/native-dns",
                     "data/launch-package", "data/launch-url", "data/boot-failure.log"})
                 remove(root.resolve(name), java.util.Collections.emptySet());
             Files.createDirectories(root.resolve("storage/emulated/0"));

@@ -6,7 +6,7 @@
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。
-3. **当前主线：** [浏览器标准文本输入与桌面补全](2026-12-30-m5-browser-input.md)。宿主现用中文键盘已进入原版客体浏览器；标准InputConnection最终19项检查、26条DOM事件、4500字符与旧焦点拒绝通过，19客体PID全回收。[真实外网](2026-12-30-m5-browser-network.md)与[网页交互](2026-12-30-m5-browser.md)已通。基本HOME已启动，下一步集中SystemServer HWUI、SystemUI和最近任务，补全桌面；网络状态/下载/媒体仍缺。此前阶段：[硬件缩略图、真实权限与4K图片查看](2026-12-30-m5-scene-persistence.md) · [原版Fossify HWUI](2026-12-29-m5-hwui.md) · [真实系统桌面与原版第三方APK](2026-12-29-m5-system-desktop.md) · [构建与复现](../gfxprobe/README.md)。
+3. **当前主线：** [独立客体DNS，逐项替换两仪依赖](2026-12-30-m5-independent-resolver.md)。新端点下原版浏览器HTTPS与失败域名通过，旧路径回退通过，三轮各19客体PID回收。新模式保持显式开关；Binder/HIDL、整个libc和Framework/ART仍依赖兼容镜像。用户明确自己绝不编译AOSP镜像，逐项替换稳定后再尝试现成开源lite镜像。[桌面检查点](2026-12-30-m5-full-desktop.md)：SystemUI/壁纸/三键、SystemServer转场、自研最近任务恢复/关闭已通，通知内容未完整验收。此前：[中文输入](2026-12-30-m5-browser-input.md) · [真实外网](2026-12-30-m5-browser-network.md) · [浏览器](2026-12-30-m5-browser.md) · [构建](../gfxprobe/README.md)。
 4. [M5 共享 backing 验证](2026-12-16-m5-vulkan-shared-backing.md)：共享内存跨进程读回实验，作为 M5 证据补充。
 5. [交接提示词](GPT-handoff-prompt.md)：供新会话接管使用；其中较早章节可能保留历史状态，须以本节第 3 项及其引用证据为准。
 

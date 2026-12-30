@@ -68,7 +68,7 @@ typedef struct {
     GuestIdentities *identities;
     const char *root;
     char boot[4096], server[4096], standalone[4096], classpath[4096];
-    bool system;
+    bool system, native_dns;
     int system_seconds;
     void *properties;
     JNIEnv *env;
@@ -125,7 +125,8 @@ static bool spawn(Run *r, int role) {
                    "ANDROID_CONSCRYPT_ROOT=/apex/com.android.conscrypt", "ART_APEX_DATA=/data/misc/apexdata/com.android.art",
                    "ANDROID_STORAGE=/storage", "EXTERNAL_STORAGE=/sdcard", "TZ=UTC",
                    r->system && (java || role == SM) ? identity : NULL, role == ZYGOTE ? zygote : NULL,
-                   r->system && !r->system_seconds && role == SCENE ? "AC_SYSTEM_UI=1" : NULL, NULL};
+                   r->system && !r->system_seconds && role == SCENE ? "AC_SYSTEM_UI=1" : NULL,
+                   r->native_dns ? "AC_DNS_NATIVE=1" : NULL, NULL};
     // Each role needs a different subset. A missing channel is not the end of envp.
     size_t used = 0;
     for (size_t i = 0; i < sizeof(env)/sizeof(*env); ++i) if (env[i] && env[i][0]) env[used++] = env[i];
@@ -780,7 +781,12 @@ JNIEXPORT jboolean JNICALL Java_io_androidcontainer_localsf_GuestSession_run(
     r.log=openat(r.dir,"data/guest.log",O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
     r.journal=openat(r.dir,"data/presents.log",O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
     REQUIRE(r.journal>=0 && (!live || sketch));
-    if (system) { r.dns=host_dns_open(r.journal,r.identities); REQUIRE(r.dns); }
+    if (system) {
+        r.native_dns=!faccessat(r.dir,"data/native-dns",F_OK,0);
+        r.dns=r.native_dns ? host_dns_open_native(r.journal,r.identities) : host_dns_open(r.journal,r.identities);
+        REQUIRE(r.dns);
+        dprintf(r.journal,"dns transport=%s legacy-listener=%d\n",r.native_dns ? "container-v1" : "twoyi-channel2",!r.native_dns);
+    }
     REQUIRE(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,r.pair[SM]));
     REQUIRE(r.dir>=0 && r.prop>=0 && r.logdw>=0 && r.log>=0 && managers(&r));
     for (int i=ALLOC;i<CHILDREN;++i) if (channel[i])

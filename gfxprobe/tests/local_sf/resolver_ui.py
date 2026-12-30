@@ -1,0 +1,119 @@
+"""Check the opt-in resolver in a real isolated desktop/browser session.
+
+Uses already staged container.apk/local-system.zip and the existing private
+WebMonkey import. Review the saved viewport for actual page/error rendering.
+"""
+import argparse
+import io
+import json
+from pathlib import Path
+import re
+import subprocess
+import time
+from PIL import Image
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('serial')
+parser.add_argument('--legacy', action='store_true', help='exercise the existing resolver for rollback comparison')
+parser.add_argument('--negative', action='store_true', help='request a reserved nonexistent .invalid domain')
+args = parser.parse_args()
+host = 'io.androidcontainer.localsf'
+command = ['adb', '-s', args.serial]
+mode = 'legacy' if args.legacy else 'native'
+saved = Path(__file__).resolve().parents[2] / 'out/local' / time.strftime('resolver-%Y%m%d-%H%M%S')
+saved.mkdir(parents=True)
+
+
+def adb(*parts):
+    return subprocess.check_output(command + list(parts), text=True, errors='replace', timeout=30)
+
+
+def private(name):
+    return adb('exec-out', 'run-as', host, 'cat', 'files/b-test/data/' + name)
+
+
+def focused():
+    return any('mCurrentFocus=' in line and host + '/' in line and 'MainActivity' in line
+               for line in adb('shell', 'dumpsys', 'window').splitlines())
+
+
+def processes():
+    return {int(p[0]): int(p[1]) for line in adb('shell', 'ps', '-A', '-o', 'PID,PPID').splitlines()[1:]
+            if len(p := line.split()) == 2}
+
+
+if focused():
+    raise RuntimeError('Exit the current container session before starting this isolated check')
+try:
+    previous_roles = re.findall(r'role=\d+ pid=\d+', private('presents.log'))
+except subprocess.CalledProcessError:
+    previous_roles = []
+adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
+print(adb('shell', 'am', 'start', '-W', '-n', host + '/.MainActivity',
+          '--ez', 'system', 'true', '--ez', 'verify', 'true',
+          '--ez', 'nativeDns', str(not args.legacy).lower(),
+          '--es', 'package', 'com.github.warren_bank.webmonkey', '--es', 'url',
+          'http://container-dns-check.invalid/' if args.negative else 'https://example.org/').strip(), flush=True)
+logs = {}
+deadline = time.monotonic() + 120
+try:
+    while time.monotonic() < deadline:
+        for name in ['presents.log', '5.log', '8.log', 'guest.log', 'viewport.log']:
+            try:
+                logs[name] = private(name)
+            except subprocess.CalledProcessError:
+                logs[name] = ''
+        combined = '\n'.join(logs.values())
+        if re.search(r'FATAL EXCEPTION|Fatal signal|CANNOT LINK EXECUTABLE|exited role=|failed line=', combined):
+            raise RuntimeError('Guest failed; inspect collected logs')
+        journal = logs['presents.log']
+        expected = r'error=(?:7|8) errno=0 entries=0' if args.negative else r'error=0 errno=0 entries=[1-9]\d*'
+        transport = 'channel=2' if args.legacy else 'transport=container-v1'
+        ready = (re.findall(r'role=\d+ pid=\d+', journal) != previous_roles and
+                 'system input ready' in journal and
+                 'ContainerApps: launch package=com.github.warren_bank.webmonkey' in logs['5.log'] and
+                 re.search(r'dns pid=\d+ ' + transport + r' valid=1 ' + expected + r' sent=1', journal))
+        if ready:
+            break
+        time.sleep(.75)
+    else:
+        raise RuntimeError('Timed out waiting for real browser resolver request')
+    if not args.legacy and 'dns transport=container-v1 legacy-listener=0' not in journal:
+        raise RuntimeError('Legacy listener was not disabled')
+    time.sleep(3)
+    for name in logs:
+        logs[name] = private(name)
+    if re.search(r'FATAL EXCEPTION|Fatal signal|ANR in ', '\n'.join(logs.values())):
+        raise RuntimeError('Crash or ANR after resolution')
+    if not focused():
+        raise RuntimeError('Runner lost focus; no screenshot or touch will be sent')
+    viewport = re.fullmatch(r'viewport=(\d+),(\d+),(\d+),(\d+)\s*', logs['viewport.log'])
+    if not viewport:
+        raise RuntimeError('Missing private viewport')
+    x, y, width, height = map(int, viewport.groups())
+    if y <= 200 or width * 5 != height * 3:
+        raise RuntimeError('Exit button verification requires the marble portrait layout')
+    raw = subprocess.check_output(command + ['exec-out', 'screencap', '-p'], timeout=15)
+    Image.open(io.BytesIO(raw)).crop((x, y, x + width, y + height)).save(saved / 'viewport.png')
+    roles = {int(pid) for pid in re.findall(r'role=\d+ pid=(\d+)', journal)}
+    pids = set(roles)
+    before = processes()
+    while (children := {pid for pid, parent in before.items() if parent in pids}) - pids:
+        pids |= children
+    if len(roles) != 9:
+        raise RuntimeError('Expected all nine guest roles')
+    if not focused():
+        raise RuntimeError('Runner lost focus before exit')
+    adb('shell', 'input', 'tap', str(x + round(width * .86)), str(y - 145))
+    deadline = time.monotonic() + 12
+    while (remaining := pids & processes().keys()) and time.monotonic() < deadline:
+        time.sleep(.3)
+    result = {'mode': mode, 'negative': args.negative, 'guest_pids': sorted(pids),
+              'remaining': sorted(remaining), 'dns': [line for line in journal.splitlines() if line.startswith('dns ')]}
+    (saved / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+    if remaining:
+        raise RuntimeError('Guest processes remain after normal host exit')
+    print('PASS transport/error/desktop boot/exit checks; review viewport:', saved, flush=True)
+finally:
+    for name, value in logs.items():
+        (saved / name).write_text(value)
