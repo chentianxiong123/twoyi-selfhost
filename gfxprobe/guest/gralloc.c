@@ -7,6 +7,7 @@
 #include <limits.h>
 #include <linux/dma-buf.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -97,8 +98,15 @@ static int lock_buffer(const gralloc_module_t *m, buffer_handle_t h, int usage,
                        int x, int y, int w, int height, void **out) {
     (void)m;
     ClientHandle b;
-    if (!out || decode(h, &b) || x < 0 || y < 0 || w <= 0 || height <= 0 ||
-        x > (int)b.info.width - w || y > (int)b.info.height - height) return -EINVAL;
+    int decoded=decode(h,&b);
+    // BufferItem's empty crop means the complete image, including the
+    // ImageReader used to inspect rotation screenshots.
+    if (!decoded && !x && !y && !w && !height) { w=b.info.width; height=b.info.height; }
+    if (!out || decoded || x < 0 || y < 0 || w <= 0 || height <= 0 ||
+        x > (int)b.info.width - w || y > (int)b.info.height - height) {
+        fprintf(stderr,"Container gralloc: lock rejected usage=%#x rect=%d,%d %dx%d\n",usage,x,y,w,height);
+        return -EINVAL;
+    }
     int prot = 0;
     uint64_t access = 0;
     if (usage & GRALLOC_USAGE_SW_READ_MASK) { prot |= PROT_READ; access |= DMA_BUF_SYNC_READ; }
@@ -113,7 +121,10 @@ static int lock_buffer(const gralloc_module_t *m, buffer_handle_t h, int usage,
     map->address = mmap(NULL, map->size, prot, MAP_SHARED, b.fd, 0);
     if (map->address == MAP_FAILED) { int rc = -errno; free(map); return rc; }
     int rc = sync_buffer(b.fd, b.info.slot, DMA_BUF_SYNC_START | access);
-    if (rc) { munmap(map->address, map->size); free(map); return rc; }
+    if (rc) {
+        fprintf(stderr,"Container gralloc: sync lock slot=%u usage=%#x error=%d\n",b.info.slot,usage,rc);
+        munmap(map->address, map->size); free(map); return rc;
+    }
     pthread_mutex_lock(&mutex);
     map->next = maps;
     maps = map;

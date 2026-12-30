@@ -353,19 +353,26 @@ EGLSurface eglCreateWindowSurface(EGLDisplay d,EGLConfig config,EGLNativeWindowT
     auto *w=reinterpret_cast<ANativeWindow *>(window);
     if (!w || w->common.magic!=ANDROID_NATIVE_WINDOW_MAGIC) { bad(EGL_BAD_NATIVE_WINDOW); return EGL_NO_SURFACE; }
     for (const EGLint *a=attrs;a && *a!=EGL_NONE;a+=2)
-        if (a[0]!=EGL_RENDER_BUFFER || a[1]!=EGL_BACK_BUFFER) { bad(EGL_BAD_ATTRIBUTE); return EGL_NO_SURFACE; }
+        if (a[0]!=EGL_RENDER_BUFFER || a[1]!=EGL_BACK_BUFFER) {
+            fprintf(stderr,"Container EGL: unsupported window attribute %#x=%#x\n",a[0],a[1]);
+            bad(EGL_BAD_ATTRIBUTE); return EGL_NO_SURFACE;
+        }
     for (auto *s : surfaces) if (s->window==w) { bad(EGL_BAD_ALLOC); return EGL_NO_SURFACE; }
     // Android's libEGL wrapper owns API connect/disconnect and applies the
     // native visual. Reconnecting here rejects its already-connected Surface.
-    bool ok=!native_window_set_usage(w,GRALLOC_USAGE_HW_RENDER|GRALLOC_USAGE_HW_TEXTURE) &&
-        !native_window_set_buffers_format(w,FORMAT_RGBA8888) &&
+    int usage=native_window_set_usage(w,GRALLOC_USAGE_HW_RENDER|GRALLOC_USAGE_HW_TEXTURE);
+    int format=native_window_set_buffers_format(w,FORMAT_RGBA8888);
         // A native GL FBO has its origin at the bottom of this linear AHB.
         // Carry the correction with the queued buffer so SF also transforms
         // crops and subwindows, without changing software producers.
-        !native_window_set_buffers_transform(w,NATIVE_WINDOW_TRANSFORM_FLIP_V);
+    int transform=native_window_set_buffers_transform(w,NATIVE_WINDOW_TRANSFORM_FLIP_V);
     int width=0,height=0;
-    ok=ok && !w->query(w,NATIVE_WINDOW_WIDTH,&width) && !w->query(w,NATIVE_WINDOW_HEIGHT,&height) && panel_size(width,height);
-    if (!ok) { bad(EGL_BAD_NATIVE_WINDOW); return EGL_NO_SURFACE; }
+    int qw=w->query(w,NATIVE_WINDOW_WIDTH,&width),qh=w->query(w,NATIVE_WINDOW_HEIGHT,&height);
+    if (usage || format || transform || qw || qh || !panel_size(width,height)) {
+        fprintf(stderr,"Container EGL: rejected window %dx%d usage=%d format=%d transform=%d query=%d/%d\n",
+                width,height,usage,format,transform,qw,qh);
+        bad(EGL_BAD_NATIVE_WINDOW); return EGL_NO_SURFACE;
+    }
     auto *s=new Surface; s->window=w; s->width=width; s->height=height;
     w->common.incRef(&w->common); surfaces.insert(s);
     fprintf(stderr,"Container EGL: window surface %dx%d\n",width,height);

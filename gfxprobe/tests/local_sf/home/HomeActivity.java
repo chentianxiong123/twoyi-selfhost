@@ -53,7 +53,8 @@ public final class HomeActivity extends Activity {
             button.setText(app.loadLabel(getPackageManager()));
             button.setOnClickListener(view -> {
                 Intent launch = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                        .setClassName(app.activityInfo.packageName, app.activityInfo.name);
+                        .setClassName(app.activityInfo.packageName, app.activityInfo.name)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                 startActivity(launch);
             });
             entries.addView(button);

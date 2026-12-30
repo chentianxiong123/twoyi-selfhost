@@ -1,0 +1,23 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.android.launcher3">
+    <!-- This compatibility identity matches framework-res's recents component.
+         All implementation classes below are ours; no TwoyiLauncher is used. -->
+    <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="33" />
+    <uses-permission android:name="android.permission.REORDER_TASKS" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+    <application android:label="Android Container Tasks" android:directBootAware="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" android:hardwareAccelerated="true">
+        <activity android:name="com.android.quickstep.RecentsActivity" android:exported="true"
+                android:excludeFromRecents="true" android:launchMode="singleTask" />
+        <service android:name="io.androidcontainer.recents.OverviewService" android:exported="true"
+                android:permission="android.permission.STATUS_BAR_SERVICE">
+            <intent-filter>
+                <action android:name="android.intent.action.QUICKSTEP_SERVICE" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

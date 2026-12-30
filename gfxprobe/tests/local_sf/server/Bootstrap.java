@@ -33,8 +33,14 @@ public final class Bootstrap {
         }
         System.err.println("Bootstrap: Linux uid=" + linuxUid + " guest server uid=" + Process.myUid()
                 + " local Binder uid=" + Binder.getCallingUid());
+        // SystemServer owns a separate codec context for hardware Canvas and
+        // task effects. It must never borrow SurfaceFlinger's command channel.
+        boolean hwui = new java.io.File("/data/app-hwui").isFile();
+        Class.forName("android.view.ThreadedRenderer").getField("sRendererEnabled").setBoolean(null, hwui);
+        System.err.println("Bootstrap: server renderer=" + (hwui ? "hwui" : "software"));
         if (!publishHardware()) throw new IllegalStateException("Guest virtual hardware registration failed");
         StorageAccess.publish();
+        if (new java.io.File("/data/desktop-mode").isFile()) DesktopTasks.publish();
         if ("1".equals(System.getenv("AC_SYSTEM_UI"))) InputBridge.start();
         try {
             Class<?> server = Class.forName("com.android.server.SystemServer");

@@ -84,6 +84,7 @@ typedef struct {
     RegisteredBuffer pool[POOL_SIZE], inputs[WINDOW_COUNT];
     AHardwareBuffer *windows[WINDOW_COUNT];
     bool gpu_windows[WINDOW_COUNT];
+    size_t window_bytes;
     struct {
         AHardwareBuffer *buffer;
         RegisteredBuffer registered;
@@ -235,7 +236,10 @@ static void drop_window(Run *r, unsigned i) {
     app_codec_forget(app_render_codecs(r->app_render),WINDOW_FIRST+i);
     if (r->leases[i] >= 0) close(r->leases[i]);
     r->leases[i] = -1;
-    if (r->windows[i]) AHardwareBuffer_release(r->windows[i]);
+    if (r->windows[i]) {
+        r->window_bytes-=(size_t)r->inputs[i].info.stride*r->inputs[i].info.height*4;
+        AHardwareBuffer_release(r->windows[i]);
+    }
     r->windows[i] = NULL;
     r->gpu_windows[i] = false;
 }
@@ -328,7 +332,9 @@ static bool loan(Run *r) {
             !panel_size(request.info.width,request.info.height) || !retire_windows(r)) return false;
         unsigned i = 0;
         while (i<WINDOW_COUNT && r->windows[i]) ++i;
-        if (i == WINDOW_COUNT) {
+        const size_t budget=64u*1024u*1024u;
+        size_t estimate=(size_t)request.info.width*request.info.height*4;
+        if (i == WINDOW_COUNT || estimate>budget-r->window_bytes) {
             if (!r->apk && !r->system) return false;
             ++r->spills;
             reply.type = ALLOC_PANEL;
@@ -356,6 +362,15 @@ static bool loan(Run *r) {
         slot->info = (BufferInfo){WINDOW_FIRST+i,desc.width,desc.height,0,request.info.format};
         fd = export_linear_buffer(r->windows[i],&slot->info);
         if (fd<0) dprintf(r->journal,"window export failed size=%ux%u stride=%u\n",desc.width,desc.height,slot->info.stride);
+        size_t bytes=(size_t)slot->info.stride*slot->info.height*4;
+        if (fd<0 || bytes>budget-r->window_bytes) {
+            if (fd>=0) close(fd);
+            close(writer); close(r->leases[i]); r->leases[i]=-1;
+            AHardwareBuffer_release(r->windows[i]); r->windows[i]=NULL;
+            reply.type=ALLOC_PANEL;
+            return send_packet(channel,&reply,NULL,0);
+        }
+        r->window_bytes+=bytes;
         reply.type = BUFFER;
     } else if (request.type == ALLOC_TARGET && r->targets < SLOT_COUNT) {
         unsigned i = r->targets++;

@@ -63,20 +63,25 @@ final class InputBridge implements Runnable {
                 .getMethod("getWindowManagerService").invoke(null);
         syncWindows = Class.forName("android.view.IWindowManager")
                 .getMethod("syncInputTransactions", boolean.class);
-        // This slice has no guest HWUI RenderThread endpoint. Use WMS's own
-        // supported switch for optional Recents thumbnails, rather than let
-        // task transitions enter an unimplemented SystemServer GLES channel.
+        boolean desktop = new java.io.File("/data/desktop-mode").isFile();
+        // The full desktop uses the authenticated per-process codec for both
+        // application and SystemServer producers. Keep the existing minimal
+        // session configuration available while validating those system paths.
         Class.forName("com.android.server.wm.WindowManagerService")
-                .getMethod("setTaskSnapshotEnabled", boolean.class).invoke(windows, false);
-        // Match config_disableTransitionAnimation for this slice. Android 13
-        // edge-extension transitions use SystemServer lockHardwareCanvas(),
-        // which requires a separate HWUI channel that is not provided yet.
+                .getMethod("setTaskSnapshotEnabled", boolean.class).invoke(windows, desktop);
         java.lang.reflect.Field transitions = windows.getClass().getDeclaredField("mDisableTransitionAnimation");
         transitions.setAccessible(true);
-        transitions.setBoolean(windows, true);
+        transitions.setBoolean(windows, !desktop);
         Class<?> thread = Class.forName("android.app.ActivityThread");
         Object current = thread.getMethod("currentActivityThread").invoke(null);
         Context context = (Context) thread.getMethod("getSystemContext").invoke(current);
+        if (desktop) {
+            // This container has no SetupWizard. Provision only its own guest
+            // SettingsProvider so SystemUI can expose navigation and the shade.
+            if (!android.provider.Settings.Global.putString(context.getContentResolver(), "device_provisioned", "1") ||
+                    !android.provider.Settings.Secure.putString(context.getContentResolver(), "user_setup_complete", "1"))
+                throw new IllegalStateException("Guest desktop provisioning failed");
+        }
         visible = context.getSystemService(PowerManager.class).newWakeLock(
                 PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "AndroidContainer:display");
         visible.acquire();
@@ -96,7 +101,8 @@ final class InputBridge implements Runnable {
         AppImports.launch(context);
         syncWindows.invoke(windows, true);
         if (!markReady()) throw new IllegalStateException("host input channel closed");
-        System.err.println("ContainerInput: ready display=0 snapshots=disabled transitions=disabled");
+        System.err.println("ContainerInput: ready display=0 snapshots=" + (desktop ? "enabled" : "disabled")
+                + " transitions=" + (desktop ? "enabled" : "disabled"));
     }
 
     @Override public void run() {

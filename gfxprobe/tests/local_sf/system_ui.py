@@ -126,6 +126,7 @@ try:
     adb('shell', f'run-as {HOST} rm -f files/b-test/data/presents.log')
     print(adb('shell', 'am', 'start', '-W', '-n', HOST + '/.MainActivity',
               '--ez', 'system', 'true', '--ez', 'verify', 'true',
+              '--ez', 'desktop', 'false',
               '--ez', 'hwui', str(args.hwui).lower()).strip(), flush=True)
     wait_for(lambda log: 'system input ready' in log and image_hash(log), 120, 'visible boot and input readiness')
     wait_for(lambda log: 'ContainerHome: received android.intent.action.BOOT_COMPLETED' in private('guest.log'),

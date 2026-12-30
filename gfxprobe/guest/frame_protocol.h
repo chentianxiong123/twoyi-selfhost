@@ -21,11 +21,12 @@ static inline bool bitmap_slot(uint32_t slot) { return slot - BITMAP_FIRST < BIT
 static inline bool bitmap_size(uint32_t w, uint32_t h) {
     return w && h && w <= BITMAP_MAX && h <= BITMAP_MAX;
 }
-// Size-sealed software subwindows live as long as their gralloc FDs. Allow
-// bounded surface insets beyond the display, but never import them as targets.
+// Wallpapers span two display widths; rotation can exchange the axes. Keep
+// insets bounded and never import these producer windows as display targets.
 #define PANEL_SLOT (UINT32_MAX - 1u)
 static inline bool panel_size(uint32_t w, uint32_t h) {
-    return w && h && w <= WIDTH + 256 && h <= HEIGHT + 256;
+    return w && h && ((w <= 2*WIDTH + 256 && h <= 2*HEIGHT + 256) ||
+                     (w <= 2*HEIGHT + 256 && h <= 2*WIDTH + 256));
 }
 enum { KEEP, UPDATE, REMOVE, MOVE };
 enum { BUFFER = 1, PRESENT, COMPLETE, FINISHED, DRAW, DRAW_FENCE, COMPOSER_CLOSED, SHARED_MEMORY, ALLOC_TARGET, ALLOC_WINDOW, ALLOC_PANEL, ALLOC_BITMAP };

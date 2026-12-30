@@ -77,7 +77,9 @@ if system:
     files['system/app/ContainerHome/ContainerHome.apk'] = OUT / 'local/home.apk'
     files['system/app/ContainerCalculator/ContainerCalculator.apk'] = OUT / 'local/calculator.apk'
     files['system/app/ContainerIME/ContainerIME.apk'] = OUT / 'local/ime.apk'
+    files['system/app/ContainerRecents/ContainerRecents.apk'] = OUT / 'local/recents.apk'
     SEEDS += ['system/lib64/libandroid_servers.so', 'system/lib64/libalarm_jni.so',
+              'system/lib64/libmedia_jni.so',
               'system/lib64/libwebviewchromium_loader.so',
               'system/lib64/libwebviewchromium_plat_support.so']
     LIBS.append('apex/com.android.adbd/lib64/')
@@ -164,6 +166,9 @@ if sketch:
                  'system/priv-app/FusedLocation/FusedLocation.apk',
                  'system/priv-app/PackageInstaller/PackageInstaller.apk', 'system/priv-app/IntentResolver/IntentResolver.apk',
                  'system/priv-app/ExternalStorageProvider/ExternalStorageProvider.apk', 'system/priv-app/Shell/Shell.apk']
+        data += ['system_ext/priv-app/SystemUI/SystemUI.apk',
+                 'system_ext/etc/permissions/com.android.systemui.xml',
+                 'system/fonts/NotoColorEmoji.ttf']
         data += [str(f.relative_to(ROOT)) for f in
                  (ROOT / 'system/etc/security/cacerts').iterdir() if f.is_file()]
         for module, pkg in [('permission', 'PermissionController'), ('extservices', 'ExtServices'), ('adservices', 'SdkSandbox')]:
@@ -203,7 +208,7 @@ if sketch:
 if system:
     values.update({b'ro.property_service.version': b'2', b'ro.twoyi.ui_profile': b'core', b'debug.sf.nobootanimation': b'1',
                    b'persist.sys.timezone': b'UTC', b'dalvik.vm.heapsize': b'256m',
-                   b'dalvik.vm.jdwp-provider': b'none',
+                   b'dalvik.vm.jdwp-provider': b'none', b'qemu.hw.mainkeys': b'0',
                    # Compatibility-image service gate: start real location,
                    # country and twilight lifecycles before time-zone detection.
                    # This is not a GNSS HAL; GnssNative still probes support.
