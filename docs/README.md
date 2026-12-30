@@ -25,6 +25,7 @@
 
 ## 3. 参考项目、版本与镜像来源
 
+- [两仪设备桥接与客体设备信息修改](android-container/2026-12-30-twoyi-device-bridges.md)：分清旧公开源码、13 客体 HAL/native 与属性修改；定位当前 libc 的宿主 DNS 通道 2/19。主线尚缺 DNS 对端，本轮仅静态审阅，未改运行代码或上机。
 - [GLES codec 构建与实际绘制往返](android-container/2026-12-29-gles-codec.md)：公开 gfxstream 状态/编解码层已通过 Android arm64 完整链接和本机像素往返；后续已接入窗口/AHB producer 并完成手机应用 HWUI，当前范围见上述浏览器里程碑。[构建说明](../gfxprobe/codec/README.md)。
 - [应用 HWUI：gfxstream、libhybris、Oronix 对照与独立任务提示词](android-container/2026-12-29-hwui-reference.md)：窗口 producer 与 GLES 语义的两项缺口、可复用层和具体适配边界。
 - [镜像 provenance 与 Android 13 入口核对](2026-12-13-image-provenance-and-13-entry.md)

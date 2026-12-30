@@ -1,5 +1,7 @@
 # 镜像 provenance 与 13 入口核对（2026-12-13）
 
+> **2026-12-30 纠正，优先于下文历史概括**：当前镜像 libc 含 `__twoyi_direct_resolver_getaddrinfo` 和 `__twoyi_dns_exchange`，并经 `twoyi_hal` 请求宿主 DNS；当前 system ZIP 中 libc 与源镜像 SHA256 相同。因此，下文“13 定制只在 framework/HAL”以及 §4 笼统称 libc 为 stock AOSP 的说法不成立。PT_INTERP、镜像来源、绝对软链与当时 bootstrap 执行结果不受此纠正影响；仅凭 AOSP 字符串/PT_INTERP 也不足以证明 linker 与上游逐字节一致。详见[本轮核对](android-container/2026-12-30-twoyi-device-bridges.md)。
+
 ## 0. 结论先行
 
 1. **13 镜像不是 Android 0.7.5 的 guest。** `extract/ios/erofs_out` 来自 `twoyi_1.5.1.ipa`（iOS）的 `Payload/Twoyi.app/rom/system.erofs`，是 **iOS 1.5.1 的 Android guest 样本**（Android 13 / SDK33 / userdebug）。
