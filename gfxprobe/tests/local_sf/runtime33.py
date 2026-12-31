@@ -152,6 +152,7 @@ def prepare():
 
 
 def check_staged(adb, host, legacy_dns=False):
+    import framework33
     # Check the expanded session, not just the archive: explicit DNS fallback
     # replaces the Bionic group after extraction, independently of Binder.
     expected = DIGESTS.copy()
@@ -162,6 +163,7 @@ def check_staged(adb, host, legacy_dns=False):
             'libnetd_client.so': '378c32139d0d87864a9cb0990da2365dc6559bc56970806f3f70137e84f4f19a',
         })
     paths = {'files/b-test/' + path: expected[name] for path, name in PATHS.items()}
+    paths.update({'files/b-test/' + path: sha for path, (_, sha) in framework33.PATHS.items()})
     paths['files/b-test/system/lib64/libinputreader.so'] = digest(
         Path(__file__).resolve().parents[2] / 'out/libinputreader.so')
     output = adb('exec-out', 'run-as', host, 'sha256sum', *paths)

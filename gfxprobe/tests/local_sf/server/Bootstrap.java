@@ -40,6 +40,7 @@ public final class Bootstrap {
         Class.forName("android.view.ThreadedRenderer").getField("sRendererEnabled").setBoolean(null, hwui);
         System.err.println("Bootstrap: server renderer=" + (hwui ? "hwui" : "software"));
         if (!publishHardware()) throw new IllegalStateException("Guest virtual hardware registration failed");
+        AudioStatus.publish();
         StorageAccess.publish();
         if (new java.io.File("/data/desktop-mode").isFile()) DesktopTasks.publish();
         if ("1".equals(System.getenv("AC_SYSTEM_UI"))) InputBridge.start();

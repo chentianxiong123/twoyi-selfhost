@@ -6,7 +6,7 @@
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。
-3. **当前主线：** [标准 ART、平台 JNI 和自研显示配置](2026-12-31-m5-art-framework.md) · [标准 Bionic、网络、HWUI 和 Vulkan loader](2026-12-31-m5-sdk33-runtime.md) · [平台 Binder 源码替换与实测](2026-12-31-m5-platform-binder.md) · [公开 HIDL 和供应商 Binder](2026-12-31-m5-vndk-binder.md) · [自研 HIDL 目录，系统包移除镜像 hwservicemanager](2026-12-31-m5-hwregistry.md)。[Binder/HIDL 传输与独立 DNS 已默认启用](2026-12-30-m5-public-binder.md)。真机 HOME、权限、HTTPS、错误页和旧后端回退通过。仍依赖镜像的 Framework、系统服务和部分 HAL。[DNS 首轮](2026-12-30-m5-independent-resolver.md)。用户明确自己绝不编译AOSP镜像，逐项替换稳定后再尝试现成开源lite镜像。[桌面检查点](2026-12-30-m5-full-desktop.md)：SystemUI/壁纸/三键、SystemServer转场、自研最近任务恢复/关闭已通，通知内容未完整验收。此前：[中文输入](2026-12-30-m5-browser-input.md) · [真实外网](2026-12-30-m5-browser-network.md) · [浏览器](2026-12-30-m5-browser.md) · [构建](../gfxprobe/README.md)。
+3. **当前主线：** [公开 QPR3 framework.jar 与真机回归](2026-12-31-m5-public-framework.md) · [输入栈](2026-12-31-m5-inputreader.md) · [系统服务 JNI](2026-12-31-m5-platform-services.md) · [ART、平台 JNI 和显示配置](2026-12-31-m5-art-framework.md) · [Bionic、网络、HWUI 和 Vulkan loader](2026-12-31-m5-sdk33-runtime.md) · [平台 Binder](2026-12-31-m5-platform-binder.md) · [公开 HIDL 和供应商 Binder](2026-12-31-m5-vndk-binder.md)。默认已用自研 Binder/HIDL 传输和 DNS。公开 Framework 的 HOME、SystemUI、HTTPS 和中文输入回归通过；下一步处理 services.jar 的启动、存储和网络适配。仍依赖样本的 SystemUI、资源、其他 JAR 和部分 HAL；不编完整 AOSP 镜像。[桌面检查点](2026-12-30-m5-full-desktop.md)：壁纸/三键、转场、自研最近任务恢复/关闭已通，通知内容未完整验收。[构建](../gfxprobe/README.md)。
 4. [M5 共享 backing 验证](2026-12-16-m5-vulkan-shared-backing.md)：共享内存跨进程读回实验，作为 M5 证据补充。
 5. [交接提示词](GPT-handoff-prompt.md)：供新会话接管使用；其中较早章节可能保留历史状态，须以本节第 3 项及其引用证据为准。
 

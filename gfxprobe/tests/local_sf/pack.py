@@ -79,8 +79,11 @@ if activity:
 
 if system:
     import runtime33
+    import framework33
     runtime = runtime33.prepare()
     files.update({path: runtime / name for path, name in runtime33.PATHS.items()})
+    framework = framework33.prepare()
+    files.update({path: framework / path for path in framework33.PATHS})
     subprocess.run([sys.executable, APP / 'binder/vndk.py'], check=True)
     for prefix in ('system/lib64/', 'apex/com.android.vndk.v33/lib64/'):
         files[prefix + 'libhidlbase.so'] = OUT / 'binder/vndk33/libhidlbase.so'
@@ -161,7 +164,7 @@ for path, original in list(files.items()):
         raise SystemExit('incorrect guest transport dependency order: ' + path)
     files[path] = patched
 # Keep the system and vendor namespace variants distinct, including VNDK.
-seen = {path for path in files.values() if path.suffix in ('.apk', '.jar', '.kl', '.kcm') or path.name == 'LICENSE.wayondroid'}
+seen = {path for path in files.values() if path.suffix in ('.apk', '.jar', '.kl', '.kcm', '.gz') or path.name == 'LICENSE.wayondroid'}
 while pending := set(files.values()) - seen:
     for src in pending:
         seen.add(src)

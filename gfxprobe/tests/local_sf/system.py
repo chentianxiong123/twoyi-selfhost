@@ -125,6 +125,9 @@ if identity:
 guest = private('cat files/b-test/data/guest.log')
 zygote = logs['8.log'] if args.home else private('cat files/b-test/data/8.log 2>/dev/null || true')
 if args.home:
+    if 'ContainerAudio: output unavailable; navigation/home sound effects disabled' not in server.splitlines():
+        raise SystemExit('Guest audio capability checkpoint failed')
+    print('Guest UI audio: output unavailable; navigation/home effects disabled')
     if ('ContainerPower: host suspend disabled;' not in server or
             server.splitlines().count('ContainerPower: wakeup monitoring unavailable') != 1 or
             'twoyi-guest/no-suspend-hardware' in guest):
