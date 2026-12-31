@@ -34,6 +34,7 @@ public final class BootReceiver extends BroadcastReceiver {
         new Thread(PropertyCheck::run, "guest-property-check").start();
         new Thread(() -> LockCheck.run(context), "guest-lock-check").start();
         new Thread(() -> NotificationCheck.run(context), "guest-notification-check").start();
+        new Thread(() -> AppOpsCheck.run(context), "guest-appops-check").start();
         InputDevice keyboard = InputDevice.getDevice(KeyCharacterMap.VIRTUAL_KEYBOARD);
         if (keyboard != null && keyboard.isVirtual() && keyboard.supportsSource(InputDevice.SOURCE_KEYBOARD)) {
             KeyCharacterMap map = keyboard.getKeyCharacterMap();

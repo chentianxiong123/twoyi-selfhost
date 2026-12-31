@@ -15,7 +15,10 @@ final class ProcessDex {
     static boolean users;
     static boolean locks;
     static boolean notifications;
+    static boolean appops;
     static boolean selected(String type) {
+        if (appops) return type.startsWith("Lcom/android/server/appop/") ||
+                type.matches("Lcom/android/server/policy/AppOpsPolicy([$].*)?;");
         if (notifications) return type.startsWith("Lcom/android/server/notification/");
         if (locks) return type.matches("Lcom/android/server/locksettings/LockSettingsService([$].*)?;");
         if (users) return type.matches("Lcom/android/server/am/UserController([$].*)?;");
@@ -44,11 +47,13 @@ final class ProcessDex {
         users = args[0].startsWith("users-");
         locks = args[0].startsWith("locks-");
         notifications = args[0].startsWith("notifications-");
-        String mode = notifications ? args[0].substring(14) : users || locks ? args[0].substring(6) : args[0];
+        appops = args[0].startsWith("appops-");
+        String mode = appops ? args[0].substring(7) : notifications ? args[0].substring(14) :
+                users || locks ? args[0].substring(6) : args[0];
         boolean extract = mode.equals("extract");
         if (!extract && !mode.equals("replace")) throw new IllegalArgumentException("mode");
-        int count = notifications ? 232 : locks ? 28 : users ? 32 : 139;
-        String dexName = notifications ? "classes8.dex" : locks ? "classes7.dex" : users ? "classes6.dex" : "classes5.dex";
+        int count = appops ? 97 : notifications ? 232 : locks ? 28 : users ? 32 : 139;
+        String dexName = appops ? "classes9.dex" : notifications ? "classes8.dex" : locks ? "classes7.dex" : users ? "classes6.dex" : "classes5.dex";
         var opcodes = Opcodes.forApi(29);
         var all = new HashSet<String>();
         var old = new HashSet<String>();
@@ -86,7 +91,7 @@ final class ProcessDex {
                     } finally { Files.deleteIfExists(temp); }
                 }
             }
-            if (old.size() != (notifications ? 232 : locks ? 28 : users ? 32 : extract ? 139 : 141))
+            if (old.size() != (appops ? 97 : notifications ? 232 : locks ? 28 : users ? 32 : extract ? 139 : 141))
                 throw new IllegalStateException("Unexpected class family size: " + old.size());
             if (extract) write(pool, output);
             else {
@@ -100,7 +105,7 @@ final class ProcessDex {
                 }
                 if (replacements.size() != count) throw new IllegalStateException("Incomplete lifecycle patch");
                 var removed = new HashSet<>(old); removed.removeAll(replacements);
-                if (!removed.equals(users || locks || notifications ? Set.of() : Set.of(
+                if (!removed.equals(users || locks || notifications || appops ? Set.of() : Set.of(
                         "Lcom/android/server/am/ActivityManagerService$EarlySystemUserHomeStarter;",
                         "Lcom/android/server/am/ActivityManagerService$$ExternalSyntheticLambda39;")))
                     throw new IllegalStateException("Unexpected removed classes " + removed);
@@ -123,6 +128,6 @@ final class ProcessDex {
             }
         }
         System.out.println((extract ? "Public" : "Removed old") +
-                (notifications ? " notification package" : locks ? " LockSettingsService" : users ? " UserController" : " process family") + " classes=" + old.size());
+                (appops ? " AppOps package and policy" : notifications ? " notification package" : locks ? " LockSettingsService" : users ? " UserController" : " process family") + " classes=" + old.size());
     }
 }

@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 
+import appops33
 import framework33
 import lock33
 import network33
@@ -96,8 +97,10 @@ def prepare(reference):
     users = user33.adapt(process, user, public)
     lock = OUT / 'services-lock.jar'
     locks = lock33.adapt(user, lock, public)
+    notification = OUT / 'services-notification.jar'
+    notifications = notification33.adapt(lock, notification, public)
     output = OUT / 'services.jar'
-    notifications = notification33.adapt(lock, output, public)
+    appops = appops33.adapt(notification, output, public)
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
                 'remaining_compatibility': {'sha256': digest(reference)},
                 'selected': ['com.android.server.StorageManagerService and nested classes',
@@ -107,9 +110,11 @@ def prepare(reference):
                              'com.android.server.am.ActivityManagerService/ProcessList/ActiveServices families',
                              'com.android.server.am.UserController and nested/synthetic classes',
                              'com.android.server.locksettings.LockSettingsService and nested/synthetic classes',
-                             'com.android.server.notification complete package'],
+                             'com.android.server.notification complete package',
+                             'com.android.server.appop complete package and policy.AppOpsPolicy family'],
                 'adapted_methods': changes, 'network': network, 'processes': processes,
-                'users': users, 'locks': locks, 'notifications': notifications, 'sha256': digest(output)}
+                'users': users, 'locks': locks, 'notifications': notifications,
+                'appops': appops, 'sha256': digest(output)}
     (OUT / 'sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return output
 

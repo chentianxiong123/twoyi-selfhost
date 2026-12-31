@@ -10,7 +10,7 @@
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
-最新：[公开通知包 232 类已整体替换并真机通过](docs/2027-01-01-m5-public-notifications.md)。2337个方法中2332原样、5处适配无音频/振动/硬件灯输出；原始通知权限、排序、监听器和Zen规则保留。通知渠道、发布/更新/取消/删除与7项越权拒绝通过；最终离屏45秒90帧及原有回归通过；同一服务的前次HTTPS正文通过，最终可见复测遇DNS错误和焦点丢失，未通过。旧全局兼容位直接读取类8→6，下一步AppOpsPolicy等剩余服务。前轮[公开LockSettings](docs/2027-01-01-m5-public-locksettings.md)、[UserController](docs/2026-12-31-m5-public-usercontroller.md)与[AMS等139类](docs/2026-12-31-m5-public-processes.md)保留；完整通知栏视觉验收、客体Keystore、SystemUI/资源及部分服务/HAL的替换仍未完成。
+最新：[公开 AppOps 服务与策略97类已整体替换并真机通过](docs/2027-01-01-m5-public-appops.md)。757方法全部原样，旧定位缺失兼容分支实际删除；普通应用AppOps调用/配对与7项越权拒绝通过，45秒57帧/2688命令及既有回归通过。旧兼容开关读取类6→5，下一步WebView启动依赖。[前轮公开通知232类](docs/2027-01-01-m5-public-notifications.md)保留；最新可见浏览器复测仍未通过，DNS与焦点问题待处理。SystemUI/资源、其他未选服务/HAL和客体Keystore等仍待替换或实现。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。

@@ -227,6 +227,10 @@ if args.home:
             not in guest.splitlines() or 'notification check failed' in guest):
         raise SystemExit('Public notification service / lifecycle / permission checkpoint failed')
     print('Public notifications: channel/post/update/cancel/delete and seven permission denials passed; Zen unchanged')
+    if ('4 ContainerHome: appops package=1 check=1 note=1 start-finish=1 unauthorized=7 mode-unchanged=1 passed'
+            not in guest.splitlines() or 'appops check failed' in guest):
+        raise SystemExit('Public AppOps / package identity / mode permission checkpoint failed')
+    print('Public AppOps: own package/check/note/start-finish and seven unauthorized operations rejected; mode unchanged')
     if 'ContainerAudio: output unavailable; navigation/home sound effects disabled' not in server.splitlines():
         raise SystemExit('Guest audio capability checkpoint failed')
     print('Guest UI audio: output unavailable; navigation/home effects disabled')
