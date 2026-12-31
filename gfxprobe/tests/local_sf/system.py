@@ -132,6 +132,11 @@ if args.home:
             'StartTwoyiOfflineVpnManagerService' in guest):
         raise SystemExit('Self-written network control / permission checkpoint failed')
     print('Guest network controls: three absent capabilities, six unauthorized requests, malformed payload, own default/unsupported policy passed')
+    if ('ContainerPolicy: guest-only rules=0 enforcement=0 methods=26 local=9' not in server.splitlines() or
+            '4 ContainerHome: network policy own-status=1 unauthorized=11 malformed=1 passed' not in guest.splitlines() or
+            'StartTwoyiOfflineNetworkPolicyService' in guest):
+        raise SystemExit('Self-written network policy / permission checkpoint failed')
+    print('Guest policy: own unrestricted status, eleven unauthorized requests and malformed payload passed')
     if ('ContainerStorage: public QPR3 service; prepared user0; vold=absent storaged=absent encryption=0 checkpoint=0 mount=0'
             not in server.splitlines() or
             'query storage checkpoint=0 unauthorized prepare/destroy/start/needs denied' not in observer.splitlines() or

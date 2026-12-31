@@ -1,4 +1,4 @@
-"""Public QPR3 storage plus self-written network/VPN control boundaries."""
+"""Public QPR3 storage plus self-written network/VPN/policy boundaries."""
 import json
 import os
 from pathlib import Path
@@ -85,7 +85,7 @@ def prepare(reference):
     storage = OUT / 'services-storage.jar'
     subprocess.run([*java, 'replace', reference, storage, OUT / 'storage-patched.dex'], check=True)
     output = OUT / 'services.jar'
-    network = network33.adapt(storage, output)
+    network = network33.adapt(storage, output, public)
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
                 'remaining_compatibility': {'sha256': digest(reference)},
                 'selected': ['com.android.server.StorageManagerService and nested classes',

@@ -1,7 +1,7 @@
-"""Cut three sample service dependencies out of the remaining startup class.
+"""Cut sample network controls and policy out of the remaining startup class.
 
 This is a narrow transformation, NOT a replacement of SystemServer with AOSP.
-The original other startup decisions, connectivity and network policy remain.
+The original other startup decisions and connectivity remain.
 """
 import os
 from pathlib import Path
@@ -41,10 +41,61 @@ def patch(source):
     source = source.replace('StartTwoyiOfflineVpnManagerService', 'StartContainerVpnStatus')
     source = source.replace('Twoyi starts shared-kernel network framework services',
                             'Container controls use host APK networking; no guest netd or VPN')
+    old = 'Lcom/android/server/net/TwoyiOfflineNetworkPolicyService;'
+    source, count = re.subn(r'^    new-instance (v\d+), ' + re.escape(old) + r'\n\s*'
+                           r'invoke-direct \{\1\}, ' + re.escape(old) + r'-><init>\(\)V',
+                           lambda m: f'    invoke-static {{{context}}}, '
+                           f'Lio/androidcontainer/server/PolicyControl;->create(Landroid/content/Context;)Landroid/os/IBinder;\n'
+                           f'    move-result-object {m[1]}', source, flags=re.M)
+    if count != 1:
+        raise RuntimeError('Unexpected policy startup context')
+    source, count = re.subn(r'^    invoke-static \{\}, ' + re.escape(old) +
+                           r'->registerLocalService\(\)V$', '', source, flags=re.M)
+    if count != 1:
+        raise RuntimeError('Unexpected policy LocalServices registration')
+    source = source.replace('StartTwoyiOfflineNetworkPolicyService', 'StartContainerNetworkPolicy')
     return source
 
 
-def adapt(reference, output):
+def policy_local(public):
+    # Match the fixed public abstract API; only this small subclass is ours.
+    signatures = {
+        'getSubscriptionOpportunisticQuota(Landroid/net/Network;I)J': 2,
+        'onAdminDataAvailable()V': 0,
+        'onTempPowerSaveWhitelistChange(IZILjava/lang/String;)V': 4,
+        'resetUserState(I)V': 1,
+        'setAppIdleWhitelist(IZ)V': 2,
+        'setLowPowerStandbyActive(Z)V': 1,
+        'setLowPowerStandbyAllowlist([I)V': 1,
+        'setMeteredRestrictedPackages(Ljava/util/Set;I)V': 2,
+        'setMeteredRestrictedPackagesAsync(Ljava/util/Set;I)V': 2,
+    }
+    if set(re.findall(r'^.method public abstract (\S+)$', public, re.M)) != set(signatures):
+        raise RuntimeError('Public NetworkPolicyManagerInternal ABI changed')
+    base = 'Lcom/android/server/net/NetworkPolicyManagerInternal;'
+    source = f'''.class public final Lio/androidcontainer/server/PolicyLocal;
+.super {base}
+.method public constructor <init>()V
+    .locals 0
+    invoke-direct {{p0}}, {base}-><init>()V
+    return-void
+.end method
+'''
+    for signature, words in signatures.items():
+        registers = ', '.join(f'p{i + 1}' for i in range(words))
+        returned = ('    move-result-wide v0\n    return-wide v0'
+                    if signature.endswith('J') else '    return-void')
+        source += f'''
+.method public {signature}
+    .locals 2
+    invoke-static {{{registers}}}, Lio/androidcontainer/server/PolicyControl;->{signature}
+{returned}
+.end method
+'''
+    return source
+
+
+def adapt(reference, output, public):
     OUT.mkdir(parents=True, exist_ok=True)
     cp = os.environ.get('DEXLIB2_CP', '/usr/share/java/dexlib2.jar:/usr/share/java/guava.jar')
     java = ['java', '-Xmx384m', '-cp', cp, str(HERE / 'NetworkDex.java')]
@@ -54,14 +105,21 @@ def adapt(reference, output):
         shutil.rmtree(smali)
     subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar',
                     'disassemble', '-j', '2', '-o', smali, OUT / 'startup.dex'], check=True)
+    subprocess.run([*java, 'policy-api', public, OUT / 'policy-api.dex'], check=True)
+    subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar',
+                    'disassemble', '-j', '2', '-o', smali, OUT / 'policy-api.dex'], check=True)
     target = smali / 'com/android/server/SystemServer.smali'
     target.write_text(patch(target.read_text()))
+    local = smali / 'io/androidcontainer/server/PolicyLocal.smali'
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.write_text(policy_local((smali / 'com/android/server/net/NetworkPolicyManagerInternal.smali').read_text()))
     subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/smali.jar',
                     'assemble', '-j', '1', '-a', '29', '-o', OUT / 'startup-patched.dex',
                     *sorted(smali.rglob('*.smali'))], check=True)
     subprocess.run([*java, 'replace', reference, output, OUT / 'startup-patched.dex',
                     OUT / 'removed.txt'], check=True)
     return {'removed_classes': (OUT / 'removed.txt').read_text().splitlines(),
-            'startup_adaptations': ['createManagement', 'createVpn', 'remove old control startup'],
-            'remaining': 'sample SystemServer startup policy, connectivity, Wi-Fi and network policy',
-            'backend': 'self-written guest-only Binder controls; no netd, firewall, routing, VPN'}
+            'startup_adaptations': ['createManagement', 'createVpn', 'PolicyControl.create', 'remove old control startup'],
+            'public_policy_api': 'QPR3 NetworkPolicyManagerInternal; generated self-written PolicyLocal adapter',
+            'remaining': 'sample SystemServer startup policy, connectivity and Wi-Fi',
+            'backend': 'self-written guest-only Binder controls/policy; no netd, firewall, routing, VPN or quota enforcement'}

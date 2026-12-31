@@ -15,9 +15,11 @@ import org.jf.dexlib2.writer.pool.DexPool;
 /** Remove obsolete sample services, not merely shadow their class definitions. */
 final class NetworkDex {
     static final String SERVER = "Lcom/android/server/SystemServer;";
+    static final String POLICY_API = "Lcom/android/server/net/NetworkPolicyManagerInternal;";
     static final String[] REMOVED = {"Lcom/android/server/TwoyiControlService",
         "Lcom/android/server/TwoyiOfflineNetworkManagementService",
-        "Lcom/android/server/TwoyiOfflineVpnManagerService"};
+        "Lcom/android/server/TwoyiOfflineVpnManagerService",
+        "Lcom/android/server/net/TwoyiOfflineNetworkPolicyService"};
 
     static boolean removed(String type) {
         for (String prefix : REMOVED)
@@ -51,15 +53,17 @@ final class NetworkDex {
 
     public static void main(String[] args) throws Exception {
         boolean extract = args[0].equals("extract");
-        if (!extract && !args[0].equals("replace")) throw new IllegalArgumentException("mode");
+        boolean policyApi = args[0].equals("policy-api");
+        if (!extract && !policyApi && !args[0].equals("replace")) throw new IllegalArgumentException("mode");
         var opcodes = Opcodes.forApi(29);
         var all = new HashSet<String>();
         var deleted = new TreeSet<String>();
         var selected = new DexPool(opcodes);
         int servers = 0;
+        int policyApis = 0;
         Path output = Path.of(args[2]);
         try (var input = new ZipFile(args[1]);
-             var jar = extract ? null : new ZipOutputStream(Files.newOutputStream(output))) {
+             var jar = extract || policyApi ? null : new ZipOutputStream(Files.newOutputStream(output))) {
             for (var entry : Collections.list(input.entries())) {
                 if (!entry.getName().matches("classes[0-9]*\\.dex")) {
                     if (jar != null) {
@@ -78,10 +82,13 @@ final class NetworkDex {
                     if (SERVER.equals(type)) {
                         servers++;
                         if (extract) selected.internClass(cls);
+                    } else if (POLICY_API.equals(type)) {
+                        policyApis++;
+                        if (policyApi) { check(cls); selected.internClass(cls); }
                     } else if (removed(type)) deleted.add(type);
-                    else if (!extract) { check(cls); retained.internClass(cls); }
+                    else if (!extract && !policyApi) { check(cls); retained.internClass(cls); }
                 }
-                if (!extract) {
+                if (!extract && !policyApi) {
                     Path temp = Files.createTempFile(output.getParent(), "network-", ".dex");
                     try {
                         write(retained, temp);
@@ -90,20 +97,25 @@ final class NetworkDex {
                     } finally { Files.deleteIfExists(temp); }
                 }
             }
-            if (servers != 1 || deleted.size() != 20)
+            if (policyApis != 1 || servers != 1 || (!policyApi && deleted.size() != 23))
                 throw new IllegalStateException("Unexpected startup/services set: " + servers + " " + deleted);
-            if (extract) write(selected, output);
+            if (extract || policyApi) write(selected, output);
             else {
                 var patch = new DexBackedDexFile(opcodes, Files.readAllBytes(Path.of(args[3])));
-                if (patch.getClasses().size() != 1 || !SERVER.equals(patch.getClasses().iterator().next().getType()))
+                var expected = new HashSet<>(java.util.Set.of(SERVER, POLICY_API,
+                        "Lio/androidcontainer/server/PolicyLocal;"));
+                for (var cls : patch.getClasses()) {
+                    if (!expected.remove(cls.getType())) throw new IllegalStateException("Unexpected patch class");
+                    check(cls);
+                }
+                if (!expected.isEmpty())
                     throw new IllegalStateException("Unexpected startup patch");
-                check(patch.getClasses().iterator().next());
                 if (input.getEntry("classes4.dex") != null) throw new IllegalStateException("classes4 exists");
                 var item = new ZipEntry("classes4.dex"); item.setTime(0);
                 jar.putNextEntry(item); Files.copy(Path.of(args[3]), jar); jar.closeEntry();
                 Files.write(Path.of(args[4]), deleted);
             }
         }
-        System.out.println("Network startup classes=1 obsolete services removed=" + deleted.size());
+        System.out.println("Network policy API=1 startup classes=1 obsolete services removed=" + deleted.size());
     }
 }

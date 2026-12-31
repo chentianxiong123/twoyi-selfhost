@@ -4,7 +4,7 @@
 
 ## 1. 接手与当前状态
 
-最新：[自研网络管理边界与旧控制服务移除](2026-12-31-m5-network-controls.md)。删除 20 个样本类与 8 个 VPN JNI 兼容入口，HOME/SystemUI、跨进程权限与 HTTPS 通过；SystemServer 启动策略、Connectivity、Wi-Fi、网络策略仍依赖样本。上一轮 [68 个存储类已切换公开 QPR3](2026-12-31-m5-public-storage.md)。
+最新：[自研网络策略替换](2026-12-31-m5-network-policy.md)。删除旧 netpolicy 三类，公开 QPR3 基类接自研 9 方法适配；桌面、应用状态/11 项越权拒绝和 HTTPS 通过，20 PID 退出零残留。连同[前轮网络管理/VPN/控制](2026-12-31-m5-network-controls.md)累计删除 23 类；Connectivity、统计、Wi-Fi 和 SystemServer 启动策略仍依赖样本。此前 [68 个存储类已切换公开 QPR3](2026-12-31-m5-public-storage.md)。
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。

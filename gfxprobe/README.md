@@ -1,6 +1,6 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2026-12-31 最新：删除 20 个样本网络/VPN/控制类。** [自研 Binder 边界、实际能力与真机回归](../docs/2026-12-31-m5-network-controls.md)。网络管理和 VPN 状态使用自研端点，旧控制服务停止启动，8 个 VPN JNI 兼容入口删除。桌面、SystemUI、StrictMode 默认状态、跨进程权限拒绝和 HTTPS 通过；无 netd、路由、防火墙或 VPN 后端。SystemServer 主类及启动裁剪、Connectivity、Wi-Fi、网络策略仍来自样本。手机只写自家 `/data`；以下为历史记录。
+**2026-12-31 最新：netpolicy 也已切换自研。** [网络策略接口、边界与真机检查](../docs/2026-12-31-m5-network-policy.md)。新 Binder 覆盖 26 个事务入口，公开基类接自研 9 方法内部适配；删除旧策略三类，连同网络管理/VPN/控制累计实际删除 23 类。桌面、SystemUI、应用状态查询、越权拒绝与 HTTPS 通过，20 PID 退出零残留；未提供 netd/配额/网络阻断后端，控制请求明确失败。SystemServer 主类及启动裁剪、Connectivity、统计和 Wi-Fi 仍来自样本。手机只写自家 `/data`；以下为历史记录。
 
 **2026-12-31 最新：services.jar 的 68 个存储类已切换公开 QPR3 实现。** [自研目录后端、来源与真机回归](../docs/2026-12-31-m5-public-storage.md)。旧同名类实际删除，保留公开权限检查，5 个方法接容器适配；不提供 vold、挂载、加密或检查点。HOME/SystemUI、四类存储越权拒绝、HTTPS 和中文输入通过。其余服务类、定制网络、SystemUI 和资源仍依赖样本；下一主攻启动裁剪与网络适配。以下为历史记录。
 

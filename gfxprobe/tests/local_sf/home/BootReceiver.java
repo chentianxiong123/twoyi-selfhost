@@ -24,6 +24,7 @@ public final class BootReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) ||
                 !new File("/data/check-services").isFile()) return;
         new Thread(NetworkCheck::run, "guest-network-check").start();
+        new Thread(PolicyCheck::run, "guest-policy-check").start();
         InputDevice keyboard = InputDevice.getDevice(KeyCharacterMap.VIRTUAL_KEYBOARD);
         if (keyboard != null && keyboard.isVirtual() && keyboard.supportsSource(InputDevice.SOURCE_KEYBOARD)) {
             KeyCharacterMap map = keyboard.getKeyCharacterMap();

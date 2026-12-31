@@ -1,6 +1,6 @@
 # 交接提示词：请接管「自研现代 Android 沙箱 / Agent 原生 OS」技术主导
 
-> **2026-12-31 最新：从 services.jar 删除 20 个旧网络/VPN/控制类。** [自研网络边界与真机结果](2026-12-31-m5-network-controls.md)。新增 NetworkControl，以公开 QPR3 AIDL 承接 network_management/vpn_management；旧 TwoyiControlService 不启动，8 个专用 VPN JNI 删除。真机修正版桌面、SystemUI、StrictMode 自身默认策略、6 项跨进程越权拒绝、畸形请求和 HTTPS 通过，20 客体 PID 全回收。无 netd/路由/防火墙/VPN 后端；SystemServer 主类和启动裁剪、定制网络策略、Connectivity、Wi-Fi 仍未替换。下一步继续这三项网络服务，再迁公开 SystemServer。手机只写自家 /data，不改 loader，不编完整镜像。下方为历史状态。
+> **2026-12-31 最新：netpolicy 已替换，自研网络边界累计删除 23 个样本类。** [网络策略替换与真机检查](2026-12-31-m5-network-policy.md) · [前轮网络管理/VPN/控制](2026-12-31-m5-network-controls.md)。PolicyControl 承接公开 QPR3 的 26 个 Binder 事务入口；公开 NetworkPolicyManagerInternal 基类接自研 PolicyLocal，9 个抽象方法逐项核对；旧策略三类实际删除。最终包离屏 35 秒，59 帧/2569 命令、106 路径摘要；桌面、SystemUI 单次启动、应用自身状态/11 项越权拒绝/畸形请求和 HTTPS 通过，20 个客体 PID 全回收。本机日志 policy-boot-final.log、policy-guest-final.log、policy-https-final.log；截图与回收清单 out/local/resolver-20261231-180509/。无 netd/配额/阻断后端，控制请求明确失败；内部允许名单通知仅 advisory，非空计费限制和开启 standby 强制执行拒绝。SystemServer 主类/启动裁剪、Connectivity、统计、Wi-Fi 仍未替换；公开基类静态 helper 还引用保留的 UidBlockedState。下一步主攻 service-connectivity.jar 的状态/回调与统计初始化链，再迁公开 SystemServer。手机只写自家 /data，不用 su、不改 loader，不编完整镜像。下方为历史状态。
 
 > **2026-12-31 最新：services.jar 的 68 个存储类已换成公开 QPR3 实现。** [替换、目录后端与真机回归](2026-12-31-m5-public-storage.md)。旧同名类实际移除，5 个方法接自研 PlainStorage；仅内部 user0 已准备目录，无 vold/storaged、加密、挂载或检查点。HOME/SystemUI、四类越权存储请求拒绝、HTTPS、中文输入通过。其余 services.jar、定制网络、SystemUI、资源等仍依赖样本；下一步集中启动裁剪与网络适配。手机仅自家 `/data`，不改 loader，不编完整镜像。下方为历史状态。
 
