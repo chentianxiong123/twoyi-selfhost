@@ -8,6 +8,7 @@ import subprocess
 import framework33
 import lock33
 import network33
+import notification33
 import process33
 import user33
 from runtime33 import digest
@@ -93,8 +94,10 @@ def prepare(reference):
     processes = process33.adapt(startup, process, public)
     user = OUT / 'services-user.jar'
     users = user33.adapt(process, user, public)
+    lock = OUT / 'services-lock.jar'
+    locks = lock33.adapt(user, lock, public)
     output = OUT / 'services.jar'
-    locks = lock33.adapt(user, output, public)
+    notifications = notification33.adapt(lock, output, public)
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
                 'remaining_compatibility': {'sha256': digest(reference)},
                 'selected': ['com.android.server.StorageManagerService and nested classes',
@@ -103,9 +106,10 @@ def prepare(reference):
                              'com.android.server.SystemServiceManager and synthetic classes',
                              'com.android.server.am.ActivityManagerService/ProcessList/ActiveServices families',
                              'com.android.server.am.UserController and nested/synthetic classes',
-                             'com.android.server.locksettings.LockSettingsService and nested/synthetic classes'],
+                             'com.android.server.locksettings.LockSettingsService and nested/synthetic classes',
+                             'com.android.server.notification complete package'],
                 'adapted_methods': changes, 'network': network, 'processes': processes,
-                'users': users, 'locks': locks, 'sha256': digest(output)}
+                'users': users, 'locks': locks, 'notifications': notifications, 'sha256': digest(output)}
     (OUT / 'sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return output
 

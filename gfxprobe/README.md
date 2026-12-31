@@ -1,5 +1,7 @@
 # 安卓容器 · 显示（gfxprobe）
 
+**2027-01-01 最新：公开通知包232类已整体替换并真机通过。** [实现与验证](../docs/2027-01-01-m5-public-notifications.md)。2337方法中2332原样、5处适配；使用明确的visual-user0-v1配置，无音频/振动/硬件灯输出，保留自研不可用音效查询端点。渠道、发布/更新/取消/删除与7项越权拒绝通过，Zen状态不变；45秒90帧/4089命令、118路径及原有回归通过。同一服务前次可见HTTPS正文通过、21PID退出零残留；最终可见重试遇DNS错误和焦点丢失，未通过。旧全局兼容位读取类8→6，下一步AppOpsPolicy等剩余服务；通知栏完整视觉验收、客体Keystore等仍缺。未改loader/Zygote JNI/宿主APK，手机仅自家/data、不用su。以下为历史记录。
+
 **2027-01-01 最新：公开 LockSettingsService 全族 28 类已替换并真机通过。** [实现与验证](../docs/2027-01-01-m5-public-locksettings.md)。314 方法中304原样，10处接明确的无凭据 user0 配置；不提供客体 GateKeeper/Keystore。9项普通应用越权调用与9项系统侧无后端操作均被拒绝，凭据类型和SP handle保持空值。45秒、68帧/2747命令、118路径及原有全部检查通过；可见HTTPS正文通过，SystemUI单次、21PID退出零残留。旧全局兼容位直接读取类9→8，下一步通知/Zen/AppOps等剩余服务。未改loader、Zygote JNI或宿主APK，手机仅自家/data、不用su。以下为历史记录。
 
 **2026-12-31 最新：公开 UserController 全族 32 类已替换并真机通过。** [实现与验证](../docs/2026-12-31-m5-public-usercontroller.md)。257 方法中 256 原样，仅适配慢启动诊断；删除旧提前解锁/延迟广播状态机和临时 Manager 诊断接口。普通应用域 45 秒、59 帧/2476 命令、118 路径摘要；LOCKED_BOOT_COMPLETED、解锁状态、BOOT_COMPLETED 与独立 DE/CE 文件读写通过，原进程/socket及服务回归保留。可见 HTTPS 正文实看通过，SystemUI 单次、21 PID 退出零残留。下一步 LockSettings/密钥后端；全局兼容位仍被 9 个其他类读取，未提供客体加密、额外用户或 Linux UID 隔离。手机仅自家 /data，不用 su；以下为历史记录。

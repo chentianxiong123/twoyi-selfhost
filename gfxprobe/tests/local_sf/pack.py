@@ -292,13 +292,14 @@ if system:
     values.update({b'ro.property_service.version': b'2', b'ro.twoyi.ui_profile': b'core', b'debug.sf.nobootanimation': b'1',
                    b'ro.container.storage': b'plain-user0-v1', b'ro.container.startup': b'app-data-v1',
                    b'ro.container.credentials': b'none-user0-v1',
+                   b'ro.container.notifications': b'visual-user0-v1',
                    b'persist.sys.timezone': b'UTC', b'dalvik.vm.heapsize': b'256m',
                    b'dalvik.vm.jdwp-provider': b'none', b'qemu.hw.mainkeys': b'0'})
     # Keep the image's no-suspend profile. Do not import its EGL/Vulkan/HWC selectors.
     for line in (ROOT / 'system/build.prop').read_bytes().splitlines():
         key, sep, value = line.partition(b'=')
         # Remaining unselected services still read this compatibility bit.
-        # Public startup/process/user/lock class families never read it.
+        # Public startup/process/user/lock/notification families never read it.
         if sep and (key in (b'ro.hardware', b'ro.twoyi.bringup_minimal') or key.startswith(b'ro.twoyi.display.')):
             values[key] = value
     # PackageManager requires all Android 13 compilation reasons, even in

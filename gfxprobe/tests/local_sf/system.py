@@ -219,6 +219,14 @@ if args.home:
             'Skipping keystore-dependent unlock work' in guest or 'lock profile check failed' in guest):
         raise SystemExit('Public lock service / absent credential backend checkpoint failed')
     print('Public lock service: three absent capabilities, nine permission denials, nine privileged unsupported operations; no credential/SP state created')
+    if ('ContainerNotification: public=qpr3 profile=visual-user0-v1 audio-output=absent audio-status=own vibrator=absent hardware-led=0 zen=public'
+            not in server.splitlines() or
+            'ContainerNotification: test-only guest HOME notification permission granted' not in server.splitlines() or
+            'ContainerNotification: published-list post=1 update=1 remove=1 passed' not in server.splitlines() or
+            '4 ContainerHome: notifications channel=1 post=1 update=1 cancel=1 delete=1 unauthorized=7 zen-unchanged=1 passed'
+            not in guest.splitlines() or 'notification check failed' in guest):
+        raise SystemExit('Public notification service / lifecycle / permission checkpoint failed')
+    print('Public notifications: channel/post/update/cancel/delete and seven permission denials passed; Zen unchanged')
     if 'ContainerAudio: output unavailable; navigation/home sound effects disabled' not in server.splitlines():
         raise SystemExit('Guest audio capability checkpoint failed')
     print('Guest UI audio: output unavailable; navigation/home effects disabled')

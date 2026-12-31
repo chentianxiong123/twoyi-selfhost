@@ -10,6 +10,7 @@ import java.lang.reflect.Field;
 /** Disabled UI sound effects; no playback, volume, routing or device backend. */
 final class AudioStatus extends Binder {
     private static final String DESCRIPTOR = "android.media.IAudioService";
+    private static boolean published;
     private final int navigation, home, load, play, playVolume, unload;
     private boolean reportedEffect;
 
@@ -42,7 +43,12 @@ final class AudioStatus extends Binder {
             throw new IllegalStateException("Guest audio service already published");
         manager.getMethod("addService", String.class, IBinder.class)
                 .invoke(null, "audio", new AudioStatus());
+        published = true;
         System.err.println("ContainerAudio: output unavailable; navigation/home sound effects disabled");
+    }
+
+    static void requireStatusOnly() {
+        if (!published) throw new IllegalStateException("Own unavailable-audio status endpoint required");
     }
 
     @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags)
