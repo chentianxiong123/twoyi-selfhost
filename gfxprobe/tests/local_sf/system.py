@@ -167,6 +167,12 @@ if args.home:
             not in guest.splitlines() or 'Using Twoyi synthetic connectivity backend' in guest):
         raise SystemExit('Self-written connectivity / callback checkpoint failed')
     print('Guest connectivity: host default network, two ordered callbacks, timeout and permission checks passed')
+    if ('ContainerStats: public-aidl=17 counters=unsupported history=0 host-controls=0' not in server.splitlines() or
+            '4 ContainerHome: network stats unavailable=16 unauthorized=12 unsupported=3 malformed=3 no-change=1 passed'
+            not in guest.splitlines() or 'StartTwoyiOfflineNetworkStatsService' in guest or
+            'Using Twoyi strict-offline network stats backend' in guest):
+        raise SystemExit('Self-written statistics capability / permission checkpoint failed')
+    print('Guest statistics: sixteen unavailable counters, twelve permission denials, three unsupported and three malformed requests passed')
     if ('ContainerStorage: public QPR3 service; prepared user0; vold=absent storaged=absent encryption=0 checkpoint=0 mount=0'
             not in server.splitlines() or
             'query storage checkpoint=0 unauthorized prepare/destroy/start/needs denied' not in observer.splitlines() or

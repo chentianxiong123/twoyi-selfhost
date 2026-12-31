@@ -55,6 +55,7 @@ def patch(source):
         raise RuntimeError('Unexpected policy LocalServices registration')
     source = source.replace('StartTwoyiOfflineNetworkPolicyService', 'StartContainerNetworkPolicy')
     source = source.replace('StartTwoyiOfflineConnectivityService', 'StartContainerConnectivity')
+    source = source.replace('StartTwoyiOfflineNetworkStatsService', 'StartContainerNetworkStats')
     return source
 
 

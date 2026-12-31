@@ -17,10 +17,15 @@ FRAMEWORK = 'apex/com.android.tethering/javalib/framework-connectivity.jar'
 SERVICE = 'apex/com.android.tethering/javalib/service-connectivity.jar'
 PUBLIC_SHA = '2edf7c35fee49a193a829a7c9fb47c0716bfa636a4bc0c002614d2ec5b69e00f'
 CAPEX_SHA = '7f99d9abb72fae9f53fdd6bfb81dd60d8c43047c9b08278578c2e4dde04ab681'
+PUBLIC_COMPONENTS = {
+    'framework-connectivity.jar': PUBLIC_SHA,
+    'framework-connectivity-t.jar': '40561ccccb7e0e6ed5fbbfe174cb9fd574ccafee9831a5cc915c65c3bc80f040',
+}
 
 
-def public_api():
-    output = CACHE / 'qpr3-connectivity/framework-connectivity.jar'
+def public_api(name='framework-connectivity.jar'):
+    expected = PUBLIC_COMPONENTS[name]
+    output = CACHE / 'qpr3-connectivity' / name
     if not output.exists():
         framework33.prepare()  # Fetches/verifies the fixed public GSI when necessary.
         archive = CACHE / framework33.ARCHIVE
@@ -40,29 +45,31 @@ def public_api():
                 (work / 'tethering.apex').write_bytes(z.read('original_apex'))
             with zipfile.ZipFile(work / 'tethering.apex') as z:
                 (work / 'payload.img').write_bytes(z.read('apex_payload.img'))
-            subprocess.run(['/usr/sbin/debugfs', '-R',
-                            f'dump /javalib/framework-connectivity.jar {work}/framework-connectivity.jar',
-                            work / 'payload.img'], check=True)
-            if digest(work / 'framework-connectivity.jar') != PUBLIC_SHA:
-                raise RuntimeError('Unexpected public connectivity framework')
-            shutil.copyfile(work / 'framework-connectivity.jar', output)
-    if digest(output) != PUBLIC_SHA:
+            for component, sha in PUBLIC_COMPONENTS.items():
+                subprocess.run(['/usr/sbin/debugfs', '-R',
+                                f'dump /javalib/{component} {work}/{component}',
+                                work / 'payload.img'], check=True)
+                if digest(work / component) != sha:
+                    raise RuntimeError('Unexpected public connectivity component: ' + component)
+            for component in PUBLIC_COMPONENTS:
+                shutil.copyfile(work / component, output.parent / component)
+    if digest(output) != expected:
         raise RuntimeError('Corrupt public connectivity API cache')
     return output
 
 
-def adapter(source):
+def adapter(source, interface='android/net/IConnectivityManager', name='Connectivity', count=85):
     signatures = [line.split()[-1] for line in source.splitlines() if line.startswith('.method public abstract ')]
-    if len(signatures) != 85 or len(set(signatures)) != 85:
+    if len(signatures) != count or len(set(signatures)) != count:
         raise RuntimeError('Unexpected public connectivity API')
-    binder = 'Lio/androidcontainer/server/ConnectivityBinder;'
-    control = 'Lio/androidcontainer/server/ConnectivityControl;'
+    binder = f'Lio/androidcontainer/server/{name}Binder;'
+    control = f'Lio/androidcontainer/server/{name}Control;'
     result = f'''.class public final {binder}
-.super Landroid/net/IConnectivityManager$Stub;
+.super L{interface}$Stub;
 .field private final control:{control}
 .method public constructor <init>(Landroid/content/Context;)V
     .locals 1
-    invoke-direct {{p0}}, Landroid/net/IConnectivityManager$Stub;-><init>()V
+    invoke-direct {{p0}}, L{interface}$Stub;-><init>()V
     new-instance v0, {control}
     invoke-direct {{v0, p1}}, {control}-><init>(Landroid/content/Context;)V
     iput-object v0, p0, {binder}->control:{control}
@@ -107,12 +114,12 @@ def adapter(source):
     return result
 
 
-def abi(folder):
+def abi(folder, name='IConnectivityManager'):
     base = folder / 'android/net'
-    methods = {line.split()[-1] for line in (base / 'IConnectivityManager.smali').read_text().splitlines()
+    methods = {line.split()[-1] for line in (base / (name + '.smali')).read_text().splitlines()
                if line.startswith('.method public abstract ')}
     codes = set(re.findall(r'^.field .*TRANSACTION_.*$',
-                          (base / 'IConnectivityManager$Stub.smali').read_text(), re.M))
+                          (base / (name + '$Stub.smali')).read_text(), re.M))
     return methods, codes
 
 

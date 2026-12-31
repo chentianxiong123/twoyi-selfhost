@@ -89,6 +89,9 @@ if system:
     import connectivity33
     files.update(connectivity33.prepare(ROOT))
     files['system/etc/container/connectivity33.json'] = connectivity33.OUT / 'sources.json'
+    import netstats33
+    files.update(netstats33.prepare(ROOT, files[connectivity33.SERVICE]))
+    files['system/etc/container/netstats33.json'] = netstats33.OUT / 'sources.json'
     files['system/etc/container/services33.json'] = services33.OUT / 'sources.json'
     subprocess.run([sys.executable, APP / 'binder/vndk.py'], check=True)
     for prefix in ('system/lib64/', 'apex/com.android.vndk.v33/lib64/'):

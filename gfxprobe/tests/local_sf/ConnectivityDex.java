@@ -12,17 +12,27 @@ import org.jf.dexlib2.writer.pool.DexPool;
 /** Select the public Binder ABI and remove the complete old connectivity implementation. */
 final class ConnectivityDex {
     static final String INIT = "Lcom/android/server/ConnectivityServiceInitializer;";
-    static boolean api(String type) { return type.startsWith("Landroid/net/IConnectivityManager"); }
+    static boolean stats;
+    static boolean api(String type) {
+        for (String name : stats ? List.of("INetworkStatsService", "INetworkStatsSession") : List.of("IConnectivityManager")) {
+            String base = "Landroid/net/" + name;
+            if (type.equals(base + ";") || type.startsWith(base + "$")) return true;
+        }
+        return false;
+    }
+    static List<String> obsoletePrefixes() {
+        return stats ? List.of("Lcom/android/server/TwoyiOfflineNetworkStatsService") :
+            List.of("Lcom/android/server/TwoyiOfflineConnectivityService", "Lcom/android/server/TwoyiNetworkValidator");
+    }
     static boolean obsolete(String type) {
-        for (String prefix : List.of("Lcom/android/server/TwoyiOfflineConnectivityService",
-                "Lcom/android/server/TwoyiNetworkValidator"))
+        for (String prefix : obsoletePrefixes())
             if (type.equals(prefix + ";") || type.startsWith(prefix + "$")) return true;
         return false;
     }
     static void check(String ref) {
-        if (ref.contains("Lcom/android/server/TwoyiOfflineConnectivityService") ||
-                ref.contains("Lcom/android/server/TwoyiNetworkValidator"))
-            throw new IllegalStateException("Retained obsolete connectivity reference: " + ref);
+        for (String prefix : obsoletePrefixes())
+            if (ref.contains(prefix + ";") || ref.contains(prefix + "$"))
+                throw new IllegalStateException("Retained obsolete network reference: " + ref);
     }
     static void check(ClassDef cls) {
         if (cls.getSuperclass() != null) check(cls.getSuperclass());
@@ -42,7 +52,10 @@ final class ConnectivityDex {
         finally { out.close(); Files.deleteIfExists(temp); }
     }
     public static void main(String[] args) throws Exception {
-        String mode = args[0]; boolean extract = mode.equals("extract-api") || mode.equals("extract-init");
+        stats = args[0].startsWith("stats-");
+        String mode = stats ? args[0].substring(6) : args[0];
+        String initializer = stats ? "Lcom/android/server/NetworkStatsServiceInitializer;" : INIT;
+        boolean extract = mode.equals("extract-api") || mode.equals("extract-init");
         boolean framework = mode.equals("framework");
         if (!extract && !framework && !mode.equals("service")) throw new IllegalArgumentException("mode");
         Path output = Path.of(args[2]); var opcodes = Opcodes.forApi(29);
@@ -63,7 +76,7 @@ final class ConnectivityDex {
                 for (var cls : dex.getClasses()) {
                     String type = cls.getType();
                     if (!seen.add(type)) throw new IllegalStateException("Duplicate class " + type);
-                    boolean select = mode.equals("extract-api") || framework ? api(type) : INIT.equals(type);
+                    boolean select = mode.equals("extract-api") || framework ? api(type) : initializer.equals(type);
                     if (select) { chosen.add(type); if (extract) pool.internClass(cls); }
                     else if (!framework && obsolete(type)) removed.add(type);
                     else if (!extract) { if (!framework) check(cls); retained.internClass(cls); }
@@ -73,18 +86,18 @@ final class ConnectivityDex {
                     jar.write(bytes(retained, output.getParent())); jar.closeEntry();
                 }
             }
-            if (chosen.size() != ((framework || mode.equals("extract-api")) ? 4 : 1))
+            if (chosen.size() != ((framework || mode.equals("extract-api")) ? (stats ? 8 : 4) : 1))
                 throw new IllegalStateException("Unexpected connectivity selection " + chosen);
             if (extract) Files.write(output, bytes(pool, output.getParent()));
             else {
                 var patch = new DexBackedDexFile(opcodes, Files.readAllBytes(Path.of(args[3])));
                 var expected = new HashSet<>(chosen);
-                if (!framework) expected.add("Lio/androidcontainer/server/ConnectivityBinder;");
+                if (!framework) expected.add("Lio/androidcontainer/server/" + (stats ? "Stats" : "Connectivity") + "Binder;");
                 for (var cls : patch.getClasses()) {
                     if (!expected.remove(cls.getType())) throw new IllegalStateException("Unexpected replacement " + cls.getType());
                     if (!framework) check(cls);
                 }
-                if (!expected.isEmpty() || (!framework && removed.size() != 23))
+                if (!expected.isEmpty() || (!framework && removed.size() != (stats ? 5 : 23)))
                     throw new IllegalStateException("Incomplete connectivity replacement " + expected + removed);
                 String name = "classes2.dex";
                 for (int i = 2; input.getEntry(name) != null; i++) name = "classes" + (i + 1) + ".dex";
@@ -93,6 +106,6 @@ final class ConnectivityDex {
                 Files.write(Path.of(args[4]), removed);
             }
         }
-        System.out.println("Connectivity " + mode + " selected=" + chosen.size() + " removed=" + removed.size());
+        System.out.println((stats ? "Netstats " : "Connectivity ") + mode + " selected=" + chosen.size() + " removed=" + removed.size());
     }
 }

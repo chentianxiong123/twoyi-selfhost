@@ -153,6 +153,7 @@ def prepare():
 
 def check_staged(adb, host, legacy_dns=False):
     import connectivity33
+    import netstats33
     import framework33
     import services33
     # Check the expanded session, not just the archive: explicit DNS fallback
@@ -171,6 +172,9 @@ def check_staged(adb, host, legacy_dns=False):
     for path in (connectivity33.FRAMEWORK, connectivity33.SERVICE):
         paths['files/b-test/' + path] = digest(connectivity33.OUT / Path(path).name)
     paths['files/b-test/system/etc/container/connectivity33.json'] = digest(connectivity33.OUT / 'sources.json')
+    for path in (netstats33.FRAMEWORK, netstats33.SERVICE):
+        paths['files/b-test/' + path] = digest(netstats33.OUT / Path(path).name)
+    paths['files/b-test/system/etc/container/netstats33.json'] = digest(netstats33.OUT / 'sources.json')
     paths['files/b-test/system/lib64/libinputreader.so'] = digest(
         Path(__file__).resolve().parents[2] / 'out/libinputreader.so')
     output = adb('exec-out', 'run-as', host, 'sha256sum', *paths)
