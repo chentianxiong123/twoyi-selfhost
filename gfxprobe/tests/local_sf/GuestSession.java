@@ -267,12 +267,12 @@ final class GuestSession extends ContextWrapper {
         if (owner != null && !closed) owner.ended(ok, firstFrame);
     }
 
-    // Old transports are an explicit diagnostic choice. Read only the three
+    // Old transports are an explicit diagnostic choice. Read only the four
     // matching DSOs from the bundled non-system demo, never on a normal boot.
     private void restoreDemoDrivers(File root) throws IOException {
         java.util.Set<String> pending = new java.util.HashSet<>(java.util.Arrays.asList(
                 "system/lib64/libhidlbase.so", "apex/com.android.vndk.v33/lib64/libhidlbase.so",
-                "apex/com.android.vndk.v33/lib64/libbinder.so"));
+                "system/lib64/libbinder.so", "apex/com.android.vndk.v33/lib64/libbinder.so"));
         try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(getAssets().open("local-sf.zip")))) {
             ZipEntry entry;
             while (!pending.isEmpty() && (entry = zip.getNextEntry()) != null) {

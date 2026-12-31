@@ -109,14 +109,17 @@ print(directory.strip())
 server = private('cat files/b-test/data/5.log 2>/dev/null || true')
 if args.home:
     logs = {'1.log': directory, '5.log': server, '7.log': observer}
-    for role in (2, 3, 4, 6):
+    for role in (0, 2, 3, 4, 6, 8):
         logs[f'{role}.log'] = private(f'cat files/b-test/data/{role}.log')
     check_hwregistry(journal, logs)
+    for pid in (permission_pid, home_pid):
+        if not pid or f'ContainerBinder: AOSP Binder 33 connected pid={pid} driver=/dev/binder' not in logs['8.log'].splitlines():
+            raise SystemExit('Missing platform Binder connection for PermissionController or HOME')
 identity = re.search(r'^Bootstrap: Linux uid=(\d+) guest server uid=1000 local Binder uid=1000$', server, re.M)
 if identity:
     print(identity.group())
 guest = private('cat files/b-test/data/guest.log')
-zygote = private('cat files/b-test/data/8.log 2>/dev/null || true')
+zygote = logs['8.log'] if args.home else private('cat files/b-test/data/8.log 2>/dev/null || true')
 if args.home:
     if (zygote.count('name=com.android.systemui ') != 1 or
             re.search(r'Runtime aborting|Fatal signal|ANR in |Scheduling restart of crashed service com.android.systemui', guest)):

@@ -1,6 +1,8 @@
 # 交接提示词：请接管「自研现代 Android 沙箱 / Agent 原生 OS」技术主导
 
-> **2026-12-31 最新：已换掉系统和 VNDK 两份 libhidlbase、VNDK libbinder。** [公开运行库、权限缺口与验收](2026-12-31-m5-vndk-binder.md)。真机 7 个角色确认公开 HIDL，Composer 确认连接用户态 vndbinder。桌面、权限、HTTPS、显式回退和 .invalid 错误页通过。下一步单独替换平台 libbinder，保留真实权限语义。定制 Bionic、Framework/ART、部分 HAL 仍依赖镜像；不编整套 AOSP，不改 loader，手机只写自家 /data。
+> **2026-12-31 最新：默认系统包两份 Binder、两份 HIDL 均已替换。** [平台 Binder 单组件构建与真机验收](2026-12-31-m5-platform-binder.md)。平台权限代码来自 AOSP 13，传输走用户态 broker。普通应用域两轮 HOME、HTTPS 和显式回退通过；演示包仍保留旧库。下一步分离定制 Bionic 依赖，Framework/ART 和部分 HAL 仍来自兼容镜像。只写自家 /data，不改 loader，不编 AOSP 镜像。
+
+> **2026-12-31：已换掉系统和 VNDK 两份 libhidlbase、VNDK libbinder。** [公开运行库、权限缺口与验收](2026-12-31-m5-vndk-binder.md)。真机 7 个角色确认公开 HIDL，Composer 确认连接用户态 vndbinder。桌面、权限、HTTPS、显式回退和 .invalid 错误页通过。下一步单独替换平台 libbinder，保留真实权限语义。定制 Bionic、Framework/ART、部分 HAL 仍依赖镜像；不编整套 AOSP，不改 loader，手机只写自家 /data。
 
 > **2026-12-31：系统 ZIP 已移除镜像 hwservicemanager。** [自研 HIDL 目录、验收和复跑](2026-12-31-m5-hwregistry.md)。默认和回退传输都使用新目录。真机通过发布者 PID 拒绝、继承查询、通知回调、HOME、HTTPS、错误页和回退。修复离屏 SystemUI 重启，以前仅凭开机广播不能证明它稳定。下一步核对上层 libhidlbase / libbinder 的公开替代与 ABI；定制 Bionic、Framework/ART 等仍依赖镜像。绝不自编 AOSP 镜像，手机只写自家 /data。
 

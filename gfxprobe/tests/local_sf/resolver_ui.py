@@ -151,6 +151,9 @@ try:
               'remaining': sorted(remaining), 'dns': [line for line in journal.splitlines() if line.startswith('dns ')]}
     (saved / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
     check_hwregistry(journal, logs, public=public_binder)
+    browser_marker = f'ContainerBinder: AOSP Binder 33 connected pid={browser_pid} driver=/dev/binder'
+    if (browser_marker in logs['8.log'].splitlines()) != public_binder:
+        raise RuntimeError('Browser DNS client did not use the selected Binder implementation')
     if remaining:
         raise RuntimeError('Guest processes remain after normal host exit')
     if failure or browser_pid not in before or ui_starts != 1:

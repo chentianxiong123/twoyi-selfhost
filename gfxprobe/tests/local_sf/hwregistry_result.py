@@ -15,6 +15,20 @@ def check_hwregistry(journal, logs, *, public=True):
         marker = f'ContainerBinder: AOSP HIDL 33 connected pid={roles[role][0]}'
         if (marker in logs[f'{role}.log'].splitlines()) != public:
             raise RuntimeError(f'Unexpected HIDL driver for role {role}, public={public}')
+    # The vendor and platform builds have the same SONAME. A vendor
+    # connection alone cannot establish which library started SystemServer.
+    for role in (0, 5, 6, 7):
+        marker = f'ContainerBinder: AOSP Binder 33 connected pid={roles[role][0]} driver=/dev/binder'
+        if (marker in logs[f'{role}.log'].splitlines()) != public:
+            raise RuntimeError(f'Unexpected platform Binder for role {role}, public={public}')
+    server = roles[5][0]
+    if f'Registry: add permission pid={server} expected={server} uid=1000' not in logs['0.log'].splitlines():
+        raise RuntimeError('SystemServer did not publish the guest permission service with UID 1000')
+    children = set(re.findall(r'^GuestZygote: child pid=(\d+) ', logs['8.log'], re.M))
+    connected = set(re.findall(r'^ContainerBinder: AOSP Binder 33 connected pid=(\d+) driver=/dev/binder$',
+                               logs['8.log'], re.M))
+    if (public and not children.intersection(connected)) or (not public and connected):
+        raise RuntimeError(f'Unexpected Zygote child Binder, public={public}')
     vendor = f'ContainerBinder: AOSP Binder 33 connected pid={roles[3][0]} driver=/dev/vndbinder'
     if (vendor in logs['3.log'].splitlines()) != public:
         raise RuntimeError(f'Unexpected Composer vendor Binder, public={public}')

@@ -213,8 +213,13 @@ static bool query(const sp<IBinder> &service, const String16 &descriptor) {
 // A separate client must find and transact with the remote objects. Do not
 // make synchronous calls to publishers on the registry's own polling thread.
 bool observe_hidl();
+static const char *driverPath() {
+    const char *mode = getenv("AC_BINDER_NATIVE");
+    return mode && !strcmp(mode, "1") ? "/dev/binder" : "/dev/vbinder";
+}
+
 static int observe() {
-    ProcessState::initWithDriver("/dev/vbinder");
+    ProcessState::initWithDriver(driverPath());
     auto sm = defaultServiceManager();
     const char *names[] = {"SurfaceFlinger", "platform_compat", "activity_task", "appops",
                            "power", "display", "activity", "package", "battery", "batteryproperties", "sensorservice", "window",
@@ -244,7 +249,7 @@ int main(int argc, char **argv) {
     const char *channel = getenv("AC_REGISTRY_FD");
     if (!channel) return 1;
     int fd = atoi(channel);
-    constexpr auto driver = "/dev/vbinder";
+    const char *driver = driverPath();
     if (!virtual_binder_driver_main || virtual_binder_driver_main(driver, 0)) return 1;
     auto process = ProcessState::initWithDriver(driver);
     process->setThreadPoolMaxThreadCount(0);

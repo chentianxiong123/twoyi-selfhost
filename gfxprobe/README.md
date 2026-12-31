@@ -1,6 +1,8 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2026-12-31 最新：系统 ZIP 已移除镜像 hwservicemanager。** [自研 HIDL 目录、验收和复跑](../docs/2026-12-31-m5-hwregistry.md)。默认和回退传输都使用新目录。真机通过发布者 PID 拒绝、继承查询、通知回调、HOME、HTTPS、错误页和回退。修复离屏 SystemUI 重启，以前仅凭开机广播不能证明它稳定。下一步核对上层 libhidlbase / libbinder 的公开替代与 ABI；定制 Bionic、Framework/ART 等仍依赖镜像。绝不自编 AOSP 镜像，手机只写自家 /data。
+**2026-12-31 最新：默认系统包两份 Binder、两份 HIDL 均已替换。** [平台 Binder 单组件构建与真机验收](../docs/2026-12-31-m5-platform-binder.md)。平台权限代码来自 AOSP 13，传输走用户态 broker。普通应用域两轮 HOME、HTTPS 和显式回退通过；演示包仍保留旧库。下一步分离定制 Bionic 依赖，Framework/ART 和部分 HAL 仍来自兼容镜像。只写自家 /data，不改 loader，不编 AOSP 镜像。
+
+**2026-12-31：系统 ZIP 已移除镜像 hwservicemanager。** [自研 HIDL 目录、验收和复跑](../docs/2026-12-31-m5-hwregistry.md)。默认和回退传输都使用新目录。真机通过发布者 PID 拒绝、继承查询、通知回调、HOME、HTTPS、错误页和回退。修复离屏 SystemUI 重启，以前仅凭开机广播不能证明它稳定。下一步核对上层 libhidlbase / libbinder 的公开替代与 ABI；定制 Bionic、Framework/ART 等仍依赖镜像。绝不自编 AOSP 镜像，手机只写自家 /data。
 
 **2026-12-30：系统桌面默认已切换公开源码 Binder/HIDL 传输和自研 DNS。** 自研 Registry 启动 MIT broker，原 bcs/bis 和 twoyi_hal 监听在新模式关闭；nativeBinder / nativeDns 分别传 false 回退。最终包通过真机 HOME、BOOT_COMPLETED、权限、浏览器 HTTPS/失败域名及旧后端回退，三轮浏览器退出零残留。已修复 Toast 需要第25个窗口槽导致的 SystemUI 崩溃；之前级联故障中一次 Binder -14 未独立定位。普通应用域，仅自家 /data，无 su、宿主分区或 loader 修改。上层 libbinder/libhidlbase、定制 Bionic、Framework/ART 仍依赖兼容镜像。绝不自编 AOSP 镜像，逐项稳定后再选可追溯预制 lite 镜像。[本轮结果和复跑](../docs/2026-12-30-m5-public-binder.md) · [独立 DNS 首轮](../docs/2026-12-30-m5-independent-resolver.md) · [桌面检查点](../docs/2026-12-30-m5-full-desktop.md)。下方是历史状态。
 

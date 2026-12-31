@@ -18,21 +18,23 @@ APK 不链接它。自研 Registry 在自己的工作线程中启动一个 broke
 系统包由 [vndk.py](vndk.py) 取固定的 AOSP VNDK 33 arm64 运行库，按 SHA-256 核验。
 系统和 VNDK 的 `libhidlbase.so`、VNDK 的 `libbinder.so` 均走公开实现。只在输出副本中
 原位修改驱动导入，保留 Android 打包重定位的符号索引，`guest.c` 提供短名适配。
-系统 `libbinder.so` 仍使用镜像权限接口，由 `virtual_binder_*` 适配公开传输。
+系统 `libbinder.so` 由 [build_platform.py](build_platform.py) 单独编译 AOSP 13 平台源码，保留权限、Parcel 和稳定性语义，直接调用驱动适配。
 普通 Binder 依据
 `SO_PEERCRED` 和启动器 PID/启动时间表解析已登记的客体 UID；未登记者保留
 Linux UID。HIDL 保留经校验的同应用 Linux UID，发布还须匹配启动器指定的 PID。
 系统 ZIP 已移除镜像 hwservicemanager。[自研目录](../../docs/2026-12-31-m5-hwregistry.md)
 在默认传输下检查握手和上下文注册结果后才发布 ready。`AC_BINDER_DIR` 只对本机
-测试有效。显式 `nativeBinder=false` 从 APK 已附带的非系统演示包恢复三个旧库到当次客体目录，
+测试有效。显式 `nativeBinder=false` 从 APK 已附带的非系统演示包恢复四个旧库到当次客体目录，
 通过 `RTLD_NEXT` 使用原入口。新模式失败不静默回退。
-[真机检查和 ABI 边界](../../docs/2026-12-31-m5-vndk-binder.md)。
+[真机检查和 ABI 边界](../../docs/2026-12-31-m5-platform-binder.md)。
 
 ## 在 gfxprobe 目录构建
 
 ```sh
 python3 binder/build.py all
 python3 binder/vndk.py
+python3 tests/fetch_vndk.py
+python3 binder/build_platform.py /home/a1/android-container-reference/guest13/erofs_out
 python3 binder/test.py
 python3 binder/test.py --hidl
 python3 binder/build.py host --sanitize

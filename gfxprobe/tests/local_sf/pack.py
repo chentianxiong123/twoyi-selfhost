@@ -81,6 +81,7 @@ if system:
     subprocess.run([sys.executable, APP / 'binder/vndk.py'], check=True)
     for prefix in ('system/lib64/', 'apex/com.android.vndk.v33/lib64/'):
         files[prefix + 'libhidlbase.so'] = OUT / 'binder/vndk33/libhidlbase.so'
+    files['system/lib64/libbinder.so'] = OUT / 'binder/platform33/libbinder.so'
     files['apex/com.android.vndk.v33/lib64/libbinder.so'] = OUT / 'binder/vndk33/libbinder.so'
     # Change an output copy only; the reference image stays read-only.
     original = resolve_guest(str(ROOT), '/system/bin/app_process64')
@@ -167,6 +168,7 @@ while pending := set(files.values()) - seen:
             if '/' in lib or not sum((d + lib in files) or include(d + lib) for d in LIBS):
                 raise SystemExit(f'{src}: missing {lib}')
 if system:
+    files['system/etc/licenses/NOTICE.platform-binder'] = OUT / 'binder/platform33/NOTICE'
     files['system/etc/licenses/LICENSE.container-hidl'] = OUT / 'binder/vndk33/libhidlbase.so.txt'
 if sketch:
     # Android 13 classpath fragments: ART first, then platform, then module
