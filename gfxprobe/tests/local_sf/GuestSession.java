@@ -75,7 +75,10 @@ final class GuestSession extends ContextWrapper {
         if (seconds < 30 || seconds > 180) throw new IllegalArgumentException("observation must be 30..180 seconds");
         if (!running.compareAndSet(false, true)) throw new IllegalStateException("session active");
         try {
-            return run(prepare(true).getPath(), true, true, false, true, seconds);
+            File root = prepare(true);
+            try (HostNetwork network = new HostNetwork(this, root.toPath())) {
+                return run(root.getPath(), true, true, false, true, seconds);
+            }
         } finally { running.set(false); }
     }
 
@@ -247,7 +250,9 @@ final class GuestSession extends ContextWrapper {
                     synchronized (this) { out.println(viewport); }
                 }
                 Log.i("ACLocal", "root=" + root + " uid=" + android.os.Process.myUid());
-                ok = run(root.getPath(), sketch, live, activity, system, 0);
+                try (HostNetwork network = system ? new HostNetwork(this, root.toPath()) : null) {
+                    ok = run(root.getPath(), sketch, live, activity, system, 0);
+                }
                 Log.i("ACLocal", ok ? "PASS local SF" : "FAIL local SF");
             } catch (Exception e) {
                 Log.e("ACLocal", "FAIL prepare", e);

@@ -17,8 +17,8 @@ cp "$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-and
     tests/local_sf/launch.c tests/local_sf/app_render.c tests/local_sf/host_dns.c tests/local_sf/properties.c tests/render_host.c tests/phone/direct.c guest/frame_protocol.c jni/linear_buffer.c jni/render_executor.c \
     -L"$out/lib/arm64-v8a" -lcontainer_gles2_host -landroid -llog -lEGL -lGLESv2 -o "$out/lib/arm64-v8a/liblocalsf.so"
 "$bt/aapt2" link -o "$out/base.apk" --manifest tests/local_sf/AndroidManifest.xml -I "$jar"
-javac --release 11 -classpath "$jar" -d "$out/classes" tests/local_sf/{HomeActivity,MainActivity,GuestSession,GuestInputView,GuestFiles,SystemBoot,ImeCheck}.java tests/local_sf/input/ImeProtocol.java
-"$bt/d8" --min-api 30 --lib "$jar" --output "$out" "$out"/classes/io/androidcontainer/{localsf,input}/*.class
+javac --release 11 -classpath "$jar" -d "$out/classes" tests/local_sf/{HomeActivity,MainActivity,GuestSession,GuestInputView,GuestFiles,SystemBoot,ImeCheck,HostNetwork}.java tests/local_sf/input/ImeProtocol.java tests/local_sf/network/NetworkSnapshot.java
+"$bt/d8" --min-api 30 --lib "$jar" --output "$out" "$out"/classes/io/androidcontainer/{localsf,input,network}/*.class
 (cd "$out" && zip -q base.apk classes.dex lib/arm64-v8a/*.so)
 "$bt/zipalign" -f 4 "$out/base.apk" "$out/aligned.apk"
 if [ ! -f out/debug.keystore ]; then

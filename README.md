@@ -10,7 +10,7 @@
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
-最新：[netpolicy 已替换为自研网络策略服务](docs/2026-12-31-m5-network-policy.md)，连同前轮网络管理/VPN/控制，累计实际删除 23 个样本类。公开 QPR3 内部接口接自研适配，真机桌面、应用跨进程状态/权限检查、HTTPS 通过，20 个客体 PID 退出零残留。此前 [68 个存储类已切换公开 QPR3](docs/2026-12-31-m5-public-storage.md)。SystemServer 启动策略、Connectivity、网络统计和 Wi-Fi 等仍依赖样本，继续分组替换。
+最新：[Connectivity 默认网络状态与回调已切换自研](docs/2026-12-31-m5-connectivity.md)。新增真实宿主默认网络投射、请求匹配/超时、断线与恢复；本轮删除旧 Connectivity/验证器 23 类，网络替换累计删除 46 个样本类。真机桌面、应用权限检查、私有快照故障恢复和 HTTPS 通过。此前 [netpolicy 已自研](docs/2026-12-31-m5-network-policy.md)、[68 个存储类已切换公开 QPR3](docs/2026-12-31-m5-public-storage.md)。网络统计、tethering、Wi-Fi、SystemServer 主类及其他启动裁剪仍依赖样本。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。

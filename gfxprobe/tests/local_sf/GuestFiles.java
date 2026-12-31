@@ -30,7 +30,7 @@ final class GuestFiles {
             // These are session inputs, never installed application state.
             for (String name : PAYLOAD) remove(root.resolve(name), java.util.Collections.emptySet());
             for (String name : new String[]{"data/import", "data/app-hwui", "data/desktop-mode", "data/native-dns", "data/native-binder",
-                    "data/launch-package", "data/launch-url", "data/boot-failure.log"})
+                    "data/launch-package", "data/launch-url", "data/boot-failure.log", "data/host-network", "data/host-network.new"})
                 remove(root.resolve(name), java.util.Collections.emptySet());
             Files.createDirectories(root.resolve("storage/emulated/0"));
             Files.createSymbolicLink(root.resolve("sdcard"), Paths.get("storage/emulated/0"));

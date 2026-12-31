@@ -18,6 +18,7 @@ parser.add_argument('--window', action='store_true', help='also require WMS init
 parser.add_argument('--permission', action='store_true', help='also require a real app-domain PermissionController child, phases 550/600 and persisted permissions/role')
 parser.add_argument('--location', action='store_true', help='also require real location providers and time-zone detector; implies --permission')
 parser.add_argument('--home', action='store_true', help='also require a Zygote-forked HOME activity and SurfaceFlinger output; implies --location')
+parser.add_argument('--network-recovery', action='store_true', help='interrupt only the private network snapshot writer; requires --home and at least 55 seconds')
 parser.add_argument('--seconds', type=int, default=60, help='observation duration, 30..180 seconds (default 60)')
 args = parser.parse_args()
 if args.home:
@@ -26,6 +27,8 @@ if args.location:
     args.permission = True
 if not 30 <= args.seconds <= 180:
     parser.error('--seconds must be 30..180')
+if args.network_recovery and (not args.home or args.seconds < 55):
+    parser.error('--network-recovery requires --home --seconds 55 (or longer)')
 command = ['adb', '-s', args.serial]
 
 
@@ -76,7 +79,8 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
                 if not verified:
                     verified = True
                     if args.home:
-                        private('touch files/b-test/data/check-services')
+                        private('touch files/b-test/data/check-services' +
+                                (' files/b-test/data/check-network-recovery' if args.network_recovery else ''))
                     print('domain:', *parent[:3], 'guest pids:', *peers.values(), flush=True)
                 if args.permission:
                     zygote = private('cat files/b-test/data/8.log 2>/dev/null || true')
@@ -96,6 +100,27 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
                             if row and row[:2] == parent[:2] and row[3] == peers['8'] and int(linux_uid) >= 10000:
                                 home_pid = child
                                 print('HOME domain:', *row[:4], 'guest uid=' + request[1], flush=True)
+        if args.network_recovery:
+            def network_wait(marker, seconds):
+                end = min(deadline, time.monotonic() + seconds)
+                while run.poll() is None and time.monotonic() < end:
+                    network_log = private('cat files/b-test/data/guest.log 2>/dev/null || true')
+                    if re.search(r'FATAL EXCEPTION|Fatal signal|Runtime aborting', network_log):
+                        raise RuntimeError('Guest failed before connectivity recovery checkpoint')
+                    if marker in network_log:
+                        return
+                    time.sleep(.5)
+                raise RuntimeError('Connectivity recovery checkpoint missing: ' + marker)
+            network_wait('ContainerHome: connectivity recovery armed', 35)
+            # A directory at the atomic-writer temporary filename produces a real
+            # local I/O outage. No host radio, network setting or service is changed.
+            private('mkdir files/b-test/data/host-network.new')
+            try:
+                network_wait('ContainerHome: connectivity stale snapshot lost', 12)
+            finally:
+                private('rmdir files/b-test/data/host-network.new')
+            network_wait('ContainerHome: connectivity snapshot recovered', 8)
+            print('Private snapshot I/O outage: stale default lost and real host default recovered', flush=True)
         result = run.communicate(timeout=max(1, deadline - time.monotonic()))[0]
     finally:
         if run.poll() is None:
@@ -137,6 +162,11 @@ if args.home:
             'StartTwoyiOfflineNetworkPolicyService' in guest):
         raise SystemExit('Self-written network policy / permission checkpoint failed')
     print('Guest policy: own unrestricted status, eleven unauthorized requests and malformed payload passed')
+    if ('ContainerConnectivity: public-aidl=85 source=host-default controls=0' not in server.splitlines() or
+            '4 ContainerHome: connectivity default+listen=2 ordered=4 timeout=1 unauthorized=5 malformed=1 passed'
+            not in guest.splitlines() or 'Using Twoyi synthetic connectivity backend' in guest):
+        raise SystemExit('Self-written connectivity / callback checkpoint failed')
+    print('Guest connectivity: host default network, two ordered callbacks, timeout and permission checks passed')
     if ('ContainerStorage: public QPR3 service; prepared user0; vold=absent storaged=absent encryption=0 checkpoint=0 mount=0'
             not in server.splitlines() or
             'query storage checkpoint=0 unauthorized prepare/destroy/start/needs denied' not in observer.splitlines() or

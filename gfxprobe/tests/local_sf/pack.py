@@ -86,6 +86,9 @@ if system:
     files.update({path: framework / path for path in framework33.PATHS})
     import services33
     files[services33.PATH] = services33.prepare(ROOT / services33.PATH)
+    import connectivity33
+    files.update(connectivity33.prepare(ROOT))
+    files['system/etc/container/connectivity33.json'] = connectivity33.OUT / 'sources.json'
     files['system/etc/container/services33.json'] = services33.OUT / 'sources.json'
     subprocess.run([sys.executable, APP / 'binder/vndk.py'], check=True)
     for prefix in ('system/lib64/', 'apex/com.android.vndk.v33/lib64/'):
@@ -211,10 +214,12 @@ if sketch:
         target.mkdir(parents=True, exist_ok=True)
         subprocess.run(['javac', '--release', '11', '-classpath', jar, '-d', target,
                         *sorted((APP / 'tests/local_sf/server').glob('*.java')),
+                        APP / 'tests/local_sf/network/NetworkSnapshot.java',
                         APP / 'tests/local_sf/input/ImeProtocol.java'], check=True)
         subprocess.run([sdk / 'build-tools/35.0.1/d8', '--min-api', '30', '--lib', jar,
                         '--output', target / 'bootstrap.jar',
                         *sorted((target / 'io/androidcontainer/server').glob('*.class')),
+                        *sorted((target / 'io/androidcontainer/network').glob('*.class')),
                         *sorted((target / 'io/androidcontainer/input').glob('*.class'))], check=True)
         files['data/bootstrap.jar'] = target / 'bootstrap.jar'
         fragments = [ROOT / 'system/etc/classpaths/systemserverclasspath.pb',

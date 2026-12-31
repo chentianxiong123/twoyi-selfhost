@@ -1,5 +1,7 @@
 # 安卓容器 · 显示（gfxprobe）
 
+**2026-12-31 最新：默认网络状态与回调已切换自研。** [Connectivity 实现与真机检查](../docs/2026-12-31-m5-connectivity.md)。只读宿主 APK 实际默认网络，经独立快照格式接公开 AIDL；默认/LISTEN 回调、请求超时、权限拒绝、心跳过期 lost/恢复、桌面和 HTTPS 通过。删除旧 Connectivity/验证器 23 类，网络替换累计 46 类。统计、tethering、Wi-Fi、SystemServer 主类及其他启动裁剪仍未替换。手机只写自家 /data，不用 su。以下为历史记录。
+
 **2026-12-31 最新：netpolicy 也已切换自研。** [网络策略接口、边界与真机检查](../docs/2026-12-31-m5-network-policy.md)。新 Binder 覆盖 26 个事务入口，公开基类接自研 9 方法内部适配；删除旧策略三类，连同网络管理/VPN/控制累计实际删除 23 类。桌面、SystemUI、应用状态查询、越权拒绝与 HTTPS 通过，20 PID 退出零残留；未提供 netd/配额/网络阻断后端，控制请求明确失败。SystemServer 主类及启动裁剪、Connectivity、统计和 Wi-Fi 仍来自样本。手机只写自家 `/data`；以下为历史记录。
 
 **2026-12-31 最新：services.jar 的 68 个存储类已切换公开 QPR3 实现。** [自研目录后端、来源与真机回归](../docs/2026-12-31-m5-public-storage.md)。旧同名类实际删除，保留公开权限检查，5 个方法接容器适配；不提供 vold、挂载、加密或检查点。HOME/SystemUI、四类存储越权拒绝、HTTPS 和中文输入通过。其余服务类、定制网络、SystemUI 和资源仍依赖样本；下一主攻启动裁剪与网络适配。以下为历史记录。
