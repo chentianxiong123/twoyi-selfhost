@@ -209,6 +209,16 @@ if args.home:
             'StorageManagerService: twoyi' in guest):
         raise SystemExit('Public storage service / permission checkpoint failed')
     print('Public storage: user0 directories available; checkpoints absent; four unauthorized operations denied')
+    if ('ContainerLock: public=qpr3 profile=none-user0-v1 gatekeeper=absent keystore=absent secure-lock=0'
+            not in server.splitlines() or
+            'ContainerLock: privileged unsupported=9 unchanged=1 setup-without-gatekeeper=1 passed'
+            not in server.splitlines() or
+            'ContainerLock: user0 storage unlocked; no profile Keystore exists'
+            not in server.splitlines() or
+            '4 ContainerHome: lock capabilities=3 unauthorized=9 passed' not in guest.splitlines() or
+            'Skipping keystore-dependent unlock work' in guest or 'lock profile check failed' in guest):
+        raise SystemExit('Public lock service / absent credential backend checkpoint failed')
+    print('Public lock service: three absent capabilities, nine permission denials, nine privileged unsupported operations; no credential/SP state created')
     if 'ContainerAudio: output unavailable; navigation/home sound effects disabled' not in server.splitlines():
         raise SystemExit('Guest audio capability checkpoint failed')
     print('Guest UI audio: output unavailable; navigation/home effects disabled')

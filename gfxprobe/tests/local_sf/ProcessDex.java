@@ -13,7 +13,9 @@ import org.jf.dexlib2.writer.pool.DexPool;
 /** Replace complete class families and check references to removed definitions. */
 final class ProcessDex {
     static boolean users;
+    static boolean locks;
     static boolean selected(String type) {
+        if (locks) return type.matches("Lcom/android/server/locksettings/LockSettingsService([$].*)?;");
         if (users) return type.matches("Lcom/android/server/am/UserController([$].*)?;");
         return type.matches("Lcom/android/server/am/(ActivityManagerService|ProcessList|ActiveServices)([$].*)?;");
     }
@@ -23,7 +25,7 @@ final class ProcessDex {
             for (var instruction : method.getImplementation().getInstructions())
                 if (instruction instanceof ReferenceInstruction ref &&
                         ref.getReference().toString().toLowerCase(Locale.ROOT).contains("twoyi"))
-                    throw new IllegalStateException("Private dependency in public process family: " + method);
+                    throw new IllegalStateException("Private dependency in public class family: " + method);
         }
     }
     static void write(DexPool pool, Path path) throws Exception {
@@ -38,11 +40,12 @@ final class ProcessDex {
     }
     public static void main(String[] args) throws Exception {
         users = args[0].startsWith("users-");
-        String mode = users ? args[0].substring(6) : args[0];
+        locks = args[0].startsWith("locks-");
+        String mode = users || locks ? args[0].substring(6) : args[0];
         boolean extract = mode.equals("extract");
         if (!extract && !mode.equals("replace")) throw new IllegalArgumentException("mode");
-        int count = users ? 32 : 139;
-        String dexName = users ? "classes6.dex" : "classes5.dex";
+        int count = locks ? 28 : users ? 32 : 139;
+        String dexName = locks ? "classes7.dex" : users ? "classes6.dex" : "classes5.dex";
         var opcodes = Opcodes.forApi(29);
         var all = new HashSet<String>();
         var old = new HashSet<String>();
@@ -80,8 +83,8 @@ final class ProcessDex {
                     } finally { Files.deleteIfExists(temp); }
                 }
             }
-            if (old.size() != (users ? 32 : extract ? 139 : 141))
-                throw new IllegalStateException("Unexpected process class set: " + old.size());
+            if (old.size() != (locks ? 28 : users ? 32 : extract ? 139 : 141))
+                throw new IllegalStateException("Unexpected class family size: " + old.size());
             if (extract) write(pool, output);
             else {
                 var patch = new DexBackedDexFile(opcodes, Files.readAllBytes(Path.of(args[3])));
@@ -94,7 +97,7 @@ final class ProcessDex {
                 }
                 if (replacements.size() != count) throw new IllegalStateException("Incomplete lifecycle patch");
                 var removed = new HashSet<>(old); removed.removeAll(replacements);
-                if (!removed.equals(users ? Set.of() : Set.of(
+                if (!removed.equals(users || locks ? Set.of() : Set.of(
                         "Lcom/android/server/am/ActivityManagerService$EarlySystemUserHomeStarter;",
                         "Lcom/android/server/am/ActivityManagerService$$ExternalSyntheticLambda39;")))
                     throw new IllegalStateException("Unexpected removed classes " + removed);
@@ -107,7 +110,7 @@ final class ProcessDex {
                             if (insn instanceof ReferenceInstruction ref &&
                                     (removedMembers.contains(ref.getReference().toString()) ||
                                      removed.contains(ref.getReference().toString())))
-                                throw new IllegalStateException("Retained removed process reference: " + method +
+                                throw new IllegalStateException("Retained removed family reference: " + method +
                                         " => " + ref.getReference());
                     }
                 }
@@ -117,6 +120,6 @@ final class ProcessDex {
             }
         }
         System.out.println((extract ? "Public" : "Removed old") +
-                (users ? " UserController" : " process family") + " classes=" + old.size());
+                (locks ? " LockSettingsService" : users ? " UserController" : " process family") + " classes=" + old.size());
     }
 }

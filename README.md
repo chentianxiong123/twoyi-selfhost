@@ -10,7 +10,7 @@
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
-最新：[公开 UserController 全部 32 类已替换并真机通过](docs/2026-12-31-m5-public-usercontroller.md)。257 个方法仅适配 1 处耗时诊断，清理旧提前解锁/延迟广播实现和临时诊断接口。普通应用域 45 秒完整启动、两种开机广播、用户解锁及独立 DE/CE 读写通过，原进程/socket/图形回归保留；可见 HTTPS 正文通过，21 客体 PID 退出零残留。前轮[公开 AMS 等 139 类](docs/2026-12-31-m5-public-processes.md)保留。下一步 LockSettings 与密钥后端；仍有 9 个其他服务类读取旧全局兼容位，SystemUI/资源/部分服务与 HAL 仍依赖样本。
+最新：[公开 LockSettingsService 全部 28 类已替换并真机通过](docs/2027-01-01-m5-public-locksettings.md)。明确采用无凭据 user0 配置；9 次越权调用和9次系统侧无后端操作均被拒绝，不伪造凭据验证或密钥能力。45 秒启动、68 帧、原用户/进程/socket 回归及可见 HTTPS 正文通过，21 客体 PID 退出零残留。前轮[公开 UserController](docs/2026-12-31-m5-public-usercontroller.md)与[公开 AMS 等 139 类](docs/2026-12-31-m5-public-processes.md)保留。旧全局兼容位的直接读取类由9个降至8个，下一步通知/Zen/AppOps 等剩余服务；客体 Keystore、SystemUI/资源及部分服务/HAL 的替换仍未完成。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。
