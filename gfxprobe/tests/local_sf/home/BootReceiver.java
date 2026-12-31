@@ -23,6 +23,7 @@ public final class BootReceiver extends BroadcastReceiver {
         // Only the isolated offscreen runner requests these cross-process checks.
         if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) ||
                 !new File("/data/check-services").isFile()) return;
+        new Thread(NetworkCheck::run, "guest-network-check").start();
         InputDevice keyboard = InputDevice.getDevice(KeyCharacterMap.VIRTUAL_KEYBOARD);
         if (keyboard != null && keyboard.isVirtual() && keyboard.supportsSource(InputDevice.SOURCE_KEYBOARD)) {
             KeyCharacterMap map = keyboard.getKeyCharacterMap();

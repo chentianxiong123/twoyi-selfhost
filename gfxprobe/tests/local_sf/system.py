@@ -125,6 +125,13 @@ if identity:
 guest = private('cat files/b-test/data/guest.log')
 zygote = logs['8.log'] if args.home else private('cat files/b-test/data/8.log 2>/dev/null || true')
 if args.home:
+    if ('ContainerNetwork: management backend=absent host-controls=0 methods=55' not in server.splitlines() or
+            'ContainerNetwork: vpn backend=absent host-controls=0 methods=25' not in server.splitlines() or
+            '4 ContainerHome: network controls capabilities=3 unauthorized=6 malformed=1 cleartext-default=1 unsupported=1 passed' not in guest.splitlines() or
+            'TwoyiControl' in guest or 'StartTwoyiOfflineNetworkManagementService' in guest or
+            'StartTwoyiOfflineVpnManagerService' in guest):
+        raise SystemExit('Self-written network control / permission checkpoint failed')
+    print('Guest network controls: three absent capabilities, six unauthorized requests, malformed payload, own default/unsupported policy passed')
     if ('ContainerStorage: public QPR3 service; prepared user0; vold=absent storaged=absent encryption=0 checkpoint=0 mount=0'
             not in server.splitlines() or
             'query storage checkpoint=0 unauthorized prepare/destroy/start/needs denied' not in observer.splitlines() or

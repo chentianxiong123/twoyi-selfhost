@@ -1,5 +1,7 @@
 # 公开 QPR3 存储服务与自研目录后端
 
+> 后续：[网络管理/VPN 自研边界与旧控制服务移除](2026-12-31-m5-network-controls.md) 已追加到默认产物；本文摘要和结果保留存储替换首轮口径。
+
 默认 `--system` 包的 `services.jar` 已将 **68 个存储相关类**换成 Google 公开 Android 13 QPR3 GSI 的实现，包括 `StorageManagerService`、其内部类和 `com.android.server.storage` 包。原有同名类从派生 JAR 中实际删除，不靠类路径优先级掩盖。公开实现保留权限检查和生命周期，5 个方法接入自研容器适配。真机 HOME、SystemUI、HTTPS 和中文输入回归通过。
 
 这是 `services.jar` 的分组替换，**其余类仍来自兼容样本**，SystemServer 启动裁剪和定制网络服务尚未替换。没有编完整 AOSP，没有启动或刷入 GSI，没有改 loader/假根；手机全部写入限于自家应用的 `/data`。

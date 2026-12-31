@@ -1,5 +1,7 @@
 # 安卓容器 · 显示（gfxprobe）
 
+**2026-12-31 最新：删除 20 个样本网络/VPN/控制类。** [自研 Binder 边界、实际能力与真机回归](../docs/2026-12-31-m5-network-controls.md)。网络管理和 VPN 状态使用自研端点，旧控制服务停止启动，8 个 VPN JNI 兼容入口删除。桌面、SystemUI、StrictMode 默认状态、跨进程权限拒绝和 HTTPS 通过；无 netd、路由、防火墙或 VPN 后端。SystemServer 主类及启动裁剪、Connectivity、Wi-Fi、网络策略仍来自样本。手机只写自家 `/data`；以下为历史记录。
+
 **2026-12-31 最新：services.jar 的 68 个存储类已切换公开 QPR3 实现。** [自研目录后端、来源与真机回归](../docs/2026-12-31-m5-public-storage.md)。旧同名类实际删除，保留公开权限检查，5 个方法接容器适配；不提供 vold、挂载、加密或检查点。HOME/SystemUI、四类存储越权拒绝、HTTPS 和中文输入通过。其余服务类、定制网络、SystemUI 和资源仍依赖样本；下一主攻启动裁剪与网络适配。以下为历史记录。
 
 **2026-12-31 最新：默认 framework.jar 已切换公开 QPR3 GSI 组件。** [来源、适配与真机检查](../docs/2026-12-31-m5-public-framework.md) · [AOSP InputReader 与自研 VirtualHub](../docs/2026-12-31-m5-inputreader.md) · [SDK 系统服务 JNI](../docs/2026-12-31-m5-platform-services.md)。标准 ViewRoot 所需 UI 音效查询由自研端点明确报告不可用，不提供音频播放。下一步处理 services.jar 启动、存储与网络适配；SystemUI、资源、其他 JAR 和部分 HAL 仍依赖样本。只写自家 `/data`，不改 loader，不编完整镜像。以下为历史记录。

@@ -1,4 +1,4 @@
-"""Replace the compatibility JAR's storage family with public QPR3 classes."""
+"""Public QPR3 storage plus self-written network/VPN control boundaries."""
 import json
 import os
 from pathlib import Path
@@ -6,6 +6,7 @@ import re
 import subprocess
 
 import framework33
+import network33
 from runtime33 import digest
 
 HERE = Path(__file__).resolve().parent
@@ -81,13 +82,15 @@ def prepare(reference):
     subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/smali.jar',
                     'assemble', '-j', '1', '-a', '29', '-o', OUT / 'storage-patched.dex',
                     *sorted(smali.rglob('*.smali'))], check=True)
+    storage = OUT / 'services-storage.jar'
+    subprocess.run([*java, 'replace', reference, storage, OUT / 'storage-patched.dex'], check=True)
     output = OUT / 'services.jar'
-    subprocess.run([*java, 'replace', reference, output, OUT / 'storage-patched.dex'], check=True)
+    network = network33.adapt(storage, output)
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
                 'remaining_compatibility': {'sha256': digest(reference)},
                 'selected': ['com.android.server.StorageManagerService and nested classes',
                              'com.android.server.storage package'],
-                'adapted_methods': changes, 'sha256': digest(output)}
+                'adapted_methods': changes, 'network': network, 'sha256': digest(output)}
     (OUT / 'sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return output
 

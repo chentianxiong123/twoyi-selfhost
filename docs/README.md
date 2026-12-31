@@ -4,7 +4,7 @@
 
 ## 1. 接手与当前状态
 
-最新：[公开 QPR3 存储服务与自研目录后端](2026-12-31-m5-public-storage.md)。`services.jar` 的 68 个存储类已替换，HOME/SystemUI、存储越权拒绝、HTTPS 和中文输入回归通过；其余服务仍依赖样本，下一步集中启动裁剪与网络适配。
+最新：[自研网络管理边界与旧控制服务移除](2026-12-31-m5-network-controls.md)。删除 20 个样本类与 8 个 VPN JNI 兼容入口，HOME/SystemUI、跨进程权限与 HTTPS 通过；SystemServer 启动策略、Connectivity、Wi-Fi、网络策略仍依赖样本。上一轮 [68 个存储类已切换公开 QPR3](2026-12-31-m5-public-storage.md)。
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。

@@ -10,7 +10,7 @@
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
-最新：[services.jar 的 68 个存储类已切换公开 QPR3 实现](docs/2026-12-31-m5-public-storage.md)，5 个方法接自研目录后端；真机桌面、权限拒绝、HTTPS 和中文输入通过。其余服务仍来自兼容样本，继续替换启动与网络适配。
+最新：[网络管理/VPN 自研边界与旧控制服务移除](docs/2026-12-31-m5-network-controls.md)，实际删除 20 个样本类及 8 个 VPN JNI 兼容入口；真机桌面、跨进程权限与 HTTPS 通过。此前 [68 个存储类已切换公开 QPR3](docs/2026-12-31-m5-public-storage.md)。SystemServer 启动策略、Connectivity、Wi-Fi、网络策略等仍依赖样本，继续分组替换。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。
