@@ -1,7 +1,7 @@
 """Cut sample network controls and policy out of the remaining startup class.
 
 This is a narrow transformation, NOT a replacement of SystemServer with AOSP.
-The original other startup decisions and connectivity remain.
+Other sample startup decisions remain; separate stages replace the network implementations.
 """
 import os
 from pathlib import Path
@@ -56,6 +56,21 @@ def patch(source):
     source = source.replace('StartTwoyiOfflineNetworkPolicyService', 'StartContainerNetworkPolicy')
     source = source.replace('StartTwoyiOfflineConnectivityService', 'StartContainerConnectivity')
     source = source.replace('StartTwoyiOfflineNetworkStatsService', 'StartContainerNetworkStats')
+    for old, new in [('com.android.server.wifi.TwoyiWifiService', 'com.android.server.wifi.WifiService'),
+                     ('StartTwoyiWifi', 'StartContainerWifi')]:
+        if source.count('"' + old + '"') != 1:
+            raise RuntimeError('Unexpected private Wi-Fi startup: ' + old)
+        source = source.replace('"' + old + '"', '"' + new + '"')
+    # Publish the capability endpoint even though PackageManager correctly does
+    # not advertise a guest Wi-Fi radio. Do not manufacture a hardware feature.
+    pattern = (r'^    invoke-virtual \{v\d+\}, Landroid/content/Context;->getPackageManager\(\)Landroid/content/pm/PackageManager;'
+               r'\s+move-result-object (v\d+)\s+const-string (v\d+), "android.hardware.wifi"'
+               r'\s+invoke-virtual \{\1, \2\}, Landroid/content/pm/PackageManager;->hasSystemFeature\(Ljava/lang/String;\)Z'
+               r'\s+move-result (v\d+)\s+if-eqz \3, :\w+\n'
+               r'(?=\s+const-string v\d+, "StartContainerWifi")')
+    source, count = re.subn(pattern, '', source, flags=re.M)
+    if count != 1:
+        raise RuntimeError('Unexpected guest Wi-Fi capability startup guard')
     return source
 
 
@@ -121,7 +136,8 @@ def adapt(reference, output, public):
     subprocess.run([*java, 'replace', reference, output, OUT / 'startup-patched.dex',
                     OUT / 'removed.txt'], check=True)
     return {'removed_classes': (OUT / 'removed.txt').read_text().splitlines(),
-            'startup_adaptations': ['createManagement', 'createVpn', 'PolicyControl.create', 'remove old control startup'],
+            'startup_adaptations': ['createManagement', 'createVpn', 'PolicyControl.create', 'remove old control startup',
+                                    'unconditional guest Wi-Fi capability endpoint; no hardware feature added'],
             'public_policy_api': 'QPR3 NetworkPolicyManagerInternal; generated self-written PolicyLocal adapter',
-            'remaining': 'sample SystemServer startup policy, connectivity and Wi-Fi',
+            'remaining': 'sample SystemServer startup policy and unselected services',
             'backend': 'self-written guest-only Binder controls/policy; no netd, firewall, routing, VPN or quota enforcement'}

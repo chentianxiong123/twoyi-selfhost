@@ -1,5 +1,7 @@
 # 安卓容器 · 显示（gfxprobe）
 
+**2026-12-31 最新：Wi-Fi 私有服务 JAR 已整体替换。** [实现、公开来源与真机结果](../docs/2026-12-31-m5-wifi.md)。旧服务 3,087 类由 3 个自研入口替代，移除 15 个私有类，网络累计 67 类。公开 159+3 项 Binder ABI；无无线硬件，不触碰宿主开关/扫描；公开 Framework 维持无特性时返回空 WifiManager。framework-wifi.jar 原本已与公开 QPR3 相同，本轮固定公开来源。真机 35 秒、58 帧/2660 命令、116 路径摘要；7 项越权拒绝、4 种异步回执、重复/限额/释放与 HTTPS 通过，SystemUI 单次、21 PID 退出零残留。下一步迁公开 SystemServer 启动策略；其余未选择服务、SystemUI 和资源仍依赖样本。手机只写自家 /data，不用 su；以下为历史记录。
+
 **2026-12-31 最新：tethering 服务与 Connectivity 初始化器已自研替换。** [实现、边界与真机检查](../docs/2026-12-31-m5-tethering.md)。删除旧共享类，网络部分累计删除 52 个样本专用类；公开 QPR3 AIDL 接自研能力服务，明确报告无热点后端。真机 35 秒、59 帧、113 路径摘要；10 项越权异步回调、空初始状态、重复注册/限额/释放及 HTTPS 通过，21 PID 退出零残留。下一步 Wi-Fi 与剩余 SystemServer 主类/启动策略。手机只写自家 /data，不用 su；以下为历史记录。
 
 **2026-12-31 最新：默认网络状态与回调已切换自研。** [Connectivity 实现与真机检查](../docs/2026-12-31-m5-connectivity.md)。只读宿主 APK 实际默认网络，经独立快照格式接公开 AIDL；默认/LISTEN 回调、请求超时、权限拒绝、心跳过期 lost/恢复、桌面和 HTTPS 通过。删除旧 Connectivity/验证器 23 类，网络替换累计 46 类。统计、tethering、Wi-Fi、SystemServer 主类及其他启动裁剪仍未替换。手机只写自家 /data，不用 su。以下为历史记录。

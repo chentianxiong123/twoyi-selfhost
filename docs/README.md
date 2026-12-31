@@ -4,7 +4,7 @@
 
 ## 1. 接手与当前状态
 
-最新：[自研 tethering 能力服务与 Connectivity 初始化器](2026-12-31-m5-tethering.md)。网络替换累计删除 52 个样本专用类；热点后端明确不支持。真机桌面、10 项越权异步回调、空初始状态、重复注册/限额/释放和 HTTPS 通过，21 PID 退出零残留。Wi-Fi 和 SystemServer 主类/启动策略仍需替换。前轮：[网络统计](2026-12-31-m5-network-stats.md)、[默认网络与回调](2026-12-31-m5-connectivity.md)、[网络策略](2026-12-31-m5-network-policy.md)、[公开存储](2026-12-31-m5-public-storage.md)。
+最新：[Wi-Fi 私有服务整体替换](2026-12-31-m5-wifi.md)。网络累计移除 67 个样本专用类，旧 Wi-Fi 服务 3,087 类改为 3 个自研入口；不提供客体无线硬件，保留公开 Framework 的硬件发现语义。framework-wifi.jar 原本已与公开版相同，现固定公开来源。真机桌面、7 项权限拒绝、4 种异步回执、注册限额/释放和 HTTPS 通过，21 PID 退出零残留。下一主攻 SystemServer 主类与启动策略。前轮：[tethering](2026-12-31-m5-tethering.md)、[网络统计](2026-12-31-m5-network-stats.md)、[默认网络与回调](2026-12-31-m5-connectivity.md)、[网络策略](2026-12-31-m5-network-policy.md)、[公开存储](2026-12-31-m5-public-storage.md)。
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。

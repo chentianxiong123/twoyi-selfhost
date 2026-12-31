@@ -95,6 +95,9 @@ if system:
     import tethering33
     files.update(tethering33.prepare(ROOT, files[connectivity33.SERVICE]))
     files['system/etc/container/tethering33.json'] = tethering33.OUT / 'sources.json'
+    import wifi33
+    files.update(wifi33.prepare(ROOT))
+    files['system/etc/container/wifi33.json'] = wifi33.OUT / 'sources.json'
     files['system/etc/container/services33.json'] = services33.OUT / 'sources.json'
     subprocess.run([sys.executable, APP / 'binder/vndk.py'], check=True)
     for prefix in ('system/lib64/', 'apex/com.android.vndk.v33/lib64/'):

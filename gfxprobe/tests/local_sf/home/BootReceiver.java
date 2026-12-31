@@ -28,6 +28,7 @@ public final class BootReceiver extends BroadcastReceiver {
         new Thread(() -> ConnectivityCheck.run(context), "guest-connectivity-check").start();
         new Thread(() -> StatsCheck.run(context), "guest-stats-check").start();
         new Thread(() -> TetheringCheck.run(context), "guest-tethering-check").start();
+        new Thread(() -> WifiCheck.run(context), "guest-wifi-check").start();
         InputDevice keyboard = InputDevice.getDevice(KeyCharacterMap.VIRTUAL_KEYBOARD);
         if (keyboard != null && keyboard.isVirtual() && keyboard.supportsSource(InputDevice.SOURCE_KEYBOARD)) {
             KeyCharacterMap map = keyboard.getKeyCharacterMap();

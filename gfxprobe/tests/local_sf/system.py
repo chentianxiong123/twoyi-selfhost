@@ -178,6 +178,12 @@ if args.home:
             not in guest.splitlines()):
         raise SystemExit('Self-written tethering capability / oneway callback checkpoint failed')
     print('Guest tethering: unsupported backend, ten permission callbacks, empty initial state, duplicate/limit/release passed')
+    if ('ContainerWifi: public-aidl=159 radio=absent host-controls=0 callbacks=bounded' not in server.splitlines() or
+            'ContainerWifiScanner: public-aidl=3 scanning=absent messenger=unsupported' not in server.splitlines() or
+            '4 ContainerHome: wifi no-hardware=1 disabled=1 disconnected=1 controls-failed=3 unauthorized=7 oneway=4 duplicate=1 limit=1 release=1 malformed=1 passed'
+            not in guest.splitlines() or 'StartTwoyiWifi' in guest or 'TwoyiWifiBridge' in server):
+        raise SystemExit('Self-written Wi-Fi capability / callbacks checkpoint failed')
+    print('Guest Wi-Fi: disabled radio, disconnected state, three failed controls, seven denials, four oneway replies and bounded callbacks passed')
     if ('ContainerStorage: public QPR3 service; prepared user0; vold=absent storaged=absent encryption=0 checkpoint=0 mount=0'
             not in server.splitlines() or
             'query storage checkpoint=0 unauthorized prepare/destroy/start/needs denied' not in observer.splitlines() or

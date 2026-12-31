@@ -1,5 +1,6 @@
 """Extract only the arm64 Android 13 guest runtime from Google's default SDK image."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -155,6 +156,7 @@ def check_staged(adb, host, legacy_dns=False):
     import connectivity33
     import netstats33
     import tethering33
+    import wifi33
     import framework33
     import services33
     # Check the expanded session, not just the archive: explicit DNS fallback
@@ -179,6 +181,9 @@ def check_staged(adb, host, legacy_dns=False):
     for path in (tethering33.FRAMEWORK, tethering33.SERVICE):
         paths['files/b-test/' + path] = digest(tethering33.OUT / Path(path).name)
     paths['files/b-test/system/etc/container/tethering33.json'] = digest(tethering33.OUT / 'sources.json')
+    paths.update({'files/b-test/' + path: sha for path, sha in
+                  json.loads((wifi33.OUT / 'sources.json').read_text())['outputs'].items()})
+    paths['files/b-test/system/etc/container/wifi33.json'] = digest(wifi33.OUT / 'sources.json')
     paths['files/b-test/system/lib64/libinputreader.so'] = digest(
         Path(__file__).resolve().parents[2] / 'out/libinputreader.so')
     output = adb('exec-out', 'run-as', host, 'sha256sum', *paths)
