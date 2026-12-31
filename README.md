@@ -10,6 +10,8 @@
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
+最新：[services.jar 的 68 个存储类已切换公开 QPR3 实现](docs/2026-12-31-m5-public-storage.md)，5 个方法接自研目录后端；真机桌面、权限拒绝、HTTPS 和中文输入通过。其余服务仍来自兼容样本，继续替换启动与网络适配。
+
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。
 - **当前阶段：M5，逐项替换兼容镜像私有组件。** [真实系统桌面](docs/2026-12-30-m5-full-desktop.md)、第三方应用、HWUI、浏览器 HTTPS 和中文输入已在手机普通应用域运行。默认系统包的[两份 Binder 与两份 HIDL](docs/2026-12-31-m5-platform-binder.md)已切换到公开实现。[Bionic、网络和 HWUI](docs/2026-12-31-m5-sdk33-runtime.md)、[ART、平台 JNI、图形配置](docs/2026-12-31-m5-art-framework.md)、[输入栈](docs/2026-12-31-m5-inputreader.md)和[系统服务 JNI](docs/2026-12-31-m5-platform-services.md)已切换。最新 [framework.jar 使用公开 QPR3 GSI 组件](docs/2026-12-31-m5-public-framework.md)。仍依赖兼容样本的系统服务、SystemUI、资源、其他启动类路径 JAR 和部分 HAL，客体进程共享宿主 Linux UID。

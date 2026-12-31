@@ -84,6 +84,9 @@ if system:
     files.update({path: runtime / name for path, name in runtime33.PATHS.items()})
     framework = framework33.prepare()
     files.update({path: framework / path for path in framework33.PATHS})
+    import services33
+    files[services33.PATH] = services33.prepare(ROOT / services33.PATH)
+    files['system/etc/container/services33.json'] = services33.OUT / 'sources.json'
     subprocess.run([sys.executable, APP / 'binder/vndk.py'], check=True)
     for prefix in ('system/lib64/', 'apex/com.android.vndk.v33/lib64/'):
         files[prefix + 'libhidlbase.so'] = OUT / 'binder/vndk33/libhidlbase.so'
@@ -164,7 +167,7 @@ for path, original in list(files.items()):
         raise SystemExit('incorrect guest transport dependency order: ' + path)
     files[path] = patched
 # Keep the system and vendor namespace variants distinct, including VNDK.
-seen = {path for path in files.values() if path.suffix in ('.apk', '.jar', '.kl', '.kcm', '.gz') or path.name == 'LICENSE.wayondroid'}
+seen = {path for path in files.values() if path.suffix in ('.apk', '.jar', '.kl', '.kcm', '.gz', '.json') or path.name == 'LICENSE.wayondroid'}
 while pending := set(files.values()) - seen:
     for src in pending:
         seen.add(src)
@@ -273,6 +276,7 @@ if sketch:
             values[key] = value
 if system:
     values.update({b'ro.property_service.version': b'2', b'ro.twoyi.ui_profile': b'core', b'debug.sf.nobootanimation': b'1',
+                   b'ro.container.storage': b'plain-user0-v1',
                    b'persist.sys.timezone': b'UTC', b'dalvik.vm.heapsize': b'256m',
                    b'dalvik.vm.jdwp-provider': b'none', b'qemu.hw.mainkeys': b'0',
                    # Compatibility-image service gate: start real location,

@@ -4,6 +4,8 @@
 
 ## 1. 接手与当前状态
 
+最新：[公开 QPR3 存储服务与自研目录后端](2026-12-31-m5-public-storage.md)。`services.jar` 的 68 个存储类已替换，HOME/SystemUI、存储越权拒绝、HTTPS 和中文输入回归通过；其余服务仍依赖样本，下一步集中启动裁剪与网络适配。
+
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。
 3. **当前主线：** [公开 QPR3 framework.jar 与真机回归](2026-12-31-m5-public-framework.md) · [输入栈](2026-12-31-m5-inputreader.md) · [系统服务 JNI](2026-12-31-m5-platform-services.md) · [ART、平台 JNI 和显示配置](2026-12-31-m5-art-framework.md) · [Bionic、网络、HWUI 和 Vulkan loader](2026-12-31-m5-sdk33-runtime.md) · [平台 Binder](2026-12-31-m5-platform-binder.md) · [公开 HIDL 和供应商 Binder](2026-12-31-m5-vndk-binder.md)。默认已用自研 Binder/HIDL 传输和 DNS。公开 Framework 的 HOME、SystemUI、HTTPS 和中文输入回归通过；下一步处理 services.jar 的启动、存储和网络适配。仍依赖样本的 SystemUI、资源、其他 JAR 和部分 HAL；不编完整 AOSP 镜像。[桌面检查点](2026-12-30-m5-full-desktop.md)：壁纸/三键、转场、自研最近任务恢复/关闭已通，通知内容未完整验收。[构建](../gfxprobe/README.md)。

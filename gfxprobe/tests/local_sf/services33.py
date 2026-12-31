@@ -1,0 +1,97 @@
+"""Replace the compatibility JAR's storage family with public QPR3 classes."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+import framework33
+from runtime33 import digest
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE.parents[1] / 'out/local/services33'
+PATH = 'system/framework/services.jar'
+SERVICE = 'Lcom/android/server/StorageManagerService;'
+BACKEND = 'Lio/androidcontainer/server/PlainStorage;'
+
+
+def patch(source):
+    changed = []
+
+    def method(signature, body):
+        nonlocal source
+        pattern = r'^([.]method [^\n]* ' + re.escape(signature) + r'\n).*?^[.]end method'
+        source, count = re.subn(pattern, lambda m: m[1] + body + '\n.end method', source, flags=re.S | re.M)
+        if count != 1:
+            raise RuntimeError('Unexpected public storage method: ' + signature)
+        changed.append(signature)
+
+    method('connectVold()V', f'''    .locals 1
+    invoke-static {{}}, {BACKEND}->connect()Ljava/lang/Object;
+    move-result-object v0
+    check-cast v0, Landroid/os/IVold;
+    iput-object v0, p0, {SERVICE}->mVold:Landroid/os/IVold;
+    return-void''')
+    # No reconnect queue for a daemon intentionally absent from this profile.
+    # mDaemonConnected stays false: no reset/mount sequence or invented volumes.
+    method('connectStoraged()V', '''    .locals 0
+    return-void''')
+    method('prepareUserStorageInternal(Ljava/lang/String;III)V', f'''    .locals 0
+    invoke-static {{p1, p2, p3, p4}}, {BACKEND}->prepare(Ljava/lang/String;III)V
+    return-void''')
+    # Preserve the public permission gate, but propagate unsupported destruction
+    # instead of allowing the platform's broad daemon-error catch to hide it.
+    method('destroyUserStorage(Ljava/lang/String;II)V', f'''    .locals 1
+    const-string v0, "android.permission.STORAGE_INTERNAL"
+    invoke-virtual {{p0, v0}}, {SERVICE}->enforcePermission(Ljava/lang/String;)V
+    const-string v0, "user-storage destruction"
+    invoke-static {{v0}}, {BACKEND}->unsupported(Ljava/lang/String;)V
+    return-void''')
+    method('fstrim(ILandroid/os/IVoldTaskListener;)V', f'''    .locals 2
+    const-string v0, "android.permission.MOUNT_FORMAT_FILESYSTEMS"
+    invoke-virtual {{p0, v0}}, {SERVICE}->enforcePermission(Ljava/lang/String;)V
+    sget v0, Landroid/system/OsConstants;->EOPNOTSUPP:I
+    neg-int v0, v0
+    new-instance v1, Landroid/os/PersistableBundle;
+    invoke-direct {{v1}}, Landroid/os/PersistableBundle;-><init>()V
+    invoke-virtual {{p0, p2, v0, v1}}, {SERVICE}->dispatchOnFinished(Landroid/os/IVoldTaskListener;ILandroid/os/PersistableBundle;)V
+    return-void''')
+    if 'Twoyi' in source or 'twoyi' in source:
+        raise RuntimeError('Public storage unexpectedly contains a sample dependency')
+    return source, changed
+
+
+def prepare(reference):
+    public = framework33.prepare() / PATH
+    OUT.mkdir(parents=True, exist_ok=True)
+    cp = os.environ.get('DEXLIB2_CP', '/usr/share/java/dexlib2.jar:/usr/share/java/guava.jar')
+    java = ['java', '-Xmx384m', '-cp', cp, str(HERE / 'ServicesDex.java')]
+    subprocess.run([*java, 'extract', public, OUT / 'storage.dex'], check=True)
+    smali = OUT / 'smali'
+    if smali.exists():
+        import shutil
+        shutil.rmtree(smali)
+    subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar',
+                    'disassemble', '-j', '2', '-o', smali, OUT / 'storage.dex'], check=True)
+    target = smali / 'com/android/server/StorageManagerService.smali'
+    source, changes = patch(target.read_text())
+    target.write_text(source)
+    # Concurrent interning can change DEX data-section placement. A sorted
+    # input list and one assembler thread make the generated digest repeatable.
+    subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/smali.jar',
+                    'assemble', '-j', '1', '-a', '29', '-o', OUT / 'storage-patched.dex',
+                    *sorted(smali.rglob('*.smali'))], check=True)
+    output = OUT / 'services.jar'
+    subprocess.run([*java, 'replace', reference, output, OUT / 'storage-patched.dex'], check=True)
+    manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
+                'remaining_compatibility': {'sha256': digest(reference)},
+                'selected': ['com.android.server.StorageManagerService and nested classes',
+                             'com.android.server.storage package'],
+                'adapted_methods': changes, 'sha256': digest(output)}
+    (OUT / 'sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    return output
+
+
+if __name__ == '__main__':
+    import sys
+    print(prepare(Path(sys.argv[1])))

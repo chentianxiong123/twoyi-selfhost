@@ -17,12 +17,14 @@ PATHS = {
     'system/etc/licenses/NOTICE.qpr3.xml.gz': ('/system/etc/NOTICE.xml.gz',
         '475b4139c06a9aac7a6335ffbe981a13fc73f23d551fea21d0ee35f892c9c850'),
 }
+INPUTS = {**PATHS, 'system/framework/services.jar': ('/system/framework/services.jar',
+    '7ee51cbb15b9b3587133f12f53b73247f98aa551547f9943ff3ee496513ef8ef')}
 
 
 def prepare():
     output = CACHE / 'qpr3-java'
     output.mkdir(parents=True, exist_ok=True)
-    if not all((output / name).is_file() for name in PATHS):
+    if not all((output / name).is_file() for name in INPUTS):
         with tempfile.TemporaryDirectory(prefix='qpr3-', dir=CACHE) as temp:
             work = Path(temp)
             archive = CACHE / ARCHIVE
@@ -43,17 +45,17 @@ def prepare():
                 image.seek(1024 + 56)
                 if image.read(2) != b'\x53\xef':
                     raise SystemExit('Unexpected QPR3 system image format')
-            for name, (source, expected) in PATHS.items():
+            for name, (source, expected) in INPUTS.items():
                 target = work / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 subprocess.run([shutil.which('debugfs') or '/usr/sbin/debugfs',
                                 '-R', f'dump {source} {target}', work / 'system.img'], check=True)
                 if not target.is_file() or digest(target) != expected:
                     raise SystemExit('Unexpected QPR3 file: ' + source)
-            for name in PATHS:
+            for name in INPUTS:
                 (output / name).parent.mkdir(parents=True, exist_ok=True)
                 (work / name).replace(output / name)
-    for name, (_, expected) in PATHS.items():
+    for name, (_, expected) in INPUTS.items():
         if digest(output / name) != expected:
             raise SystemExit('Corrupt QPR3 cache: ' + str(output / name))
     return output

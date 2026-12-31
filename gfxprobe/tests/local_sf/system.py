@@ -125,6 +125,12 @@ if identity:
 guest = private('cat files/b-test/data/guest.log')
 zygote = logs['8.log'] if args.home else private('cat files/b-test/data/8.log 2>/dev/null || true')
 if args.home:
+    if ('ContainerStorage: public QPR3 service; prepared user0; vold=absent storaged=absent encryption=0 checkpoint=0 mount=0'
+            not in server.splitlines() or
+            'query storage checkpoint=0 unauthorized prepare/destroy/start/needs denied' not in observer.splitlines() or
+            'StorageManagerService: twoyi' in guest):
+        raise SystemExit('Public storage service / permission checkpoint failed')
+    print('Public storage: user0 directories available; checkpoints absent; four unauthorized operations denied')
     if 'ContainerAudio: output unavailable; navigation/home sound effects disabled' not in server.splitlines():
         raise SystemExit('Guest audio capability checkpoint failed')
     print('Guest UI audio: output unavailable; navigation/home effects disabled')

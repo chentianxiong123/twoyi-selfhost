@@ -122,6 +122,31 @@ extern "C" int virtual_binder_driver_main(const char *, int) __attribute__((weak
 static bool query(const sp<IBinder> &service, const String16 &descriptor) {
     Parcel request, reply;
     Status result;
+    if (descriptor == String16("android.os.storage.IStorageManager")) {
+        // Public QPR3 IStorageManager.Stub: supportsCheckpoint=85. This is a
+        // capability query, not proof of a vold daemon or an encrypted volume.
+        request.writeInterfaceToken(descriptor);
+        int32_t supported = -1;
+        if (service->transact(85,request,&reply) || result.readFromParcel(reply) ||
+                !result.isOk() || reply.readInt32(&supported) || supported || reply.dataAvail()) return false;
+        // The independent observer has no STORAGE_INTERNAL or mount-format
+        // permission. These calls must fail before a backend can be invoked.
+        for (uint32_t code : {67u, 68u, 86u, 87u}) {
+            Parcel deniedRequest, deniedReply;
+            Status denied;
+            deniedRequest.writeInterfaceToken(descriptor);
+            if (code == 67 || code == 68) {
+                deniedRequest.writeString16(static_cast<const char16_t *>(nullptr), 0);
+                deniedRequest.writeInt32(0); // user0
+                if (code == 67) deniedRequest.writeInt32(0); // serial
+                deniedRequest.writeInt32(3); // DE | CE
+            } else if (code == 86) deniedRequest.writeInt32(1);
+            if (service->transact(code,deniedRequest,&deniedReply) || denied.readFromParcel(deniedReply) ||
+                    denied.exceptionCode() != Status::EX_SECURITY) return false;
+        }
+        fprintf(stderr,"query storage checkpoint=0 unauthorized prepare/destroy/start/needs denied\n");
+        return true;
+    }
     if (descriptor == String16("io.androidcontainer.IStorageAccess")) {
         // This independent observer is not the preinstalled consent UI. Both
         // disclosure and mutation must fail before examining a target package.
@@ -223,7 +248,7 @@ static int observe() {
     auto sm = defaultServiceManager();
     const char *names[] = {"SurfaceFlinger", "platform_compat", "activity_task", "appops",
                            "power", "display", "activity", "package", "battery", "batteryproperties", "sensorservice", "window",
-                           "location", "time_zone_detector", "container.storage_access"};
+                           "location", "time_zone_detector", "container.storage_access", "mount"};
     bool seen[sizeof(names)/sizeof(*names)] = {};
     bool queried[sizeof(names)/sizeof(*names)] = {};
     bool hidl = false;
