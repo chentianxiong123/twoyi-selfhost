@@ -1,10 +1,12 @@
 // Separate process on the guest bus. Check actual replies, not the ready property.
 #include <android/hidl/manager/1.2/IServiceManager.h>
+#include <android/hardware/configstore/1.1/ISurfaceFlingerConfigs.h>
 #include <hidl/HidlTransportSupport.h>
 #include <hidl/ServiceManagement.h>
 #include <hwbinder/ProcessState.h>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <unistd.h>
 
 namespace {
@@ -44,6 +46,19 @@ bool observe_hidl() {
     auto current = manager->get(config, "default").withDefault(Service());
     auto inherited = manager->get(parent, "default").withDefault(Service());
     if (!current || !current->isRemote() || !inherited || !interfacesEqual(current, inherited)) return false;
+    if (getenv("SYSTEMSERVERCLASSPATH")) {
+        using namespace configstore::V1_1;
+        auto display = ISurfaceFlingerConfigs::castFrom(current).withDefault(nullptr);
+        bool portrait = false, sdr = false, separate = false;
+        if (!display || !display->primaryDisplayOrientation([&](const auto &v) {
+                portrait = v.specified && v.value == DisplayOrientation::ORIENTATION_0;
+            }).isOk() || !display->hasHDRDisplay([&](const auto &v) {
+                sdr = v.specified && !v.value;
+            }).isOk() || !display->startGraphicsAllocatorService([&](const auto &v) {
+                separate = v.specified && !v.value;
+            }).isOk() || !portrait || !sdr || !separate) return false;
+        fprintf(stderr, "query display config portrait=1 hdr=0 allocator=separate\n");
+    }
     // Attempt registration from the same Linux UID but a different role.
     if (manager->addWithChain("default", current, {config, parent, IBase::descriptor}).withDefault(true)) return false;
     auto after = manager->get(parent, "default").withDefault(Service());

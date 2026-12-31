@@ -1,5 +1,6 @@
 """Extract only the arm64 Android 13 guest runtime from Google's default SDK image."""
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -34,6 +35,19 @@ for directory in ('system/lib64/', 'apex/com.android.runtime/lib64/bionic/'):
         PATHS[directory + name] = name
 
 
+# Keep APEX inputs under their source paths, even when staged elsewhere.
+CAMERA = 'system/framework/container-camera.jar'
+for line in Path(__file__).with_name('sdk33.sha256').read_text().splitlines():
+    sha, path = line.split()
+    DIGESTS[path] = sha
+    if path.startswith(('apex/', 'system/', 'vendor/')):
+        PATHS[path] = path
+
+# AppSearch runs in the system server loader, not an isolated APEX loader.
+ICING = 'apex/com.android.appsearch/lib64/libicing.so'
+PATHS['system/lib64/libicing.so'] = PATHS.pop(ICING)
+
+
 def digest(path):
     h = hashlib.sha256()
     with path.open('rb') as stream:
@@ -55,23 +69,60 @@ def extract(work):
     debugfs = shutil.which('debugfs') or '/usr/sbin/debugfs'
 
     def dump(image, source, target):
+        (work / target).parent.mkdir(parents=True, exist_ok=True)
         subprocess.run([debugfs, '-R', f'dump {source} {target}', image], cwd=work, check=True)
         if not (work / target).is_file():
             raise SystemExit('Missing SDK file: ' + source)
 
+    def partition(sdk, image, offset, length):
+        with sdk.open('arm64-v8a/' + image) as src, (work / image).open('wb') as dst:
+            src.seek(offset)
+            while length:
+                chunk = src.read(min(length, 1024 * 1024))
+                if not chunk:
+                    raise SystemExit('Truncated Android 13 partition: ' + image)
+                dst.write(chunk)
+                length -= len(chunk)
+
     with zipfile.ZipFile(archive) as sdk:
         (work / 'NOTICE.sdk33.txt').write_bytes(sdk.read('arm64-v8a/NOTICE.txt'))
-        with sdk.open('arm64-v8a/system.img') as src, (work / 'system.img').open('wb') as dst:
-            src.seek(START)
-            remaining = LENGTH
-            while remaining:
-                chunk = src.read(min(remaining, 1024 * 1024))
-                if not chunk:
-                    raise SystemExit('Truncated Android 13 system partition')
-                dst.write(chunk)
-                remaining -= len(chunk)
+        partition(sdk, 'system.img', START, LENGTH)
+        # Separate GPT image in this SDK build, sectors 2048..180223 inclusive.
+        partition(sdk, 'vendor.img', 2048 * 512, (180224 - 2048) * 512)
+    dump('vendor.img', '/etc/NOTICE.xml.gz', 'NOTICE.vendor.xml.gz')
     for name in SYSTEM_LIBS:
         dump('system.img', '/system/lib64/' + name, name)
+    for path in PATHS:
+        if path.startswith('system/lib64/') and path == PATHS[path]:
+            dump('system.img', '/' + path, path)
+        elif path.startswith('vendor/lib64/'):
+            dump('vendor.img', path.removeprefix('vendor'), path)
+    dump('system.img', '/system/bin/app_process64', 'app_process64')
+    dump('system.img', '/system/framework/framework.jar', 'framework.jar')
+    if digest(work / 'framework.jar') != DIGESTS['framework.jar']:
+        raise SystemExit('Unexpected SDK framework.jar')
+    # Keep QPR3 service interfaces; only the Camera family must match this JNI.
+    classpath = os.environ.get('DEXLIB2_CP', '/usr/share/java/dexlib2.jar:/usr/share/java/guava.jar')
+    subprocess.run(['java', '-Xmx384m', '-cp', classpath, Path(__file__).with_name('CameraDex.java').resolve(),
+                    'framework.jar', 'camera.dex'], cwd=work, check=True)
+    (work / CAMERA).parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(work / CAMERA, 'w') as jar:
+        jar.writestr(zipfile.ZipInfo('classes.dex'), (work / 'camera.dex').read_bytes())
+
+    for module, archive in [('art', 'art.capex'), ('appsearch', 'appsearch.apex'),
+                            ('vndk.v33', 'vndk.current.apex')]:
+        dump('system.img', '/system/apex/com.android.' + archive, archive)
+        source = work / archive
+        if archive.endswith('.capex'):
+            with zipfile.ZipFile(source) as capex:
+                source = capex.extract('original_apex', work)
+        with zipfile.ZipFile(source) as apex:
+            apex.extract('apex_payload.img', work)
+            (work / f'NOTICE.{module}.html.gz').write_bytes(apex.read('assets/NOTICE.html.gz'))
+        prefix = f'apex/com.android.{module}/'
+        for path in DIGESTS:
+            if path.startswith(prefix):
+                dump('apex_payload.img', '/' + path.removeprefix(prefix), path)
     dump('system.img', '/system/apex/com.android.runtime.apex', 'runtime.apex')
     with zipfile.ZipFile(work / 'runtime.apex') as apex:
         apex.extract('apex_payload.img', work)
@@ -92,6 +143,7 @@ def prepare():
                 if digest(work / name) != expected:
                     raise SystemExit('Unexpected Android 13 runtime: ' + name)
             for name in DIGESTS:
+                (output / name).parent.mkdir(parents=True, exist_ok=True)
                 (work / name).replace(output / name)
     for name, expected in DIGESTS.items():
         if digest(output / name) != expected:
@@ -115,7 +167,12 @@ def check_staged(adb, host, legacy_dns=False):
     errors = [path for path, sha in paths.items() if actual.get(path) != sha]
     if errors:
         raise RuntimeError('Unexpected guest runtime files: ' + ', '.join(errors))
-    print('Guest runtime verified:', len(paths), 'paths, libc:', expected['libc.so'])
+    boot = adb('exec-out', 'run-as', host, 'cat', 'files/b-test/data/bootclasspath')
+    entries = boot.removeprefix('BOOTCLASSPATH=').split(':')
+    if entries.count('/' + CAMERA) != 1 or entries.index('/' + CAMERA) + 1 != entries.index('/system/framework/framework.jar'):
+        raise RuntimeError('Unexpected Camera boot classpath order')
+    print('Guest runtime verified:', len(paths), 'paths, libc:', expected['libc.so'],
+          'ART:', expected['apex/com.android.art/lib64/libart.so'])
 
 
 if __name__ == '__main__':

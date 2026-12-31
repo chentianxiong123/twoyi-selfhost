@@ -75,6 +75,8 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
                     all(row[:2] == parent[:2] and row[3] == parent[2] for row in children)):
                 if not verified:
                     verified = True
+                    if args.home:
+                        private('touch files/b-test/data/check-services')
                     print('domain:', *parent[:3], 'guest pids:', *peers.values(), flush=True)
                 if args.permission:
                     zygote = private('cat files/b-test/data/8.log 2>/dev/null || true')
@@ -123,6 +125,15 @@ if identity:
 guest = private('cat files/b-test/data/guest.log')
 zygote = logs['8.log'] if args.home else private('cat files/b-test/data/8.log 2>/dev/null || true')
 if args.home:
+    alarm = re.search(r'^4 ContainerHome: alarm lateMs=(\d+)$', guest, re.M)
+    if ('ContainerAlarm: timerfd ready wakeup=0 host-clock-write=0' not in server.splitlines() or not alarm or
+            '4 ContainerHome: AppSearch hits=0' not in guest.splitlines() or
+            'SystemService failure: Failure reporting Unlocking of user 0 to service com.android.server.appsearch.' in guest):
+        for line in guest.splitlines():
+            if re.search('ContainerHome:|AppSearch|AlarmManager:|FATAL EXCEPTION|UnsatisfiedLinkError', line):
+                print(line)
+        raise SystemExit('Guest alarm / AppSearch checkpoint failed')
+    print('HOME alarm delivered lateMs=' + alarm[1] + '; AppSearch empty database query passed')
     if (zygote.count('name=com.android.systemui ') != 1 or
             re.search(r'Runtime aborting|Fatal signal|ANR in |Scheduling restart of crashed service com.android.systemui', guest)):
         raise SystemExit('Guest crash or SystemUI restart during HOME observation')

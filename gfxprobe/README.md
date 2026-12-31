@@ -1,6 +1,8 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2026-12-31 最新：默认桌面已换掉定制 Bionic、网络客户端、HWUI 和 Vulkan loader。** [Google API 33 组件来源、真机结果与复跑](../docs/2026-12-31-m5-sdk33-runtime.md)。真机 HOME、HTTPS、显式旧后端和回退后默认重启通过，12 个路径实测校验。旧 DNS 回退会恢复旧 Bionic。下一步处理 Android 13 QPR3 的 libandroid_runtime 与相机 JNI 版本差异；Framework、ART 和部分 HAL 仍来自兼容镜像。只写自家 /data，不改 loader，不编完整镜像。
+**2026-12-31 最新：真机已用标准 ART 和平台 JNI 跑过桌面与浏览器。** [相机版本配对、图形库、自研 ConfigStore 与闹钟、构建和剩余边界](../docs/2026-12-31-m5-art-framework.md)。`framework.jar` 主体和 `services.jar` 仍需同版替换；标准 EventHub 要求普通应用没有的阻止休眠能力。只写自家 `/data`，不改 loader，不编完整镜像。以下为历史记录。
+
+**2026-12-31：默认桌面已换掉定制 Bionic、网络客户端、HWUI 和 Vulkan loader。** [Google API 33 组件来源、真机结果与复跑](../docs/2026-12-31-m5-sdk33-runtime.md)。真机 HOME、HTTPS、显式旧后端和回退后默认重启通过，12 个路径实测校验。旧 DNS 回退会恢复旧 Bionic。下一步处理 Android 13 QPR3 的 libandroid_runtime 与相机 JNI 版本差异；Framework、ART 和部分 HAL 仍来自兼容镜像。只写自家 /data，不改 loader，不编完整镜像。
 
 **2026-12-31：默认系统包两份 Binder、两份 HIDL 均已替换。** [平台 Binder 单组件构建与真机验收](../docs/2026-12-31-m5-platform-binder.md)。平台权限代码来自 AOSP 13，传输走用户态 broker。普通应用域两轮 HOME、HTTPS 和显式回退通过；演示包仍保留旧库。下一步分离定制 Bionic 依赖，Framework/ART 和部分 HAL 仍来自兼容镜像。只写自家 /data，不改 loader，不编 AOSP 镜像。
 

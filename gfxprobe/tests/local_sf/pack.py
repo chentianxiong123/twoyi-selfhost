@@ -86,13 +86,11 @@ if system:
         files[prefix + 'libhidlbase.so'] = OUT / 'binder/vndk33/libhidlbase.so'
     files['system/lib64/libbinder.so'] = OUT / 'binder/platform33/libbinder.so'
     files['apex/com.android.vndk.v33/lib64/libbinder.so'] = OUT / 'binder/vndk33/libbinder.so'
-    # Change an output copy only; the reference image stays read-only.
-    original = resolve_guest(str(ROOT), '/system/bin/app_process64')
-    if not original:
-        raise SystemExit('missing guest app_process64')
+    files['vendor/bin/hw/android.hardware.configstore@1.1-service'] = OUT / 'container-configstore'
+    # Add the guest transports to an output copy of the pinned SDK entry.
     patched = OUT / 'local/dns/app_process64'
     patched.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(ROOT / original[0].lstrip('/'), patched)
+    shutil.copyfile(runtime / 'app_process64', patched)
     subprocess.run(['patchelf', '--add-needed', 'libcontainer_dns.so', str(patched)], check=True)
     needed = subprocess.check_output(['patchelf', '--print-needed', str(patched)], text=True).splitlines()
     if not needed or needed[0] != 'libcontainer_dns.so':
@@ -106,7 +104,8 @@ if system:
     files['system/app/ContainerCalculator/ContainerCalculator.apk'] = OUT / 'local/calculator.apk'
     files['system/app/ContainerIME/ContainerIME.apk'] = OUT / 'local/ime.apk'
     files['system/app/ContainerRecents/ContainerRecents.apk'] = OUT / 'local/recents.apk'
-    SEEDS += ['system/lib64/libandroid_servers.so', 'system/lib64/libalarm_jni.so',
+    files['system/lib64/libalarm_jni.so'] = OUT / 'libalarm_jni.so'
+    SEEDS += ['system/lib64/libandroid_servers.so',
               'system/lib64/libmedia_jni.so',
               'system/lib64/libwebviewchromium_loader.so',
               'system/lib64/libwebviewchromium_plat_support.so']
@@ -161,7 +160,7 @@ for path, original in list(files.items()):
         raise SystemExit('incorrect guest transport dependency order: ' + path)
     files[path] = patched
 # Keep the system and vendor namespace variants distinct, including VNDK.
-seen = {path for path in files.values() if path.suffix == '.apk' or path.name == 'LICENSE.wayondroid'}
+seen = {path for path in files.values() if path.suffix in ('.apk', '.jar') or path.name == 'LICENSE.wayondroid'}
 while pending := set(files.values()) - seen:
     for src in pending:
         seen.add(src)
@@ -171,7 +170,7 @@ while pending := set(files.values()) - seen:
             if '/' in lib or not sum((d + lib in files) or include(d + lib) for d in LIBS):
                 raise SystemExit(f'{src}: missing {lib}')
 if system:
-    for name in ('NOTICE.runtime.html.gz', 'NOTICE.sdk33.txt'):
+    for name in (n for n in runtime33.DIGESTS if n.startswith('NOTICE.')):
         files['system/etc/licenses/' + name] = runtime / name
     files['system/etc/licenses/NOTICE.platform-binder'] = OUT / 'binder/platform33/NOTICE'
     files['system/etc/licenses/LICENSE.container-hidl'] = OUT / 'binder/vndk33/libhidlbase.so.txt'
@@ -184,6 +183,10 @@ if sketch:
     jars = []
     for fragment in fragments:
         jars += re.findall(rb'(/(?:system|apex)/[a-zA-Z0-9._/-]+\.jar)\x10\x01', fragment.read_bytes())
+    if system:
+        # Camera JNI changed between the SDK and QPR3. ART resolves the first
+        # definition; other framework classes keep their QPR3 Binder ABI.
+        jars.insert(jars.index(b'/system/framework/framework.jar'), ('/' + runtime33.CAMERA).encode())
     boot = b'BOOTCLASSPATH=' + b':'.join(jars)
     if not jars or len(boot) >= 4096 or len(set(jars)) != len(jars):
         raise SystemExit('invalid Android 13 boot classpath')
@@ -292,14 +295,17 @@ with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=2) as z:
         z.writestr('data/standalone', b'STANDALONE_SYSTEMSERVER_JARS=' + b':'.join(standalone))
         # The image's minimal profile omits MediaSessionService. Use the
         # platform's DeviceConfig switch so its optional background monitor
-        # does not register against an absent service at phase 550. This is
-        # SettingsProvider state inside the guest, never a host setting.
+        # does not register against an absent service at phase 550.
+        # The slice also lacks ContactsProvider. Disable its optional indexer
+        # through AppSearch DeviceConfig, not a modified service implementation.
         z.writestr('data/system/users/0/settings_config.xml',
                    '<?xml version="1.0" encoding="utf-8"?>\n'
                    '<settings version="212"><setting id="1" '
                    'name="activity_manager/bg_media_session_monitor_enabled" '
                    'value="false" package="android" defaultValue="false" '
-                   'defaultSysSet="true" /></settings>\n')
+                   'defaultSysSet="true" />'
+                   '<setting id="2" name="appsearch/contacts_indexer_enabled" value="false" '
+                   'package="android" defaultValue="false" defaultSysSet="true" /></settings>\n')
     for name, path in sorted(files.items()):
         if system and '/etc/vintf/' in name and name.endswith('.xml'):
             manifest = ET.fromstring(path.read_bytes())
@@ -318,7 +324,7 @@ with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=2) as z:
         elif system and name == 'system/etc/public.libraries.txt':
             # Load guest service JNI in the platform namespace, which already
             # links to the APEX libraries; host namespaces remain unchanged.
-            z.writestr(name, path.read_bytes().rstrip() + b'\nlibandroid_servers.so\nlibcontainer_server.so\nlibalarm_jni.so\n')
+            z.writestr(name, path.read_bytes().rstrip() + b'\nlibandroid_servers.so\nlibcontainer_server.so\nlibalarm_jni.so\nlibicing.so\n')
         else:
             z.write(path, name)
     z.writestr('dev/__properties__', property_area(values))

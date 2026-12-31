@@ -1,13 +1,44 @@
 package io.androidcontainer.home;
 
+import android.app.AlarmManager;
+import android.app.appsearch.AppSearchManager;
+import android.app.appsearch.AppSearchSession;
+import android.app.appsearch.SearchResults;
+import android.app.appsearch.SearchSpec;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.SystemClock;
 import android.util.Log;
+import java.io.File;
+import java.util.concurrent.Executor;
 
 /** Observes the framework broadcast; never sets boot properties. */
 public final class BootReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         Log.i("ContainerHome", "received " + intent.getAction());
+        // Only the isolated offscreen runner requests these cross-process checks.
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) ||
+                !new File("/data/check-services").isFile()) return;
+        long deadline = SystemClock.elapsedRealtime() + 5500;
+        context.getSystemService(AlarmManager.class).set(AlarmManager.ELAPSED_REALTIME,
+                deadline, "ContainerHome", () -> Log.i("ContainerHome", "alarm lateMs=" +
+                        (SystemClock.elapsedRealtime() - deadline)), null);
+        Executor main = context.getMainExecutor();
+        context.getSystemService(AppSearchManager.class).createSearchSession(
+                new AppSearchManager.SearchContext.Builder("service_test").build(), main, opened -> {
+                    if (!opened.isSuccess()) {
+                        Log.e("ContainerHome", "AppSearch open: " + opened.getErrorMessage());
+                        return;
+                    }
+                    AppSearchSession session = opened.getResultValue();
+                    SearchResults results = session.search("container", new SearchSpec.Builder().build());
+                    results.getNextPage(main, page -> {
+                        try (session; results) {
+                            if (page.isSuccess()) Log.i("ContainerHome", "AppSearch hits=" + page.getResultValue().size());
+                            else Log.e("ContainerHome", "AppSearch query: " + page.getErrorMessage());
+                        }
+                    });
+                });
     }
 }

@@ -49,7 +49,9 @@ def main():
         if subprocess.check_output(['git', '-C', str(a.gfxstream), 'diff', 'HEAD', '--'], text=True):
             p.error('gfxstream checkout has tracked modifications')
     else:
-        archive = Path('/mnt/shared/gfxstream-f2a035a.tar.gz')
+        archive = CACHE / 'gfxstream-f2a035a.tar.gz'
+        if not archive.exists():
+            archive = Path('/mnt/shared') / archive.name
         if not archive.exists():
             p.error('non-Git gfxstream source requires the pinned archive for verification')
         if hashlib.sha256(archive.read_bytes()).hexdigest() != GFX_SHA:

@@ -44,6 +44,9 @@ def check_hwregistry(journal, logs, *, public=True):
     for fq, role in required.items():
         if f'HWRegistry: registered {fq}/default pid={roles[role][0]}' not in lines:
             raise RuntimeError('Missing HIDL publication by expected role: ' + fq)
+    if ('ContainerConfig: portrait SDR, separate allocator' not in logs['4.log'].splitlines() or
+            'query display config portrait=1 hdr=0 allocator=separate' not in observer.splitlines()):
+        raise RuntimeError('Guest display configuration transaction failed')
     if (f'HWRegistry: denied publisher pid={roles[7][0]}' not in lines or
             'query HIDL configstore inherited=ok mapper=passthrough absent=empty publisher=denied ping=ok notification=ok'
             not in observer.splitlines()):

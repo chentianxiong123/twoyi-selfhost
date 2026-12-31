@@ -24,11 +24,11 @@ python3 gfxprobe/codec/build.py all --run
 | 外部输入 | 固定版本/校验 | 默认位置 |
 |---|---|---|
 | gfxstream | `f2a035a1d2cbc05f77c235b4ea6654f0c2610ae5` | `/mnt/shared/gfxstream` |
-| gfxstream 源码包 | SHA256 `d0f4e01af8b7fccb5f316fb31f1c2e1cd3cc4e2c41fc27b7eff711e4d95a496c` | `/mnt/shared/gfxstream-f2a035a.tar.gz` |
+| gfxstream 源码包 | SHA256 `d0f4e01af8b7fccb5f316fb31f1c2e1cd3cc4e2c41fc27b7eff711e4d95a496c` | `~/.cache/android-container/codec/gfxstream-f2a035a.tar.gz`（兼容 `/mnt/shared/` 下同名文件） |
 | Mesa guest IOStream.h | SHA256 `6e215b288e62ce7f9fd8d3ca629e9c7696b894db48dd56cc5cac56561feb41eb` | `/mnt/shared/mesa-iostream/include/gfxstream/guest/IOStream.h` |
 | protobuf | 官方 v21.12 源码包，SHA256 `22fdaf641b31655d4b2297f9981fa5203b2866f8332d3c6333f6b0107bb320de` | `~/.cache/android-container/codec/protobuf-v21.12.tar.gz` |
 
-gfxstream 可从 [固定 commit](https://github.com/google/gfxstream/tree/f2a035a1d2cbc05f77c235b4ea6654f0c2610ae5) 检出；脚本核对 Git HEAD 与已跟踪修改。无 `.git` 的解包树则核对固定源码包 SHA 和相关源码/头文件内容。protobuf 源码包来自 `https://codeload.github.com/protocolbuffers/protobuf/tar.gz/refs/tags/v21.12`。Mesa 头来自独立调研的外部素材，本轮仅固定其内容 SHA；未确认下载时的 Mesa commit，不将 gfxstream 的 Mesa pin 冒称为该文件来源。
+gfxstream 可从 [固定 commit](https://github.com/google/gfxstream/tree/f2a035a1d2cbc05f77c235b4ea6654f0c2610ae5) 检出；脚本核对 Git HEAD 与已跟踪修改。无 `.git` 的解包树则核对[固定源码包](https://codeload.github.com/google/gfxstream/tar.gz/f2a035a1d2cbc05f77c235b4ea6654f0c2610ae5) SHA 和相关源码/头文件内容。protobuf 源码包来自 `https://codeload.github.com/protocolbuffers/protobuf/tar.gz/refs/tags/v21.12`。Mesa 头来自独立调研的外部素材，本轮仅固定其内容 SHA；未确认下载时的 Mesa commit，不将 gfxstream 的 Mesa pin 冒称为该文件来源。
 
 明确采用 **真实 protobuf-lite**：分别编译 host / Android 的 `libprotobuf-lite.a`，以同版宿主 protoc 的 `--cpp_out=lite` 生成 `ProgramBinary.pb.{h,cc}`。不采用调研草稿的手写 protobuf 替代品。只构建 lite target，未构建 protoc、完整 gfxstream 引擎或 AOSP。
 
