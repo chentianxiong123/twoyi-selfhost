@@ -36,6 +36,7 @@ flags=(-isystem "$inc/system/libfmq/base" -O2 -Wall -Wextra -Werror -Iguest "${h
 python3 binder/build.py ndk
 python3 binder/vndk.py
 python3 binder/build_platform.py "$root"
+python3 tests/local_sf/build_reader.py "$root"
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared -Wl,-z,defs -Wl,-z,global \
     -Wl,-soname,libcontainer_dns.so -Wl,--version-script=tests/local_sf/dns_exports.map \
     tests/local_sf/dns_guest.c tests/local_sf/dns_exports.c -ldl -o out/libcontainer_dns.so

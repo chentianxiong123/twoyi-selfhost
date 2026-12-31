@@ -125,6 +125,11 @@ if identity:
 guest = private('cat files/b-test/data/guest.log')
 zygote = logs['8.log'] if args.home else private('cat files/b-test/data/8.log 2>/dev/null || true')
 if args.home:
+    if ('ContainerInput: virtual-only keyboard=/system/usr/keychars/Virtual.kcm layout=/system/usr/keylayout/Generic.kl'
+            not in server.splitlines() or
+            '4 ContainerHome: virtual keyboard=Virtual A=97 shift+A=65' not in guest.splitlines()):
+        raise SystemExit('Guest InputReader / virtual keyboard checkpoint failed')
+    print('HOME virtual keyboard: a / Shift+A passed')
     alarm = re.search(r'^4 ContainerHome: alarm lateMs=(\d+)$', guest, re.M)
     if ('ContainerAlarm: timerfd ready wakeup=0 host-clock-write=0' not in server.splitlines() or not alarm or
             '4 ContainerHome: AppSearch hits=0' not in guest.splitlines() or

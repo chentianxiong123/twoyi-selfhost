@@ -10,6 +10,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.InputDevice;
+import android.view.KeyCharacterMap;
+import android.view.KeyEvent;
 import java.io.File;
 import java.util.concurrent.Executor;
 
@@ -20,6 +23,12 @@ public final class BootReceiver extends BroadcastReceiver {
         // Only the isolated offscreen runner requests these cross-process checks.
         if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) ||
                 !new File("/data/check-services").isFile()) return;
+        InputDevice keyboard = InputDevice.getDevice(KeyCharacterMap.VIRTUAL_KEYBOARD);
+        if (keyboard != null && keyboard.isVirtual() && keyboard.supportsSource(InputDevice.SOURCE_KEYBOARD)) {
+            KeyCharacterMap map = keyboard.getKeyCharacterMap();
+            Log.i("ContainerHome", "virtual keyboard=" + keyboard.getName() + " A=" +
+                    map.get(KeyEvent.KEYCODE_A, 0) + " shift+A=" + map.get(KeyEvent.KEYCODE_A, KeyEvent.META_SHIFT_ON));
+        }
         long deadline = SystemClock.elapsedRealtime() + 5500;
         context.getSystemService(AlarmManager.class).set(AlarmManager.ELAPSED_REALTIME,
                 deadline, "ContainerHome", () -> Log.i("ContainerHome", "alarm lateMs=" +

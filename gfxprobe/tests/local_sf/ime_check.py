@@ -14,7 +14,7 @@ parser.add_argument('serial')
 parser.add_argument('--port', type=int, default=18765)
 args = parser.parse_args()
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parents[1] / 'out/local/ime-20261230'
+OUT = HERE.parents[1] / 'out/local' / time.strftime('ime-%Y%m%d-%H%M%S')
 OUT.mkdir(parents=True, exist_ok=True)
 HOST = 'io.androidcontainer.localsf'
 adb = ['adb', '-s', args.serial]
@@ -53,6 +53,9 @@ thread = threading.Thread(target=server.serve_forever, daemon=True)
 thread.start()
 reverse = False
 try:
+    windows = subprocess.check_output(adb + ['shell', 'dumpsys', 'window'], text=True)
+    if any('mCurrentFocus=' in line and HOST + '/' in line for line in windows.splitlines()):
+        raise SystemExit('Exit the current container session before starting this isolated check')
     existing = subprocess.check_output(adb + ['reverse', '--list'], text=True)
     if f'tcp:{args.port} ' in existing:
         raise SystemExit('Port already reversed; use a free --port')
@@ -60,7 +63,6 @@ try:
     reverse = True
     started = time.monotonic()
     subprocess.run(adb + ['shell', 'input', 'keyevent', 'KEYCODE_WAKEUP'], check=True)
-    subprocess.run(adb + ['shell', 'wm', 'dismiss-keyguard'], check=True)
     output = []
     ready = threading.Event()
     def collect(pipe):
@@ -76,15 +78,15 @@ try:
             if not ready.wait(20):
                 raise RuntimeError('Host instrumentation did not become ready: ' + ''.join(output))
             subprocess.run(adb + ['shell', 'am', 'start', '-W', '-n', HOST + '/.MainActivity',
-                '--ez', 'system', 'true', '--ez', 'hwui', 'true', '--es', 'package',
+                '--ez', 'system', 'true', '--ez', 'verify', 'true', '--ez', 'hwui', 'true', '--es', 'package',
                 'com.github.warren_bank.webmonkey', '--es', 'url',
                 f'http://127.0.0.1:{args.port}/ime.html'], check=True, timeout=30)
             deadline = time.monotonic() + 180
             while not loaded.wait(0.25) and process.poll() is None and time.monotonic() < deadline:
                 pass
             if loaded.is_set():
-                journal_live = private('cat files/b/data/presents.log')
-                zygote_live = private('cat files/b/data/8.log')
+                journal_live = private('cat files/b-test/data/presents.log')
+                zygote_live = private('cat files/b-test/data/8.log')
                 registered = set(re.findall(r'^role=[0-9]+ pid=([0-9]+) ', journal_live, re.M))
                 registered.update(re.findall(r'^GuestZygote: child pid=([0-9]+) ', zygote_live, re.M))
                 rows = [line.split() for line in subprocess.check_output(adb + ['shell', 'ps', '-AZ'], text=True).splitlines()]
@@ -103,10 +105,10 @@ try:
     (OUT / 'instrumentation.txt').write_text(output)
     print(output, flush=True)
     (OUT / 'dom-events.json').write_text(json.dumps(events, ensure_ascii=False, indent=2))
-    guest = private('cat files/b/data/guest.log')
-    inputs = private('cat files/b/data/5.log')
-    journal = private('cat files/b/data/presents.log')
-    zygote = private('cat files/b/data/8.log')
+    guest = private('cat files/b-test/data/guest.log')
+    inputs = private('cat files/b-test/data/5.log')
+    journal = private('cat files/b-test/data/presents.log')
+    zygote = private('cat files/b-test/data/8.log')
     for name, value in [('guest.log', guest), ('input.log', inputs), ('presents.log', journal), ('zygote.log', zygote)]:
         (OUT / name).write_text(value)
     screenshot = subprocess.run(adb + ['exec-out', 'run-as', HOST, 'cat', 'files/ime-check.png'],
@@ -122,6 +124,7 @@ try:
         'selection': any(e['first'] == '您好' for e in events),
         'focus': any(e['first'] == '中文' and e['second'] == '第二框' and e['focus'] == 'second' for e in events),
         'stale': all('STALE' not in e['first'] + e['second'] for e in events),
+        'virtual_keyboard': 'ContainerInput: virtual-only keyboard=/system/usr/keychars/Virtual.kcm ' in inputs,
         'no_fatal': 'FATAL EXCEPTION' not in guest and 'ContainerInput: failed' not in inputs,
         'no_codec_rejection': 'rejected' not in journal,
         'closed': 'system closed ' in journal,

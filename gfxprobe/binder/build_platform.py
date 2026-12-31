@@ -20,7 +20,7 @@ NDK = Path(os.environ.get('ANDROID_NDK_HOME', SDK / 'ndk/28.2.13676358'))
 INC = CACHE / 'vndk33/arm64/include'
 
 
-def unpack(work):
+def unpack(work, prefixes=('libs/binder/',)):
     archive = CACHE / 'binder' / f'native-{TAG}.tar.gz'
     if not archive.exists():
         archive.parent.mkdir(parents=True, exist_ok=True)
@@ -37,7 +37,7 @@ def unpack(work):
         with tarfile.open(fileobj=stream, mode='r|gz') as tar:
             for entry in tar:
                 name = entry.name.partition('/')[2]
-                if entry.isfile() and (name.startswith('libs/binder/') or name == 'NOTICE'):
+                if entry.isfile() and (name.startswith(prefixes) or name == 'NOTICE'):
                     entry.name = name
                     tar.extract(entry, work, filter='data')
 

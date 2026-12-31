@@ -104,6 +104,7 @@ if system:
     files['system/app/ContainerCalculator/ContainerCalculator.apk'] = OUT / 'local/calculator.apk'
     files['system/app/ContainerIME/ContainerIME.apk'] = OUT / 'local/ime.apk'
     files['system/app/ContainerRecents/ContainerRecents.apk'] = OUT / 'local/recents.apk'
+    files['system/lib64/libinputreader.so'] = OUT / 'libinputreader.so'
     files['system/lib64/libalarm_jni.so'] = OUT / 'libalarm_jni.so'
     SEEDS += ['system/lib64/libandroid_servers.so',
               'system/lib64/libmedia_jni.so',
@@ -160,7 +161,7 @@ for path, original in list(files.items()):
         raise SystemExit('incorrect guest transport dependency order: ' + path)
     files[path] = patched
 # Keep the system and vendor namespace variants distinct, including VNDK.
-seen = {path for path in files.values() if path.suffix in ('.apk', '.jar') or path.name == 'LICENSE.wayondroid'}
+seen = {path for path in files.values() if path.suffix in ('.apk', '.jar', '.kl', '.kcm') or path.name == 'LICENSE.wayondroid'}
 while pending := set(files.values()) - seen:
     for src in pending:
         seen.add(src)
@@ -172,6 +173,7 @@ while pending := set(files.values()) - seen:
 if system:
     for name in (n for n in runtime33.DIGESTS if n.startswith('NOTICE.')):
         files['system/etc/licenses/' + name] = runtime / name
+    # Binder and InputReader use the same pinned frameworks/native archive.
     files['system/etc/licenses/NOTICE.platform-binder'] = OUT / 'binder/platform33/NOTICE'
     files['system/etc/licenses/LICENSE.container-hidl'] = OUT / 'binder/vndk33/libhidlbase.so.txt'
 if sketch:

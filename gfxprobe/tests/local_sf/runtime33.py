@@ -93,7 +93,7 @@ def extract(work):
     for name in SYSTEM_LIBS:
         dump('system.img', '/system/lib64/' + name, name)
     for path in PATHS:
-        if path.startswith('system/lib64/') and path == PATHS[path]:
+        if path.startswith(('system/lib64/', 'system/usr/')) and path == PATHS[path]:
             dump('system.img', '/' + path, path)
         elif path.startswith('vendor/lib64/'):
             dump('vendor.img', path.removeprefix('vendor'), path)
@@ -162,6 +162,8 @@ def check_staged(adb, host, legacy_dns=False):
             'libnetd_client.so': '378c32139d0d87864a9cb0990da2365dc6559bc56970806f3f70137e84f4f19a',
         })
     paths = {'files/b-test/' + path: expected[name] for path, name in PATHS.items()}
+    paths['files/b-test/system/lib64/libinputreader.so'] = digest(
+        Path(__file__).resolve().parents[2] / 'out/libinputreader.so')
     output = adb('exec-out', 'run-as', host, 'sha256sum', *paths)
     actual = {path: sha for sha, path in (line.split() for line in output.splitlines())}
     errors = [path for path, sha in paths.items() if actual.get(path) != sha]
