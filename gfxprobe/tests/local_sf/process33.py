@@ -108,4 +108,4 @@ def adapt(reference, output, public):
             'old_classes_replaced': 141, 'adapted_methods': changes,
             'backend': 'existing authenticated guest Zygote; shared Linux UID; no host lmkd/cgroup control',
             'home_startup': 'public systemReady sequence',
-            'remaining': 'UserController and other unselected services still use the global compatibility property'}
+            'remaining': 'other unselected services still use the global compatibility property'}

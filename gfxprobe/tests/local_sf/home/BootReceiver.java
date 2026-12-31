@@ -20,6 +20,7 @@ import java.util.concurrent.Executor;
 public final class BootReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         Log.i("ContainerHome", "received " + intent.getAction());
+        UserCheck.receive(context, intent);
         // Only the isolated offscreen runner requests these cross-process checks.
         if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) ||
                 !new File("/data/check-services").isFile()) return;

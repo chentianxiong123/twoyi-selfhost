@@ -8,6 +8,7 @@ import subprocess
 import framework33
 import network33
 import process33
+import user33
 from runtime33 import digest
 
 HERE = Path(__file__).resolve().parent
@@ -87,16 +88,20 @@ def prepare(reference):
     subprocess.run([*java, 'replace', reference, storage, OUT / 'storage-patched.dex'], check=True)
     startup = OUT / 'services-startup.jar'
     network = network33.adapt(storage, startup, public)
+    process = OUT / 'services-process.jar'
+    processes = process33.adapt(startup, process, public)
     output = OUT / 'services.jar'
-    processes = process33.adapt(startup, output, public)
+    users = user33.adapt(process, output, public)
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
                 'remaining_compatibility': {'sha256': digest(reference)},
                 'selected': ['com.android.server.StorageManagerService and nested classes',
                              'com.android.server.storage package',
                              'com.android.server.SystemServer and nested/synthetic classes',
                              'com.android.server.SystemServiceManager and synthetic classes',
-                             'com.android.server.am.ActivityManagerService/ProcessList/ActiveServices families'],
-                'adapted_methods': changes, 'network': network, 'processes': processes, 'sha256': digest(output)}
+                             'com.android.server.am.ActivityManagerService/ProcessList/ActiveServices families',
+                             'com.android.server.am.UserController and nested/synthetic classes'],
+                'adapted_methods': changes, 'network': network, 'processes': processes,
+                'users': users, 'sha256': digest(output)}
     (OUT / 'sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return output
 

@@ -273,6 +273,13 @@ if args.location and not (
         'BOOT FAILURE starting TimeZoneDetectorService' not in guest):
     raise SystemExit('Location / time-zone checkpoint incomplete; inspect files/b-test/data/{guest,7}.log')
 if args.home:
+    locked = '4 ContainerHome: user locked-boot storage=de passed'
+    unlocked = '4 ContainerHome: user locked-boot=1 unlocked=1 de=1 ce=1 separate=1 passed'
+    if (guest.splitlines().count(locked) != 1 or guest.splitlines().count(unlocked) != 1 or
+            guest.find(locked) >= guest.find(unlocked) or 'user lifecycle check failed' in guest or
+            'Starting system-user unlock before initial Home' in guest):
+        raise SystemExit('Public user lifecycle / DE-CE storage checkpoint failed')
+    print('Public user lifecycle: locked-boot delivery, unlocked user and distinct DE/CE writes passed')
     frames = re.search(r'^observation complete frames=(\d+) ', journal, re.M)
     if not (home_pid and frames and int(frames[1]) > 0 and
             re.search(r'^4 ContainerHome: created pid=' + home_pid + r' uid=\d+ launchable=[1-9]\d*$', guest, re.M) and

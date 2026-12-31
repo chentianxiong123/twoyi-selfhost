@@ -12,7 +12,9 @@ import org.jf.dexlib2.writer.pool.DexPool;
 
 /** Replace complete class families and check references to removed definitions. */
 final class ProcessDex {
+    static boolean users;
     static boolean selected(String type) {
+        if (users) return type.matches("Lcom/android/server/am/UserController([$].*)?;");
         return type.matches("Lcom/android/server/am/(ActivityManagerService|ProcessList|ActiveServices)([$].*)?;");
     }
     static void check(ClassDef cls) {
@@ -35,8 +37,12 @@ final class ProcessDex {
         return result;
     }
     public static void main(String[] args) throws Exception {
-        boolean extract = args[0].equals("extract");
-        if (!extract && !args[0].equals("replace")) throw new IllegalArgumentException("mode");
+        users = args[0].startsWith("users-");
+        String mode = users ? args[0].substring(6) : args[0];
+        boolean extract = mode.equals("extract");
+        if (!extract && !mode.equals("replace")) throw new IllegalArgumentException("mode");
+        int count = users ? 32 : 139;
+        String dexName = users ? "classes6.dex" : "classes5.dex";
         var opcodes = Opcodes.forApi(29);
         var all = new HashSet<String>();
         var old = new HashSet<String>();
@@ -74,7 +80,7 @@ final class ProcessDex {
                     } finally { Files.deleteIfExists(temp); }
                 }
             }
-            if (old.size() != (extract ? 139 : 141))
+            if (old.size() != (users ? 32 : extract ? 139 : 141))
                 throw new IllegalStateException("Unexpected process class set: " + old.size());
             if (extract) write(pool, output);
             else {
@@ -86,9 +92,9 @@ final class ProcessDex {
                         throw new IllegalStateException("Unexpected replacement " + cls.getType());
                     check(cls); removedMembers.removeAll(members(cls));
                 }
-                if (replacements.size() != 139) throw new IllegalStateException("Incomplete process patch");
+                if (replacements.size() != count) throw new IllegalStateException("Incomplete lifecycle patch");
                 var removed = new HashSet<>(old); removed.removeAll(replacements);
-                if (!removed.equals(Set.of(
+                if (!removed.equals(users ? Set.of() : Set.of(
                         "Lcom/android/server/am/ActivityManagerService$EarlySystemUserHomeStarter;",
                         "Lcom/android/server/am/ActivityManagerService$$ExternalSyntheticLambda39;")))
                     throw new IllegalStateException("Unexpected removed classes " + removed);
@@ -105,11 +111,12 @@ final class ProcessDex {
                                         " => " + ref.getReference());
                     }
                 }
-                if (input.getEntry("classes5.dex") != null) throw new IllegalStateException("classes5 exists");
-                var item = new ZipEntry("classes5.dex"); item.setTime(0);
+                if (input.getEntry(dexName) != null) throw new IllegalStateException(dexName + " exists");
+                var item = new ZipEntry(dexName); item.setTime(0);
                 jar.putNextEntry(item); Files.copy(Path.of(args[3]), jar); jar.closeEntry();
             }
         }
-        System.out.println((extract ? "Public" : "Removed old") + " process family classes=" + old.size());
+        System.out.println((extract ? "Public" : "Removed old") +
+                (users ? " UserController" : " process family") + " classes=" + old.size());
     }
 }

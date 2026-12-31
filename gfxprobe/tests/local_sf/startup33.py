@@ -149,19 +149,3 @@ def patch(source):
     method('startOtherServices', other)
     method('lambda$startOtherServices$5', ready)
     return source, changed
-
-
-def manager(source):
-    # The still-unselected UserController calls this non-public diagnostic
-    # method. Keep its one-argument ABI as our own elapsed-time adapter, without
-    # the sample's hardware-name branch or its unused two-argument overload.
-    if re.search(r'twoyi|getBootElapsedTimeForDiagnostics', source, re.I):
-        raise RuntimeError('Lifecycle manager input must be public QPR3')
-    return source + f'''
-.method public getBootElapsedTimeForDiagnostics(J)J
-    .locals 2
-    invoke-static {{p1, p2}}, {POLICY}->elapsedSinceStart(J)J
-    move-result-wide v0
-    return-wide v0
-.end method
-'''

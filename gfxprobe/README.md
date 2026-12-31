@@ -1,6 +1,6 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2026-12-31 最新：公开 AMS、ProcessList、ActiveServices 的 139 类已替换旧 141 类。** [实现、socket 并发修复与真机结果](../docs/2026-12-31-m5-public-processes.md)。1406 方法中只适配 5 个，公开 HOME 与 BOOT_COMPLETED 顺序保留。普通应用域 45 秒、75 帧/3637 命令、118 路径摘要，普通/隔离服务四次身份与死亡、两次重绑定通过；八线程完成 1000 次属性写读与 4000 次不存在 socket 连接。修复了 loader 共用地址缓冲引发的串线并完整更新宿主 APK。独立 HTTPS 正文实看通过，SystemUI 单次、21 PID 退出零残留。下一步公开 UserController 与用户解锁链；旧全局兼容位仍给未选服务使用。共享 Linux UID、无客体 lmkd/app-zygote preload；SystemUI/资源及部分 HAL 仍依赖兼容样本。手机仅自家 /data，不用 su；以下为历史记录。
+**2026-12-31 最新：公开 UserController 全族 32 类已替换并真机通过。** [实现与验证](../docs/2026-12-31-m5-public-usercontroller.md)。257 方法中 256 原样，仅适配慢启动诊断；删除旧提前解锁/延迟广播状态机和临时 Manager 诊断接口。普通应用域 45 秒、59 帧/2476 命令、118 路径摘要；LOCKED_BOOT_COMPLETED、解锁状态、BOOT_COMPLETED 与独立 DE/CE 文件读写通过，原进程/socket及服务回归保留。可见 HTTPS 正文实看通过，SystemUI 单次、21 PID 退出零残留。下一步 LockSettings/密钥后端；全局兼容位仍被 9 个其他类读取，未提供客体加密、额外用户或 Linux UID 隔离。手机仅自家 /data，不用 su；以下为历史记录。
 
 **2026-12-31 最新：公开 SystemServer 与 SystemServiceManager 共 15 类已替换。** [启动适配、边界与真机结果](../docs/2026-12-31-m5-public-systemserver.md)。SystemServer 47 个方法保留签名，43 个原样、4 个接自研启动策略；管理器 44 个公开方法原样保留，另加自研诊断适配。真机普通应用域 35 秒、57 帧/2574 命令、117 路径摘要，HOME/开机完成及既有业务检查通过；测试断言限定到 SystemServer 后复用同轮现场复判通过。独立 HTTPS 可见浏览通过，SystemUI 单次、21 PID 退出零残留。旧全局兼容位仍供未迁移服务使用，下一步主攻 AMS/ProcessList/ActiveServices；SystemUI/资源和部分 HAL 仍依赖样本。手机仅自家 /data，不用 su；以下为历史记录。
 

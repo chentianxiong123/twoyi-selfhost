@@ -63,8 +63,6 @@ def adapt(reference, output, public):
     target = smali / 'com/android/server/SystemServer.smali'
     source, changes = startup33.patch(target.read_text())
     target.write_text(source)
-    manager = smali / 'com/android/server/SystemServiceManager.smali'
-    manager.write_text(startup33.manager(manager.read_text()))
     local = smali / 'io/androidcontainer/server/PolicyLocal.smali'
     local.parent.mkdir(parents=True, exist_ok=True)
     local.write_text(policy_local((smali / 'com/android/server/net/NetworkPolicyManagerInternal.smali').read_text()))
@@ -76,8 +74,8 @@ def adapt(reference, output, public):
     return {'removed_classes': (OUT / 'removed.txt').read_text().splitlines(),
             'startup_source': 'fixed public QPR3 SystemServer (12 classes) and SystemServiceManager (3 classes)',
             'startup_adaptations': changes,
-            'manager_adaptation': 'self-written getBootElapsedTimeForDiagnostics(J)J for remaining UserController',
+            'manager_adaptation': 'none; public QPR3 SystemServiceManager unchanged',
             'absent_lifecycles': sorted(startup33.OMITTED),
             'public_policy_api': 'QPR3 NetworkPolicyManagerInternal; generated self-written PolicyLocal adapter',
-            'remaining': 'UserController and other unselected services; SystemUI/resources/HALs',
+            'remaining': 'other unselected services; SystemUI/resources/HALs',
             'backend': 'self-written guest-only Binder controls/policy; no netd, firewall, routing, VPN or quota enforcement'}
