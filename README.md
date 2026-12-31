@@ -12,7 +12,7 @@
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。
-- **当前阶段：M5，逐项替换兼容镜像私有组件。** [真实系统桌面](docs/2026-12-30-m5-full-desktop.md)、第三方应用、HWUI、浏览器 HTTPS 和中文输入已在手机普通应用域运行。默认系统包的[两份 Binder 与两份 HIDL](docs/2026-12-31-m5-platform-binder.md)已切换到公开实现。仍依赖定制 Bionic、Framework/ART 和部分 HAL，客体进程共享宿主 Linux UID。
+- **当前阶段：M5，逐项替换兼容镜像私有组件。** [真实系统桌面](docs/2026-12-30-m5-full-desktop.md)、第三方应用、HWUI、浏览器 HTTPS 和中文输入已在手机普通应用域运行。默认系统包的[两份 Binder 与两份 HIDL](docs/2026-12-31-m5-platform-binder.md)已切换到公开实现。[Bionic、网络和 HWUI](docs/2026-12-31-m5-sdk33-runtime.md)及 [ART、平台 JNI、图形配置](docs/2026-12-31-m5-art-framework.md)已切换。仍依赖兼容镜像的 Framework、系统服务与部分 HAL，客体进程共享宿主 Linux UID。
 - 项目目标与硬约束：[交接书](docs/01-交接书-Agent原生OS.md)。资产位置：[资产索引](docs/00-资产位置索引.md)。
 
 > 目录说明：本仓库是唯一聚合目录。原桌面路径
@@ -23,6 +23,12 @@
 > 仓库内只保留指针 `docs/upstream-sources.md` 与逐文件校验 `docs/upstream-provenance/`；
 > 旧的 `source-evidence/<dir>/...`、`web-evidence/.../<上游文件>` 路径按该说明映射到外部目录。
 > 仅未入库的是 Python `__pycache__` 缓存与代码构建中间产物（见 `.gitignore`）。
+
+## 开源与复现
+
+本项目的原创安卓容器源代码与构建脚本采用 [Apache-2.0](LICENSE)。该许可不覆盖第三方代码、镜像、应用、字体、测试截图或历史 HomeSense 项目。引用的上游组件保留各自的许可与声明：[Binder](gfxprobe/binder/README.md)、[gfxstream 与依赖](gfxprobe/codec/README.md)、[Android SDK 组件与校验](docs/2026-12-31-m5-art-framework.md)。
+
+仓库提供构建和适配源码，不分发 Android 系统镜像。当前完整桌面还要在本地提供匹配版本的 Android 13 兼容样本；仅克隆仓库不能生成独立的完整系统包。构建输出中的第三方材料不因本项目开源而获得再分发许可。
 
 ## 仓库结构
 
