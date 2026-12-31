@@ -52,6 +52,8 @@
 
 前一次可见通过现场 out/local/resolver-20270101-003411/（viewport.png、result.json与各进程日志），对应 out/runtime33/notification/https-before-publication.log。最终产物重试现场 out/local/resolver-20270101-004356/、https.log：截图为 ERR_NAME_NOT_RESOLVED，随后测试因失去前台焦点退出，不能计作通过。日志中的实际浏览器PID5477有DNS结果但sent=0；脚本还误把第一个DNS成功客户端（短暂WebView辅助进程5573）当成浏览器，browser_alive=False不能单独证明浏览器崩溃。未定位DNS未送达原因，没有继续抢占前台或发送触摸。后续改动仅涉及测试标记控制的夹具与HOME，不改变已通过基线的生产通知实现；这也不能替代最终可见复测。
 
+后续已修正 resolver_ui.py 的进程归属：按 Zygote 中 WebMonkey 的 fork request/result 确定真实PID，必须等该PID的DNS响应 sent=1；辅助进程的成功不能让检查提前通过，浏览器重启也明确拒绝。用上述两份保存的日志回放确认：前次识别18314并接受其已送达响应，后次识别5477并拒绝sent=0；另验证辅助进程不会被接受、两次浏览器启动被拒绝。没有为此再启动手机界面，DNS未送达本身尚未修复。
+
 本地日志在 out/runtime33/notification/。首轮 configure 错把自研 AudioStatus 当播放后端而失败（offscreen.log、offscreen-first-guest.log）；第二轮正常启动，但权限夹具的隐藏API反射受限（offscreen-second.log、offscreen-second-guest.log）。另一次构建/打包重叠读到旧HOME，被现有摘要检查拒绝，offscreen-stale-home.log 留存，不计通过。offscreen-active-list-only.log 是加发布列表屏障前的通过基线，不算发布完成证明；最终 offscreen-final.log 退出0并通过新增硬断言，offscreen-final-guest.log 保存通知检查时的客体快照。
 
 本轮完整 pack 构建后，局部改动只重建 bootstrap/HOME 并原子更新ZIP相应成员；其余成员保留。以下4项与本地最终文件逐字节核对一致：

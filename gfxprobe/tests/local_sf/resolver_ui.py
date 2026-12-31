@@ -46,6 +46,23 @@ def processes():
             if len(p := line.split()) == 2}
 
 
+def browser_child(zygote):
+    pending = None
+    candidates = set()
+    for line in zygote.splitlines():
+        request = re.fullmatch(r'GuestZygote: fork request uid=\d+ gid=\d+ name=(\S+) .*', line)
+        if request:
+            pending = request[1]
+        result = re.fullmatch(r'GuestZygote: fork result pid=(\d+) slot=\d+ accepted=1', line)
+        if result:
+            if pending == 'com.github.warren_bank.webmonkey':
+                candidates.add(int(result[1]))
+            pending = None
+    if len(candidates) > 1:
+        raise RuntimeError('Browser restarted during resolver check')
+    return next(iter(candidates), None)
+
+
 if focused():
     raise RuntimeError('Exit the current container session before starting this isolated check')
 try:
@@ -78,9 +95,12 @@ try:
             raise RuntimeError('Guest failed; inspect collected logs')
         expected = r'error=(?:7|8) errno=0 entries=0' if args.negative else r'error=0 errno=0 entries=[1-9]\d*'
         transport = 'channel=2' if args.legacy else 'transport=container-v1'
+        browser_pid = browser_child(logs['8.log'])
         ready = ('system input ready' in journal and
                  'ContainerApps: launch package=com.github.warren_bank.webmonkey' in logs['5.log'] and
-                 re.search(r'dns pid=\d+ ' + transport + r' valid=1 ' + expected + r' sent=1', journal))
+                 browser_pid is not None and
+                 re.search(rf'^dns pid={browser_pid} ' + transport + r' valid=1 ' + expected + r' sent=1$',
+                           journal, re.M))
         if ready:
             break
         time.sleep(.75)
@@ -131,8 +151,10 @@ try:
     pids = roles | children_started
     before = processes()
     already_gone = children_started - before.keys()
-    # DNS comes from the WebMonkey process. It must still own the live page.
-    browser_pid = int(re.search(r'dns pid=(\d+) ' + transport + r' valid=1 ' + expected, journal)[1])
+    # Short-lived WebView helpers also resolve names. Confirm the actual
+    # WebMonkey child, rather than assigning the first DNS client's identity.
+    if browser_child(logs['8.log']) != browser_pid:
+        raise RuntimeError('Browser process changed during page rendering')
     ui_starts = logs['8.log'].count('name=com.android.systemui ')
     if failure or browser_pid not in before or ui_starts != 1:
         reason = failure.group() if failure else f'browser_alive={browser_pid in before} SystemUI starts={ui_starts}'
