@@ -4,11 +4,11 @@
 
 ## 1. 接手与当前状态
 
-最新：[Wi-Fi 私有服务整体替换](2026-12-31-m5-wifi.md)。网络累计移除 67 个样本专用类，旧 Wi-Fi 服务 3,087 类改为 3 个自研入口；不提供客体无线硬件，保留公开 Framework 的硬件发现语义。framework-wifi.jar 原本已与公开版相同，现固定公开来源。真机桌面、7 项权限拒绝、4 种异步回执、注册限额/释放和 HTTPS 通过，21 PID 退出零残留。下一主攻 SystemServer 主类与启动策略。前轮：[tethering](2026-12-31-m5-tethering.md)、[网络统计](2026-12-31-m5-network-stats.md)、[默认网络与回调](2026-12-31-m5-connectivity.md)、[网络策略](2026-12-31-m5-network-policy.md)、[公开存储](2026-12-31-m5-public-storage.md)。
+最新：[公开 SystemServer 与 SystemServiceManager，共 15 类](2026-12-31-m5-public-systemserver.md)。启动主类族接自研策略，公开核心 boot phases 保留；真机普通应用域 HOME、phase 1000、BOOT_COMPLETED 与 HTTPS 通过，21 PID 退出零残留。未迁移服务仍依赖旧全局兼容位；下一主攻 AMS/ProcessList/ActiveServices。前轮：[Wi-Fi](2026-12-31-m5-wifi.md)、[tethering](2026-12-31-m5-tethering.md)、[网络统计](2026-12-31-m5-network-stats.md)、[默认网络与回调](2026-12-31-m5-connectivity.md)、[网络策略](2026-12-31-m5-network-policy.md)、[公开存储](2026-12-31-m5-public-storage.md)。网络累计移除 67 个样本专用类，本轮 15 个启动类替换不重复计入该数字。
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。
-3. **当前主线：** [公开 QPR3 framework.jar 与真机回归](2026-12-31-m5-public-framework.md) · [输入栈](2026-12-31-m5-inputreader.md) · [系统服务 JNI](2026-12-31-m5-platform-services.md) · [ART、平台 JNI 和显示配置](2026-12-31-m5-art-framework.md) · [Bionic、网络、HWUI 和 Vulkan loader](2026-12-31-m5-sdk33-runtime.md) · [平台 Binder](2026-12-31-m5-platform-binder.md) · [公开 HIDL 和供应商 Binder](2026-12-31-m5-vndk-binder.md)。默认已用自研 Binder/HIDL 传输和 DNS。公开 Framework 的 HOME、SystemUI、HTTPS 和中文输入回归通过；下一步处理 services.jar 的启动、存储和网络适配。仍依赖样本的 SystemUI、资源、其他 JAR 和部分 HAL；不编完整 AOSP 镜像。[桌面检查点](2026-12-30-m5-full-desktop.md)：壁纸/三键、转场、自研最近任务恢复/关闭已通，通知内容未完整验收。[构建](../gfxprobe/README.md)。
+3. **当前主线：** [公开 SystemServer 启动链](2026-12-31-m5-public-systemserver.md) · [公开 QPR3 framework.jar](2026-12-31-m5-public-framework.md) · [输入栈](2026-12-31-m5-inputreader.md) · [系统服务 JNI](2026-12-31-m5-platform-services.md) · [ART、平台 JNI 和显示配置](2026-12-31-m5-art-framework.md) · [Bionic、网络、HWUI 和 Vulkan loader](2026-12-31-m5-sdk33-runtime.md) · [平台 Binder](2026-12-31-m5-platform-binder.md) · [公开 HIDL 和供应商 Binder](2026-12-31-m5-vndk-binder.md)。默认已用自研 Binder/HIDL 传输和 DNS；存储、网络及启动主类族已迁移，接下来处理 AMS 与进程/服务启动。仍依赖样本的未选服务、SystemUI、资源、其他 JAR 和部分 HAL；不编完整 AOSP 镜像。[桌面检查点](2026-12-30-m5-full-desktop.md)：壁纸/三键、转场、自研最近任务恢复/关闭已通，通知内容未完整验收。[构建](../gfxprobe/README.md)。
 4. [M5 共享 backing 验证](2026-12-16-m5-vulkan-shared-backing.md)：共享内存跨进程读回实验，作为 M5 证据补充。
 5. [交接提示词](GPT-handoff-prompt.md)：供新会话接管使用；其中较早章节可能保留历史状态，须以本节第 3 项及其引用证据为准。
 

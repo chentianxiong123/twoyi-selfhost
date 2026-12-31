@@ -1,4 +1,4 @@
-"""Public QPR3 storage plus self-written network/VPN/policy boundaries."""
+"""Public QPR3 storage/startup plus self-written container service boundaries."""
 import json
 import os
 from pathlib import Path
@@ -89,7 +89,9 @@ def prepare(reference):
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
                 'remaining_compatibility': {'sha256': digest(reference)},
                 'selected': ['com.android.server.StorageManagerService and nested classes',
-                             'com.android.server.storage package'],
+                             'com.android.server.storage package',
+                             'com.android.server.SystemServer and nested/synthetic classes',
+                             'com.android.server.SystemServiceManager and synthetic classes'],
                 'adapted_methods': changes, 'network': network, 'sha256': digest(output)}
     (OUT / 'sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return output

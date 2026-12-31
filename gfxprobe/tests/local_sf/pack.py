@@ -290,16 +290,14 @@ if sketch:
             values[key] = value
 if system:
     values.update({b'ro.property_service.version': b'2', b'ro.twoyi.ui_profile': b'core', b'debug.sf.nobootanimation': b'1',
-                   b'ro.container.storage': b'plain-user0-v1',
+                   b'ro.container.storage': b'plain-user0-v1', b'ro.container.startup': b'app-data-v1',
                    b'persist.sys.timezone': b'UTC', b'dalvik.vm.heapsize': b'256m',
-                   b'dalvik.vm.jdwp-provider': b'none', b'qemu.hw.mainkeys': b'0',
-                   # Compatibility-image service gate: start real location,
-                   # country and twilight lifecycles before time-zone detection.
-                   # This is not a GNSS HAL; GnssNative still probes support.
-                   b'ro.twoyi.hal.gps': b'true'})
+                   b'dalvik.vm.jdwp-provider': b'none', b'qemu.hw.mainkeys': b'0'})
     # Keep the image's no-suspend profile. Do not import its EGL/Vulkan/HWC selectors.
     for line in (ROOT / 'system/build.prop').read_bytes().splitlines():
         key, sep, value = line.partition(b'=')
+        # Unselected AMS/ProcessList/ActiveServices and other services still
+        # read this compatibility bit. Public SystemServer never reads it.
         if sep and (key in (b'ro.hardware', b'ro.twoyi.bringup_minimal') or key.startswith(b'ro.twoyi.display.')):
             values[key] = value
     # PackageManager requires all Android 13 compilation reasons, even in

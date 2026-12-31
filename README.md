@@ -10,7 +10,7 @@
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
-最新：[Wi-Fi 私有服务包已整体替换](docs/2026-12-31-m5-wifi.md)，网络部分累计移除 67 个样本专用类。旧 Wi-Fi 服务包 3,087 类改为 3 个自研入口，公开 159+3 项 Binder ABI；明确报告无客体无线硬件，不控制宿主开关/扫描。framework-wifi.jar 已核实原本就与公开 QPR3 同字节，现固定从公开来源提取。真机桌面、权限/异步回执/注册限额与 HTTPS 通过，21 个客体 PID 退出零残留。此前 [tethering](docs/2026-12-31-m5-tethering.md)、[网络统计](docs/2026-12-31-m5-network-stats.md)与 [默认网络/回调](docs/2026-12-31-m5-connectivity.md)已替换。下一步主攻仍来自样本的 SystemServer 主类与启动策略。
+最新：[SystemServer 与 SystemServiceManager 共 15 类已切换公开 QPR3 实现](docs/2026-12-31-m5-public-systemserver.md)，接自研容器启动策略；公开核心启动顺序与 boot phases 保留。真机普通应用域 HOME、开机完成和 HTTPS 浏览通过，21 个客体 PID 退出零残留。此前 [Wi-Fi](docs/2026-12-31-m5-wifi.md)、[tethering](docs/2026-12-31-m5-tethering.md)、[网络统计](docs/2026-12-31-m5-network-stats.md)与 [默认网络/回调](docs/2026-12-31-m5-connectivity.md)已替换，网络累计移除 67 个样本专用类。未迁移服务仍需要旧全局兼容位；下一步集中 AMS/ProcessList/ActiveServices 的公开实现与自研进程启动适配。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。

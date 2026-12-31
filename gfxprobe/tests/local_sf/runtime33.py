@@ -172,6 +172,8 @@ def check_staged(adb, host, legacy_dns=False):
     paths.update({'files/b-test/' + path: sha for path, (_, sha) in framework33.PATHS.items()})
     paths['files/b-test/' + services33.PATH] = digest(services33.OUT / 'services.jar')
     paths['files/b-test/system/etc/container/services33.json'] = digest(services33.OUT / 'sources.json')
+    paths['files/b-test/data/bootstrap.jar'] = digest(
+        Path(__file__).resolve().parents[2] / 'out/local/server/bootstrap.jar')
     for path in (connectivity33.FRAMEWORK, connectivity33.SERVICE):
         paths['files/b-test/' + path] = digest(connectivity33.OUT / Path(path).name)
     paths['files/b-test/system/etc/container/connectivity33.json'] = digest(connectivity33.OUT / 'sources.json')

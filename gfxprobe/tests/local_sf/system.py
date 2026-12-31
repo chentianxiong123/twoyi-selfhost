@@ -150,6 +150,14 @@ if identity:
 guest = private('cat files/b-test/data/guest.log')
 zygote = logs['8.log'] if args.home else private('cat files/b-test/data/8.log 2>/dev/null || true')
 if args.home:
+    if ('ContainerStartup: public=qpr3 profile=app-data-v1 core-phases=public location=enabled host-controls=0'
+            not in server.splitlines() or
+            'ContainerStartup: network=guest-owned network-stack=absent' not in server.splitlines() or
+            'ContainerStartup: absent=StartAudioService' not in server.splitlines() or
+            'ContainerStartup: absent=StartAdbService' not in server.splitlines() or
+            'SystemServer: twoyi-guest/bringup-minimal:' in guest):
+        raise SystemExit('Public SystemServer / self-written startup profile checkpoint failed')
+    print('Public SystemServer: complete class family, platform core phases, own startup profile and network backends')
     if ('ContainerNetwork: management backend=absent host-controls=0 methods=55' not in server.splitlines() or
             'ContainerNetwork: vpn backend=absent host-controls=0 methods=25' not in server.splitlines() or
             '4 ContainerHome: network controls capabilities=3 unauthorized=6 malformed=1 cleartext-default=1 unsupported=1 passed' not in guest.splitlines() or

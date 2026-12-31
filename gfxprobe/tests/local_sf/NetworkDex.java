@@ -16,6 +16,11 @@ import org.jf.dexlib2.writer.pool.DexPool;
 final class NetworkDex {
     static final String SERVER = "Lcom/android/server/SystemServer;";
     static final String POLICY_API = "Lcom/android/server/net/NetworkPolicyManagerInternal;";
+    static boolean startup(String type) {
+        return type.equals(SERVER) || type.startsWith("Lcom/android/server/SystemServer$") ||
+                type.equals("Lcom/android/server/SystemServiceManager;") ||
+                type.startsWith("Lcom/android/server/SystemServiceManager$");
+    }
     static final String[] REMOVED = {"Lcom/android/server/TwoyiControlService",
         "Lcom/android/server/TwoyiOfflineNetworkManagementService",
         "Lcom/android/server/TwoyiOfflineVpnManagerService",
@@ -28,6 +33,10 @@ final class NetworkDex {
     }
 
     static void check(String reference) {
+        if (reference.contains("Lcom/android/server/SystemServer;->TWOYI_") ||
+                reference.contains("Lcom/android/server/SystemServer;->shouldStartPeripheral(") ||
+                reference.contains("Lcom/android/server/SystemServiceManager;->getBootElapsedTimeForDiagnostics(JLjava/lang/String;)J"))
+            throw new IllegalStateException("Retained private startup reference: " + reference);
         for (String prefix : REMOVED)
             if (reference.contains(prefix + ";") || reference.contains(prefix + "$"))
                 throw new IllegalStateException("Retained reference to removed service: " + reference);
@@ -59,7 +68,7 @@ final class NetworkDex {
         var all = new HashSet<String>();
         var deleted = new TreeSet<String>();
         var selected = new DexPool(opcodes);
-        int servers = 0;
+        var servers = new TreeSet<String>();
         int policyApis = 0;
         Path output = Path.of(args[2]);
         try (var input = new ZipFile(args[1]);
@@ -79,9 +88,9 @@ final class NetworkDex {
                 for (var cls : dex.getClasses()) {
                     String type = cls.getType();
                     if (!all.add(type)) throw new IllegalStateException("Duplicate input class " + type);
-                    if (SERVER.equals(type)) {
-                        servers++;
-                        if (extract) selected.internClass(cls);
+                    if (startup(type)) {
+                        servers.add(type);
+                        if (extract) { check(cls); selected.internClass(cls); }
                     } else if (POLICY_API.equals(type)) {
                         policyApis++;
                         if (policyApi) { check(cls); selected.internClass(cls); }
@@ -97,13 +106,14 @@ final class NetworkDex {
                     } finally { Files.deleteIfExists(temp); }
                 }
             }
-            if (policyApis != 1 || servers != 1 || (!policyApi && deleted.size() != 23))
+            if (policyApis != 1 || servers.size() != 15 || (!extract && !policyApi && deleted.size() != 23))
                 throw new IllegalStateException("Unexpected startup/services set: " + servers + " " + deleted);
             if (extract || policyApi) write(selected, output);
             else {
                 var patch = new DexBackedDexFile(opcodes, Files.readAllBytes(Path.of(args[3])));
-                var expected = new HashSet<>(java.util.Set.of(SERVER, POLICY_API,
-                        "Lio/androidcontainer/server/PolicyLocal;"));
+                var expected = new HashSet<>(servers);
+                expected.add(POLICY_API);
+                expected.add("Lio/androidcontainer/server/PolicyLocal;");
                 for (var cls : patch.getClasses()) {
                     if (!expected.remove(cls.getType())) throw new IllegalStateException("Unexpected patch class");
                     check(cls);
@@ -116,6 +126,7 @@ final class NetworkDex {
                 Files.write(Path.of(args[4]), deleted);
             }
         }
-        System.out.println("Network policy API=1 startup classes=1 obsolete services removed=" + deleted.size());
+        System.out.println("Network policy API=1 public startup family=" + servers.size() +
+                " obsolete services removed=" + deleted.size());
     }
 }
