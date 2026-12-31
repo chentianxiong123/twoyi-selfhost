@@ -78,6 +78,9 @@ if activity:
     SEEDS.append('apex/com.android.os.statsd/lib64/libstats_jni.so')
 
 if system:
+    import runtime33
+    runtime = runtime33.prepare()
+    files.update({path: runtime / name for path, name in runtime33.PATHS.items()})
     subprocess.run([sys.executable, APP / 'binder/vndk.py'], check=True)
     for prefix in ('system/lib64/', 'apex/com.android.vndk.v33/lib64/'):
         files[prefix + 'libhidlbase.so'] = OUT / 'binder/vndk33/libhidlbase.so'
@@ -168,6 +171,8 @@ while pending := set(files.values()) - seen:
             if '/' in lib or not sum((d + lib in files) or include(d + lib) for d in LIBS):
                 raise SystemExit(f'{src}: missing {lib}')
 if system:
+    for name in ('NOTICE.runtime.html.gz', 'NOTICE.sdk33.txt'):
+        files['system/etc/licenses/' + name] = runtime / name
     files['system/etc/licenses/NOTICE.platform-binder'] = OUT / 'binder/platform33/NOTICE'
     files['system/etc/licenses/LICENSE.container-hidl'] = OUT / 'binder/vndk33/libhidlbase.so.txt'
 if sketch:
@@ -271,10 +276,13 @@ if system:
         key, sep, value = line.partition(b'=')
         if sep and (key in (b'ro.hardware', b'ro.twoyi.bringup_minimal') or key.startswith(b'ro.twoyi.display.')):
             values[key] = value
-    for line in (ROOT / 'system/etc/init/hw/init.twoyi.rc').read_bytes().splitlines():
-        words = line.split()
-        if len(words) == 3 and words[0] == b'setprop' and words[1].startswith(b'pm.dexopt.'):
-            values[words[1]] = words[2]
+    # PackageManager requires all Android 13 compilation reasons, even in
+    # this slice without a background dexopt service. Keep installs profiled.
+    for reason in (b'first-boot boot-after-ota post-boot install-fast install-bulk '
+                   b'install-bulk-secondary install-bulk-downgraded install-bulk-secondary-downgraded '
+                   b'bg-dexopt ab-ota inactive cmdline shared').split():
+        values[b'pm.dexopt.' + reason] = b'verify'
+    values[b'pm.dexopt.install'] = b'speed-profile'
 archive = OUT / ('local-system.zip' if system else 'local-activity.zip' if activity else 'local-sketch.zip' if sketch else 'local-sf.zip')
 with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=2) as z:
     if sketch:

@@ -1,6 +1,8 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2026-12-31 最新：默认系统包两份 Binder、两份 HIDL 均已替换。** [平台 Binder 单组件构建与真机验收](../docs/2026-12-31-m5-platform-binder.md)。平台权限代码来自 AOSP 13，传输走用户态 broker。普通应用域两轮 HOME、HTTPS 和显式回退通过；演示包仍保留旧库。下一步分离定制 Bionic 依赖，Framework/ART 和部分 HAL 仍来自兼容镜像。只写自家 /data，不改 loader，不编 AOSP 镜像。
+**2026-12-31 最新：默认桌面已换掉定制 Bionic、网络客户端、HWUI 和 Vulkan loader。** [Google API 33 组件来源、真机结果与复跑](../docs/2026-12-31-m5-sdk33-runtime.md)。真机 HOME、HTTPS、显式旧后端和回退后默认重启通过，12 个路径实测校验。旧 DNS 回退会恢复旧 Bionic。下一步处理 Android 13 QPR3 的 libandroid_runtime 与相机 JNI 版本差异；Framework、ART 和部分 HAL 仍来自兼容镜像。只写自家 /data，不改 loader，不编完整镜像。
+
+**2026-12-31：默认系统包两份 Binder、两份 HIDL 均已替换。** [平台 Binder 单组件构建与真机验收](../docs/2026-12-31-m5-platform-binder.md)。平台权限代码来自 AOSP 13，传输走用户态 broker。普通应用域两轮 HOME、HTTPS 和显式回退通过；演示包仍保留旧库。下一步分离定制 Bionic 依赖，Framework/ART 和部分 HAL 仍来自兼容镜像。只写自家 /data，不改 loader，不编 AOSP 镜像。
 
 **2026-12-31：系统 ZIP 已移除镜像 hwservicemanager。** [自研 HIDL 目录、验收和复跑](../docs/2026-12-31-m5-hwregistry.md)。默认和回退传输都使用新目录。真机通过发布者 PID 拒绝、继承查询、通知回调、HOME、HTTPS、错误页和回退。修复离屏 SystemUI 重启，以前仅凭开机广播不能证明它稳定。下一步核对上层 libhidlbase / libbinder 的公开替代与 ABI；定制 Bionic、Framework/ART 等仍依赖镜像。绝不自编 AOSP 镜像，手机只写自家 /data。
 

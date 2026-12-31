@@ -11,6 +11,7 @@ import re
 import subprocess
 import time
 from hwregistry_result import check_hwregistry
+from runtime33 import check_staged
 from PIL import Image
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -150,6 +151,7 @@ try:
               'guest_pids': sorted(pids), 'gone_before_exit': sorted(already_gone),
               'remaining': sorted(remaining), 'dns': [line for line in journal.splitlines() if line.startswith('dns ')]}
     (saved / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+    check_staged(adb, host, legacy_dns=args.legacy)
     check_hwregistry(journal, logs, public=public_binder)
     browser_marker = f'ContainerBinder: AOSP Binder 33 connected pid={browser_pid} driver=/dev/binder'
     if (browser_marker in logs['8.log'].splitlines()) != public_binder:

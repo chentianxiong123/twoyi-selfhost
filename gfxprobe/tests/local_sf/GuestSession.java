@@ -267,12 +267,20 @@ final class GuestSession extends ContextWrapper {
         if (owner != null && !closed) owner.ended(ok, firstFrame);
     }
 
-    // Old transports are an explicit diagnostic choice. Read only the four
-    // matching DSOs from the bundled non-system demo, never on a normal boot.
-    private void restoreDemoDrivers(File root) throws IOException {
-        java.util.Set<String> pending = new java.util.HashSet<>(java.util.Arrays.asList(
+    // Only explicit compatibility sessions use the bundled demo. The old
+    // DNS client is inside libc; keep its linker and runtime from one build.
+    private void restoreDemoRuntime(File root) throws IOException {
+        java.util.Set<String> pending = new java.util.HashSet<>();
+        if (!nativeBinder) pending.addAll(java.util.Arrays.asList(
                 "system/lib64/libhidlbase.so", "apex/com.android.vndk.v33/lib64/libhidlbase.so",
                 "system/lib64/libbinder.so", "apex/com.android.vndk.v33/lib64/libbinder.so"));
+        if (!nativeDns) {
+            pending.add("system/bin/linker64");
+            pending.add("system/lib64/libnetd_client.so");
+            for (String dir : new String[]{"system/lib64/", "apex/com.android.runtime/lib64/bionic/"})
+                for (String lib : new String[]{"libc.so", "libdl.so", "libdl_android.so", "libm.so"})
+                    pending.add(dir + lib);
+        }
         try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(getAssets().open("local-sf.zip")))) {
             ZipEntry entry;
             while (!pending.isEmpty() && (entry = zip.getNextEntry()) != null) {
@@ -282,7 +290,7 @@ final class GuestSession extends ContextWrapper {
                 if (!file.setReadOnly()) throw new IOException("chmod " + file);
             }
         }
-        if (!pending.isEmpty()) throw new IOException("Missing demo drivers: " + pending);
+        if (!pending.isEmpty()) throw new IOException("Missing demo runtime: " + pending);
     }
 
     private File prepare(boolean system) throws IOException {
@@ -318,7 +326,7 @@ final class GuestSession extends ContextWrapper {
             }
         }
         if (system) {
-            if (!nativeBinder) restoreDemoDrivers(root);
+            if (!nativeBinder || !nativeDns) restoreDemoRuntime(root);
             // Renderer choice is also available from the normal home screen.
             if (appHwui) Files.write(new File(root, "data/app-hwui").toPath(), new byte[]{1});
             if (desktop) Files.write(new File(root, "data/desktop-mode").toPath(), new byte[]{1});

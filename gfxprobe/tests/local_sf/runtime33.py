@@ -1,0 +1,122 @@
+"""Extract only the arm64 Android 13 guest runtime from Google's default SDK image."""
+import hashlib
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import zipfile
+
+CACHE = Path.home() / '.cache/android-container'
+ARCHIVE = 'arm64-v8a-33_r02.zip'
+URL = 'https://dl.google.com/android/repository/sys-img/android/' + ARCHIVE
+SHA256 = '55ba9a20d473dd5351c77342016956342c40375f3e073b65a43dc9db13ccc5c6'
+# Fixed GPT super start and single linear system extent, in 512-byte sectors.
+# Use only after checking the complete archive digest; never mount an image.
+START, LENGTH = (4096 + 2048) * 512, 1636144 * 512
+DIGESTS = {
+    'linker64': '8b01da909b180203acda68c072ac05b98ab57aeb9e9cd9a02c305aef4c7a8233',
+    'libc.so': 'dff5613612e87332742e181ba5eca08eb91d1a982cfe336ccfb32453e88a149b',
+    'libdl.so': '146669c99fef6efa03f133e61a5479d82c46592aaaf1b8e6ceeb7a5e4b135d76',
+    'libdl_android.so': '534173708a2ba6166cd76b30ec96b5eb534a6e10e7c457b202959425abd40407',
+    'libm.so': 'd5348e97648de62112f1625a70e87a93771ba641d1ee0c3f61f47e0858dec1e8',
+    'libhwui.so': '046ced402fb261ba207ae9d1a389b0be37aa41b77666ab75b5b5969a1f64b08b',
+    'libvulkan.so': 'a6cb16bad93f4fbd7c5a2346a9d490a57a6cf92d309900fb0b405b232e2c0546',
+    'libnetd_client.so': '9956c9d7be45ea3507dee1975e4a2fa2bbdecc133e37b4725a41477d2608883b',
+    'NOTICE.runtime.html.gz': '6f489c8ef4c396548ee07f32390af346af0cfa307730ec32032dd2ec95ef8c66',
+    'NOTICE.sdk33.txt': 'bbf22370aaa346d544701f5c780cf54e418bf7a4b26dee96447a7fc7a6ca03a8',
+}
+SYSTEM_LIBS = ('libnetd_client.so', 'libhwui.so', 'libvulkan.so')
+BIONIC = ('libc.so', 'libdl.so', 'libdl_android.so', 'libm.so')
+PATHS = {'system/bin/linker64': 'linker64'}
+PATHS.update({'system/lib64/' + name: name for name in SYSTEM_LIBS})
+for directory in ('system/lib64/', 'apex/com.android.runtime/lib64/bionic/'):
+    for name in BIONIC:
+        PATHS[directory + name] = name
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with path.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def extract(work):
+    archive = CACHE / ARCHIVE
+    if not archive.exists():
+        temp = work / ARCHIVE
+        subprocess.run(['curl', '-fSL', '--retry', '2', '-o', temp, URL], check=True)
+        if digest(temp) != SHA256:
+            raise SystemExit('Invalid Android 13 SDK archive download')
+        temp.replace(archive)
+    elif digest(archive) != SHA256:
+        raise SystemExit(f'Invalid Android 13 SDK archive: {archive}')
+    debugfs = shutil.which('debugfs') or '/usr/sbin/debugfs'
+
+    def dump(image, source, target):
+        subprocess.run([debugfs, '-R', f'dump {source} {target}', image], cwd=work, check=True)
+        if not (work / target).is_file():
+            raise SystemExit('Missing SDK file: ' + source)
+
+    with zipfile.ZipFile(archive) as sdk:
+        (work / 'NOTICE.sdk33.txt').write_bytes(sdk.read('arm64-v8a/NOTICE.txt'))
+        with sdk.open('arm64-v8a/system.img') as src, (work / 'system.img').open('wb') as dst:
+            src.seek(START)
+            remaining = LENGTH
+            while remaining:
+                chunk = src.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    raise SystemExit('Truncated Android 13 system partition')
+                dst.write(chunk)
+                remaining -= len(chunk)
+    for name in SYSTEM_LIBS:
+        dump('system.img', '/system/lib64/' + name, name)
+    dump('system.img', '/system/apex/com.android.runtime.apex', 'runtime.apex')
+    with zipfile.ZipFile(work / 'runtime.apex') as apex:
+        apex.extract('apex_payload.img', work)
+        (work / 'NOTICE.runtime.html.gz').write_bytes(apex.read('assets/NOTICE.html.gz'))
+    dump('apex_payload.img', '/bin/linker64', 'linker64')
+    for name in BIONIC:
+        dump('apex_payload.img', '/lib64/bionic/' + name, name)
+
+
+def prepare():
+    output = CACHE / 'sdk33-runtime'
+    output.mkdir(parents=True, exist_ok=True)
+    if not all((output / n).is_file() for n in DIGESTS):
+        with tempfile.TemporaryDirectory(dir=CACHE) as temp:
+            work = Path(temp)
+            extract(work)
+            for name, expected in DIGESTS.items():
+                if digest(work / name) != expected:
+                    raise SystemExit('Unexpected Android 13 runtime: ' + name)
+            for name in DIGESTS:
+                (work / name).replace(output / name)
+    for name, expected in DIGESTS.items():
+        if digest(output / name) != expected:
+            raise SystemExit(f'Corrupt runtime cache: {output / name}')
+    return output
+
+
+def check_staged(adb, host, legacy_dns=False):
+    # Check the expanded session, not just the archive: explicit DNS fallback
+    # replaces the Bionic group after extraction, independently of Binder.
+    expected = DIGESTS.copy()
+    if legacy_dns:
+        expected.update({
+            'linker64': 'b63e87980bccd7cc2798ecbe3c892aee41e4db04ed5b9804ee15c5244b1e5038',
+            'libc.so': '3c5c0666e26bda6c4411d4fe90f4e9b25a7c283216fef419f4203bbf9d82af65',
+            'libnetd_client.so': '378c32139d0d87864a9cb0990da2365dc6559bc56970806f3f70137e84f4f19a',
+        })
+    paths = {'files/b-test/' + path: expected[name] for path, name in PATHS.items()}
+    output = adb('exec-out', 'run-as', host, 'sha256sum', *paths)
+    actual = {path: sha for sha, path in (line.split() for line in output.splitlines())}
+    errors = [path for path, sha in paths.items() if actual.get(path) != sha]
+    if errors:
+        raise RuntimeError('Unexpected guest runtime files: ' + ', '.join(errors))
+    print('Guest runtime verified:', len(paths), 'paths, libc:', expected['libc.so'])
+
+
+if __name__ == '__main__':
+    print(prepare())

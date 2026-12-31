@@ -5,6 +5,7 @@ import re
 import subprocess
 import time
 from hwregistry_result import check_hwregistry
+from runtime33 import check_staged
 from permission_result import permission_checkpoint
 
 HOST = 'io.androidcontainer.localsf'
@@ -111,6 +112,7 @@ if args.home:
     logs = {'1.log': directory, '5.log': server, '7.log': observer}
     for role in (0, 2, 3, 4, 6, 8):
         logs[f'{role}.log'] = private(f'cat files/b-test/data/{role}.log')
+    check_staged(adb, HOST)
     check_hwregistry(journal, logs)
     for pid in (permission_pid, home_pid):
         if not pid or f'ContainerBinder: AOSP Binder 33 connected pid={pid} driver=/dev/binder' not in logs['8.log'].splitlines():
