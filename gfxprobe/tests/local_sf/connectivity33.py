@@ -20,6 +20,7 @@ CAPEX_SHA = '7f99d9abb72fae9f53fdd6bfb81dd60d8c43047c9b08278578c2e4dde04ab681'
 PUBLIC_COMPONENTS = {
     'framework-connectivity.jar': PUBLIC_SHA,
     'framework-connectivity-t.jar': '40561ccccb7e0e6ed5fbbfe174cb9fd574ccafee9831a5cc915c65c3bc80f040',
+    'framework-tethering.jar': '22e5a6e163230b924b386b83636407c21cad6e89dd4736c1995e5ef6aa853b11',
 }
 
 

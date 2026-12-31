@@ -13,15 +13,18 @@ import org.jf.dexlib2.writer.pool.DexPool;
 final class ConnectivityDex {
     static final String INIT = "Lcom/android/server/ConnectivityServiceInitializer;";
     static boolean stats;
+    static boolean tether;
     static boolean api(String type) {
-        for (String name : stats ? List.of("INetworkStatsService", "INetworkStatsSession") : List.of("IConnectivityManager")) {
+        for (String name : tether ? List.of("ITetheringConnector", "ITetheringEventCallback", "IIntResultListener") :
+                stats ? List.of("INetworkStatsService", "INetworkStatsSession") : List.of("IConnectivityManager")) {
             String base = "Landroid/net/" + name;
             if (type.equals(base + ";") || type.startsWith(base + "$")) return true;
         }
         return false;
     }
     static List<String> obsoletePrefixes() {
-        return stats ? List.of("Lcom/android/server/TwoyiOfflineNetworkStatsService") :
+        return tether ? List.of("Lcom/android/server/TwoyiOfflineTetheringService") :
+            stats ? List.of("Lcom/android/server/TwoyiOfflineNetworkStatsService") :
             List.of("Lcom/android/server/TwoyiOfflineConnectivityService", "Lcom/android/server/TwoyiNetworkValidator");
     }
     static boolean obsolete(String type) {
@@ -53,7 +56,8 @@ final class ConnectivityDex {
     }
     public static void main(String[] args) throws Exception {
         stats = args[0].startsWith("stats-");
-        String mode = stats ? args[0].substring(6) : args[0];
+        tether = args[0].startsWith("tether-");
+        String mode = tether ? args[0].substring(7) : stats ? args[0].substring(6) : args[0];
         String initializer = stats ? "Lcom/android/server/NetworkStatsServiceInitializer;" : INIT;
         boolean extract = mode.equals("extract-api") || mode.equals("extract-init");
         boolean framework = mode.equals("framework");
@@ -86,18 +90,18 @@ final class ConnectivityDex {
                     jar.write(bytes(retained, output.getParent())); jar.closeEntry();
                 }
             }
-            if (chosen.size() != ((framework || mode.equals("extract-api")) ? (stats ? 8 : 4) : 1))
+            if (chosen.size() != ((framework || mode.equals("extract-api")) ? (tether ? 12 : stats ? 8 : 4) : 1))
                 throw new IllegalStateException("Unexpected connectivity selection " + chosen);
             if (extract) Files.write(output, bytes(pool, output.getParent()));
             else {
                 var patch = new DexBackedDexFile(opcodes, Files.readAllBytes(Path.of(args[3])));
                 var expected = new HashSet<>(chosen);
-                if (!framework) expected.add("Lio/androidcontainer/server/" + (stats ? "Stats" : "Connectivity") + "Binder;");
+                if (!framework) expected.add("Lio/androidcontainer/server/" + (tether ? "Tethering" : stats ? "Stats" : "Connectivity") + "Binder;");
                 for (var cls : patch.getClasses()) {
                     if (!expected.remove(cls.getType())) throw new IllegalStateException("Unexpected replacement " + cls.getType());
                     if (!framework) check(cls);
                 }
-                if (!expected.isEmpty() || (!framework && removed.size() != (stats ? 5 : 23)))
+                if (!expected.isEmpty() || (!framework && removed.size() != (tether ? 1 : stats ? 5 : 23)))
                     throw new IllegalStateException("Incomplete connectivity replacement " + expected + removed);
                 String name = "classes2.dex";
                 for (int i = 2; input.getEntry(name) != null; i++) name = "classes" + (i + 1) + ".dex";
@@ -106,6 +110,6 @@ final class ConnectivityDex {
                 Files.write(Path.of(args[4]), removed);
             }
         }
-        System.out.println((stats ? "Netstats " : "Connectivity ") + mode + " selected=" + chosen.size() + " removed=" + removed.size());
+        System.out.println((tether ? "Tethering " : stats ? "Netstats " : "Connectivity ") + mode + " selected=" + chosen.size() + " removed=" + removed.size());
     }
 }

@@ -173,6 +173,11 @@ if args.home:
             'Using Twoyi strict-offline network stats backend' in guest):
         raise SystemExit('Self-written statistics capability / permission checkpoint failed')
     print('Guest statistics: sixteen unavailable counters, twelve permission denials, three unsupported and three malformed requests passed')
+    if ('ContainerTethering: public-aidl=11 backend=absent host-controls=0 callbacks=bounded' not in server.splitlines() or
+            '4 ContainerHome: tethering unsupported=1 unauthorized=10 initial=empty duplicate=1 limit=1 release=1 oneway passed'
+            not in guest.splitlines()):
+        raise SystemExit('Self-written tethering capability / oneway callback checkpoint failed')
+    print('Guest tethering: unsupported backend, ten permission callbacks, empty initial state, duplicate/limit/release passed')
     if ('ContainerStorage: public QPR3 service; prepared user0; vold=absent storaged=absent encryption=0 checkpoint=0 mount=0'
             not in server.splitlines() or
             'query storage checkpoint=0 unauthorized prepare/destroy/start/needs denied' not in observer.splitlines() or

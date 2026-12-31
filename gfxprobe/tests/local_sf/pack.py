@@ -92,6 +92,9 @@ if system:
     import netstats33
     files.update(netstats33.prepare(ROOT, files[connectivity33.SERVICE]))
     files['system/etc/container/netstats33.json'] = netstats33.OUT / 'sources.json'
+    import tethering33
+    files.update(tethering33.prepare(ROOT, files[connectivity33.SERVICE]))
+    files['system/etc/container/tethering33.json'] = tethering33.OUT / 'sources.json'
     files['system/etc/container/services33.json'] = services33.OUT / 'sources.json'
     subprocess.run([sys.executable, APP / 'binder/vndk.py'], check=True)
     for prefix in ('system/lib64/', 'apex/com.android.vndk.v33/lib64/'):
