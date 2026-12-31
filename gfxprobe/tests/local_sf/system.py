@@ -125,6 +125,11 @@ if identity:
 guest = private('cat files/b-test/data/guest.log')
 zygote = logs['8.log'] if args.home else private('cat files/b-test/data/8.log 2>/dev/null || true')
 if args.home:
+    if ('ContainerPower: host suspend disabled;' not in server or
+            server.splitlines().count('ContainerPower: wakeup monitoring unavailable') != 1 or
+            'twoyi-guest/no-suspend-hardware' in guest):
+        raise SystemExit('Guest power / wakeup monitoring checkpoint failed')
+    print('Guest power: host suspend disabled; wakeup monitor stopped')
     if ('ContainerInput: virtual-only keyboard=/system/usr/keychars/Virtual.kcm layout=/system/usr/keylayout/Generic.kl'
             not in server.splitlines() or
             '4 ContainerHome: virtual keyboard=Virtual A=97 shift+A=65' not in guest.splitlines()):

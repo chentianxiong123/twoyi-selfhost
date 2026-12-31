@@ -55,7 +55,8 @@ python3 tests/local_sf/build_reader.py "$root"
     tests/local_sf/registry.cpp tests/local_sf/hwobserver.cpp tests/local_sf/binder_identity.cpp -Wl,--export-dynamic-symbol=recvmsg -Wl,--export-dynamic-symbol=recvmmsg -Lout/binder/ndk -Wl,--no-as-needed -lcontainer_binder -Wl,--as-needed -Lout/binder/platform33 -L"$root/system/lib64" -lbinder out/binder/vndk33/libhidlbase.so -l:android.hardware.configstore@1.1.so -lutils -lc++ -o out/sf-registry
 "$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     "${flags[@]}" -isystem "$inc/system/libfmq/base" -fPIC -shared -Wl,-z,defs -Wl,-soname,libcontainer_server.so \
-    tests/local_sf/server/identity.cpp tests/local_sf/server/zygote.cpp tests/local_sf/server/input.cpp -Lout/binder/platform33 -L"$root/system/lib64" -lbinder out/binder/vndk33/libhidlbase.so \
+    tests/local_sf/server/identity.cpp tests/local_sf/server/zygote.cpp tests/local_sf/server/input.cpp \
+    tests/local_sf/server/power.cpp -Lout/binder/platform33 -L"$root/system/lib64" -lbinder out/binder/vndk33/libhidlbase.so \
     -l:android.hardware.sensors@1.0.so -landroid_runtime -lutils -llog -lc++ -o out/libcontainer_server.so
 "$cc++" -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     "${flags[@]}" tests/local_sf/server/zygote_main.cpp -Lout -Wl,--no-as-needed -lcontainer_dns -Wl,--as-needed -Lout/binder/platform33 -L"$root/system/lib64" \

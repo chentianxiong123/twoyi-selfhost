@@ -8,8 +8,9 @@ input, textarea, button { display:block; box-sizing:border-box; width:100%;
   margin:12px 0; padding:12px; font:20px sans-serif; }
 output { display:block; overflow-wrap:anywhere; }
 </style>
+<button id="activate" style="position:fixed; inset:0; height:100%; margin:0; z-index:1">点击开始输入</button>
 <h2>中文与组合输入</h2>
-<input id="first" placeholder="第一个输入框" autofocus autocomplete="off">
+<input id="first" placeholder="第一个输入框" autocomplete="off">
 <textarea id="second" placeholder="第二个输入框" rows="2"></textarea>
 <button id="switch">切换到第二个输入框</button>
 <output id="result"></output>
@@ -26,6 +27,12 @@ function report(event) {
 for (const field of [first, second])
   for (const kind of ['input','focus','select','compositionstart','compositionupdate','compositionend'])
     field.addEventListener(kind, report);
+document.getElementById('activate').onclick = event => {
+  if (!event.isTrusted) return;
+  event.target.remove();
+  first.focus();
+  report(event);
+};
 document.getElementById('switch').onclick = () => second.focus();
 window.addEventListener('load', report);
 </script></html>

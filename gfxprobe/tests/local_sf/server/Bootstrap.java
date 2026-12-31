@@ -9,6 +9,7 @@ import java.lang.reflect.Method;
 public final class Bootstrap {
     private static native boolean initServerIdentity();
     private static native boolean publishHardware();
+    private static native boolean bindGuestPower(Class<?> offlineVpn);
 
     private static void prefetchServiceJars(ClassLoader parent) throws ReflectiveOperationException {
         // Zygote normally prepares these before entering SystemServer. Preserve
@@ -45,6 +46,14 @@ public final class Bootstrap {
         try {
             Class<?> server = Class.forName("com.android.server.SystemServer");
             prefetchServiceJars(server.getClassLoader());
+            // Same loader as SystemServer.run(): ART will not repeat JNI_OnLoad.
+            System.loadLibrary("android_servers");
+            Class<?> offlineVpn = null;
+            try {
+                offlineVpn = Class.forName("com.android.server.TwoyiOfflineVpnManagerService",
+                        false, server.getClassLoader());
+            } catch (ClassNotFoundException ignored) { /* standard services.jar */ }
+            if (!bindGuestPower(offlineVpn)) throw new IllegalStateException("Guest power setup failed");
             server.getMethod("main", String[].class).invoke(null, (Object) args);
         } catch (InvocationTargetException e) { throw e.getCause(); }
     }

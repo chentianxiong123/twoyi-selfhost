@@ -1,6 +1,6 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2026-12-31 最新：真机已用标准 ART 和平台 JNI 跑过桌面与浏览器。** [相机版本配对、图形库、自研 ConfigStore 与闹钟、构建和剩余边界](../docs/2026-12-31-m5-art-framework.md)。`framework.jar` 主体和 `services.jar` 仍需同版替换；标准 EventHub 要求普通应用没有的阻止休眠能力。只写自家 `/data`，不改 loader，不编完整镜像。以下为历史记录。
+**2026-12-31 最新：默认系统包已替换两仪 InputReader 和系统服务 JNI。** [AOSP InputReader 与自研 VirtualHub](../docs/2026-12-31-m5-inputreader.md) · [SDK 系统服务库、触摸与浏览器真机结果](../docs/2026-12-31-m5-platform-services.md) · [标准 ART 和平台 JNI](../docs/2026-12-31-m5-art-framework.md)。下一步集中同版 Framework、服务和资源，Java 层、部分 HAL 仍依赖样本。只写自家 `/data`，不改 loader，不编完整镜像。以下为历史记录。
 
 **2026-12-31：默认桌面已换掉定制 Bionic、网络客户端、HWUI 和 Vulkan loader。** [Google API 33 组件来源、真机结果与复跑](../docs/2026-12-31-m5-sdk33-runtime.md)。真机 HOME、HTTPS、显式旧后端和回退后默认重启通过，12 个路径实测校验。旧 DNS 回退会恢复旧 Bionic。下一步处理 Android 13 QPR3 的 libandroid_runtime 与相机 JNI 版本差异；Framework、ART 和部分 HAL 仍来自兼容镜像。只写自家 /data，不改 loader，不编完整镜像。
 

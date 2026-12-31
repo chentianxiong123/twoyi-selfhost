@@ -85,6 +85,20 @@ try:
             while not loaded.wait(0.25) and process.poll() is None and time.monotonic() < deadline:
                 pass
             if loaded.is_set():
+                # Wait until the full-page activation button has been composed, then
+                # send one host tap. No autofocus or direct guest View calls.
+                time.sleep(1)
+                viewport = re.fullmatch(r'viewport=(\d+),(\d+),(\d+),(\d+)\s*',
+                                        private('cat files/b-test/data/viewport.log'))
+                if not viewport:
+                    raise RuntimeError('Missing guest viewport')
+                x, y, width, height = map(int, viewport.groups())
+                windows = subprocess.check_output(adb + ['shell', 'dumpsys', 'window'], text=True)
+                if not any('mCurrentFocus=' in line and HOST + '/' in line and 'MainActivity' in line
+                           for line in windows.splitlines()):
+                    raise RuntimeError('Lost host focus before browser tap')
+                subprocess.run(adb + ['shell', 'input', 'tap', str(x + width // 2), str(y + height // 2)],
+                               check=True, timeout=10)
                 journal_live = private('cat files/b-test/data/presents.log')
                 zygote_live = private('cat files/b-test/data/8.log')
                 registered = set(re.findall(r'^role=[0-9]+ pid=([0-9]+) ', journal_live, re.M))
@@ -118,6 +132,9 @@ try:
     # Renderer callbacks are the authority for text, composition and target editor.
     assertions = {
         'instrumentation': 'PASS host InputConnection to guest WebView' in output and 'INSTRUMENTATION_CODE: -1' in output,
+        'touch': any(e['event'] == 'click' and e['focus'] == 'first' for e in events) and
+                 re.findall(r'^ContainerInput: seq=\d+ action=(\d+) .* accepted=(true|false)$', inputs, re.M)
+                 == [('1', 'true'), ('2', 'true')],
         'composing': any(e['first'] == 'nihao' and e['composing'] for e in events),
         'Chinese': any(e['first'] == '你好' for e in events),
         'emoji': any(e['first'] == '你好🙂' for e in events),
