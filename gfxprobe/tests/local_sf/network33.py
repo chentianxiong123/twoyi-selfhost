@@ -79,5 +79,5 @@ def adapt(reference, output, public):
             'manager_adaptation': 'self-written getBootElapsedTimeForDiagnostics(J)J for remaining UserController',
             'absent_lifecycles': sorted(startup33.OMITTED),
             'public_policy_api': 'QPR3 NetworkPolicyManagerInternal; generated self-written PolicyLocal adapter',
-            'remaining': 'sample AMS/ProcessList/ActiveServices and other unselected services; SystemUI/resources/HALs',
+            'remaining': 'UserController and other unselected services; SystemUI/resources/HALs',
             'backend': 'self-written guest-only Binder controls/policy; no netd, firewall, routing, VPN or quota enforcement'}

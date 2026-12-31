@@ -158,6 +158,17 @@ if args.home:
             'SystemServer: twoyi-guest/bringup-minimal:' in guest):
         raise SystemExit('Public SystemServer / self-written startup profile checkpoint failed')
     print('Public SystemServer: complete class family, platform core phases, own startup profile and network backends')
+    if ('ContainerProcess: public=qpr3 zygote=authenticated linux-uid=shared lmkd=absent app-zygote=absent home=public'
+            not in server.splitlines() or
+            '4 ContainerHome: process normal+isolated=2 identity=4 death=4 rebind=2 linux-shared=1 passed'
+            not in guest.splitlines() or 'Failed to connect to lmkd, retry' in guest or
+            'twoyi-guest/no-mount-namespace:' in guest):
+        raise SystemExit('Public AMS / process lifecycle checkpoint failed')
+    print('Public AMS: normal+isolated service identity, four deaths and two rebinds passed; no lmkd retry loop')
+    if ('4 ContainerHome: property writes=1000 readbacks=1000 absent-sockets=4000 threads=8 passed'
+            not in guest.splitlines() or 'socket/property check failed' in guest):
+        raise SystemExit('Concurrent guest property/socket checkpoint failed')
+    print('Guest socket translation: 1000 property writes/readbacks and 4000 absent socket connections across eight threads passed')
     if ('ContainerNetwork: management backend=absent host-controls=0 methods=55' not in server.splitlines() or
             'ContainerNetwork: vpn backend=absent host-controls=0 methods=25' not in server.splitlines() or
             '4 ContainerHome: network controls capabilities=3 unauthorized=6 malformed=1 cleartext-default=1 unsupported=1 passed' not in guest.splitlines() or

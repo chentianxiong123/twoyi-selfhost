@@ -174,6 +174,8 @@ def check_staged(adb, host, legacy_dns=False):
     paths['files/b-test/system/etc/container/services33.json'] = digest(services33.OUT / 'sources.json')
     paths['files/b-test/data/bootstrap.jar'] = digest(
         Path(__file__).resolve().parents[2] / 'out/local/server/bootstrap.jar')
+    paths['files/b-test/system/app/ContainerHome/ContainerHome.apk'] = digest(
+        Path(__file__).resolve().parents[2] / 'out/local/home.apk')
     for path in (connectivity33.FRAMEWORK, connectivity33.SERVICE):
         paths['files/b-test/' + path] = digest(connectivity33.OUT / Path(path).name)
     paths['files/b-test/system/etc/container/connectivity33.json'] = digest(connectivity33.OUT / 'sources.json')

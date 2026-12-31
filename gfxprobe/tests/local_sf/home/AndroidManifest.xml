@@ -34,5 +34,10 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <service android:name=".ProcessCheckService" android:exported="false"
+                android:process=":processcheck" />
+        <service android:name=".IsolatedCheckService" android:exported="false"
+                android:process=":isolatedcheck" android:isolatedProcess="true"
+                android:useAppZygote="true" />
     </application>
 </manifest>

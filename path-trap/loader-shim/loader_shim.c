@@ -94,6 +94,26 @@ static inline long raw6(long n, long a, long b, long c, long d, long e, long f) 
     return x0;
 }
 
+/* A distinct syscall site lets the socket filter recognize handler calls
+ * without a process-global sockaddr sentinel. Address storage must belong to
+ * this signal invocation: ART threads connect to different services at once.
+ * A lock held across a blocking connect could deadlock another guest thread. */
+extern const char shim_socket_resume[] __attribute__((visibility("hidden")));
+__attribute__((naked, noinline)) static long raw_socket(
+        long n __attribute__((unused)), long fd __attribute__((unused)),
+        const void *addr __attribute__((unused)), long len __attribute__((unused))) {
+    __asm__ volatile(
+        "mov x8, x0\n"
+        "mov x0, x1\n"
+        "mov x1, x2\n"
+        "mov x2, x3\n"
+        "svc #0\n"
+        ".global shim_socket_resume\n"
+        ".hidden shim_socket_resume\n"
+        "shim_socket_resume:\n"
+        "ret\n");
+}
+
 static size_t sl_strnlen(const char *s, size_t max) {
     size_t n = 0;
     while (n < max && s[n]) n++;
@@ -422,7 +442,6 @@ static void property_metadata(struct stat *st) {
 /* Translated xattr path. The filter only skips the trap when arg0 is exactly
    this pointer, so the shim's own call cannot re-enter the handler. */
 static char shim_xattr_path[PATH_MAX];
-static unsigned char shim_sockaddr_buf[4096] __attribute__((aligned(8)));
 
 static char guest_exe_path[PATH_MAX];
 static char guest_cmdline[4096];
@@ -1401,14 +1420,16 @@ getcwd_done:
                    (long)uc->uc_mcontext.regs[1],
                    (long)uc->uc_mcontext.regs[2], 0, 0, 0);
     } else if (nr == SYS_bind || nr == SYS_connect) {
+        unsigned char address[4097] __attribute__((aligned(8)));
         int fd = (int)uc->uc_mcontext.regs[0];
         const unsigned char *addr = (const unsigned char *)uc->uc_mcontext.regs[1];
         size_t alen = (size_t)uc->uc_mcontext.regs[2];
-        if (!addr || alen < 2 || alen > sizeof(shim_sockaddr_buf)) {
+        if (!addr || alen < 2 || alen >= sizeof(address)) {
             ret = -EINVAL;
         } else {
-            sl_memcpy(shim_sockaddr_buf, addr, alen);
-            struct sockaddr_un *su = (struct sockaddr_un *)shim_sockaddr_buf;
+            sl_memcpy(address, addr, alen);
+            address[alen] = 0;
+            struct sockaddr_un *su = (struct sockaddr_un *)address;
             size_t send_len = alen;
             if (su->sun_family == AF_UNIX && su->sun_path[0] != 0) {
                 rc = resolve_path(su->sun_path, rel, sizeof(rel), &mode);
@@ -1420,11 +1441,11 @@ getcwd_done:
                     else {
                         sl_memcpy(su->sun_path, full, (size_t)pn + 1);
                         send_len = offsetof(struct sockaddr_un, sun_path) + (size_t)pn + 1;
-                        ret = raw6(nr, fd, (long)shim_sockaddr_buf, send_len, 0, 0, 0);
+                        ret = raw_socket(nr, fd, address, (long)send_len);
                     }
                 }
             } else {
-                ret = raw6(nr, fd, (long)shim_sockaddr_buf, send_len, 0, 0, 0);
+                ret = raw_socket(nr, fd, address, (long)send_len);
             }
         }
     } else {
@@ -1500,6 +1521,17 @@ static void sigsegv_handler(int signo, siginfo_t *info, void *opaque) {
     BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)(uintptr_t)(addr), 0, 1), \
     F_RET_ALLOW, \
     F_RET_TRAP
+/* AArch64 seccomp observes the instruction after svc. Match the complete
+ * 64-bit address and only these two syscall numbers; all guest sites trap. */
+#define F_SOCKET(nr) \
+    F_LD_NR, \
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (nr), 0, 6), \
+    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, instruction_pointer) + 4), \
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)((uintptr_t)shim_socket_resume >> 32), 0, 3), \
+    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, instruction_pointer)), \
+    BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (uint32_t)(uintptr_t)shim_socket_resume, 0, 1), \
+    F_RET_ALLOW, \
+    F_RET_TRAP
 
 static void install_trap(void) {
     /* Diagnostic SEGV capture must be armed first: if the crash happens before
@@ -1565,8 +1597,8 @@ static void install_trap(void) {
         F_ANY(SYS_chdir),
         F_ANY(SYS_getcwd),
         F_ANY(SYS_accept),
-        F_SENTINEL(SYS_bind, 1, shim_sockaddr_buf),
-        F_SENTINEL(SYS_connect, 1, shim_sockaddr_buf),
+        F_SOCKET(SYS_bind),
+        F_SOCKET(SYS_connect),
         /* clone: trap only CLONE_VM without CLONE_THREAD (vfork/posix_spawn) */
         F_LD_NR,
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone, 0, 4),
