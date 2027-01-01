@@ -79,6 +79,24 @@ def prepare(source, out):
     if (rv < 0) { tawc_close((int)sock); return rv; }
 ''' + client[end:]
     client = client[:client.index('\nvoid tawcroot_binder_register(void)')] + '\n'
+    client = replace(client, '\tuint8_t *alias;       /* our RW view of the buffer */',
+                     '\tuint8_t *alias;       /* our RW view of the buffer */\n'
+                     '\tstruct ac_fda_fd *fda; /* transaction-owned FDA descriptors */')
+    client = replace(client, '/* ---- open --------------------------------------------------------------- */',
+                     '#include "fda_lifetime.h"\n\n'
+                     '/* ---- open --------------------------------------------------------------- */')
+    client = replace(client, '\tif (s->alias) tawc_munmap(s->alias, BW_BUFFER_SIZE);',
+                     '\tac_fda_clear_locked(s);\n\tif (s->alias) tawc_munmap(s->alias, BW_BUFFER_SIZE);')
+    client = replace(client, '\tlong rv = round_trip(t, nsend, &nfds, uc);\n\tif (rv) return rv;',
+                     '\tstruct ac_fda_fd *taken = ac_fda_take(s, bc, rq->write_size);\n'
+                     '\tlong rv = round_trip(t, nsend, &nfds, uc);\n'
+                     '\tconst struct bw_response *done = (const void *)(stage + BW_STAGE_REQ);\n'
+                     '\tac_fda_finish(s, taken, rv ? 0 : done->write_consumed);\n'
+                     '\tif (rv) return rv;')
+    client = replace(client, '\tfor (uint32_t i = 0; i < r->nfixups && i < BW_MAX_FDS; i++) {',
+                     '\tlong ownership = ac_fda_install(s, fx, r->nfixups, fds, nfds);\n'
+                     '\tif (ownership) return ownership;\n'
+                     '\tfor (uint32_t i = 0; i < r->nfixups && i < BW_MAX_FDS; i++) {')
     (out / 'client.inc').write_text(client)
     broker = (cache / 'binderd/binderd.c').read_text()
     broker = replace(broker, '#include "binder_wire.h"', '#include "binder_wire.h"\n#include "broker_hooks.h"')
@@ -100,6 +118,23 @@ def prepare(source, out):
     broker = replace(broker, 'if (rq.total > BW_STAGE_REQ || rq.write_size > rq.total - sizeof rq) {',
                      'if (rq.total < sizeof rq || rq.total > BW_STAGE_REQ || rq.write_size > rq.total - sizeof rq) {')
     broker = replace(broker, '\tif (rf) fclose(rf);', '\tif (rf) fclose(rf);\n\tac_broker_ready();')
+    broker = replace(broker, '\tuint64_t fd_off[BW_MAX_FDS];',
+                     '\tuint64_t fd_off[BW_MAX_FDS];\n\tuint32_t fd_fda[BW_MAX_FDS];')
+    broker = replace(broker, '\tbool delivered;             /* user may BC_FREE_BUFFER it */',
+                     '\tbool delivered;             /* user may BC_FREE_BUFFER it */\n'
+                     '\tbool fda;                   /* free must return for deferred FD close */')
+    broker = replace(broker, '\t\t\t\tt->fds[t->nfds] = fd;\n'
+                     '\t\t\t\tt->fd_off[t->nfds++] = slots[fa.parent].off + fa.parent_offset + k * 4;',
+                     '\t\t\t\tt->fds[t->nfds] = fd;\n'
+                     '\t\t\t\tb->fda = true;\n'
+                     '\t\t\t\tt->fd_fda[t->nfds] = (uint32_t)(b->off + 1);\n'
+                     '\t\t\t\tt->fd_off[t->nfds++] = slots[fa.parent].off + fa.parent_offset + k * 4;')
+    broker = replace(broker, '\t\to->fixups[o->nfds].fd_index = (uint32_t)o->nfds;',
+                     '\t\to->fixups[o->nfds].fd_index = (uint32_t)o->nfds;\n'
+                     '\t\to->fixups[o->nfds].pad = t->fd_fda[i];')
+    broker = replace(broker, '\trelease_buffer(p, b, (size_t)-1);\n\tfree_buffer(p, b);',
+                     '\tif (b->fda) th->need_return = true;\n'
+                     '\trelease_buffer(p, b, (size_t)-1);\n\tfree_buffer(p, b);')
     (out / 'broker.c').write_text(broker)
 
 def main():

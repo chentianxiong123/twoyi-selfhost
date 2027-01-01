@@ -4,7 +4,7 @@
 
 ## 1. 接手与当前状态
 
-最新进展：[启动优化真机验证](2027-01-01-m5-core-boot-image-phone.md)。普通应用域实载5个公开核心镜像，fork子进程清理继承宿主ART映射；重复启动复用785条目、ZIP内容只写131430B，离屏准备274ms。HOME/网页DOM回归通过；前台重复弹窗触发32槽窗口池耗尽和EGL_BAD_ALLOC，整轮交互未过。候选尚未默认启用，保留-Xint，下一优先窗口/lease回收，Binder/ColorFade仍未修。
+最新进展：[HIDL FD 生命周期与窗口耗尽修复](2027-01-01-m5-binder-fda-lifetime.md)。补齐公开 Binder 后端 FDA 随事务释放自动关闭的语义，保持32槽/64MiB限制；完整真机 Fossify HWUI、重复弹窗、Settings、SQLite 7+8=15、返回桌面和18进程退出回收通过，窗口峰值16槽。本轮无宿主APK重装，系统ZIP两次仅上传约317KiB差量。核心启动镜像保持显式候选、-Xint；下一主攻renderer Binder -14与闲置ColorFade。
 
 最新：[公开WebView更新服务](2027-01-01-m5-public-webview.md)。13类/103方法原样替换，删除延迟RELRO定制，旧兼容位读取类5→4。真实HOME离屏本地JS/中文和HTTPS正文检查通过，60秒103帧/5706命令，119路径及既有服务判据通过；外层采集返回1原因未定，同轮全部后置判据只读复核退出0。DNS响应改为独立15秒总预算，延迟/分片超时回归通过。下一主攻renderer Binder `-14`（最终日志仍可见）及熄屏ColorFade；provider仍来自兼容样本，可见浏览器尚需另验。
 

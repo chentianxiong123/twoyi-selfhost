@@ -28,6 +28,17 @@ Linux UID。HIDL 保留经校验的同应用 Linux UID，发布还须匹配启�
 通过 `RTLD_NEXT` 使用原入口。新模式失败不静默回退。
 [真机检查和 ABI 边界](../../docs/2026-12-31-m5-platform-binder.md)。
 
+## FDA 生命周期修复（2027-01-01）
+
+[窗口耗尽修复与真机结果](../../docs/2027-01-01-m5-binder-fda-lifetime.md)：HIDL
+PTR+FDA 的借用 FD 随 BC_FREE_BUFFER 自动关闭，消费者 clone 和普通 Binder FD
+继续由各自所有者持有。fda_lifetime.h 按实际收到的 FD 记账，处理部分消费及多线程
+复用事务地址；broker 在 FDA 释放后确保空闲读返回。该改动使用私有 fixup 的 pad
+传递 buffer-offset+1，broker 和客户端必须同步更新，两份系统/厂商库不得混版。
+32槽/64MiB 窗口限制不变，完整 Fossify HWUI、弹窗、Settings、SQLite计算、返回及
+18个客体进程回收已通过。本机测试不再手动关闭借用 FDA 来掩盖泄漏，改为验证
+96次自动关闭、独立 clone 保留、普通 FD 保留，以及无待处理工作的 free+read。
+
 ## 在 gfxprobe 目录构建
 
 ```sh

@@ -191,7 +191,8 @@ try:
         stable_content(initial_content)
         tap(452, 40)
         stable_content(menu_content)
-        tap(318, 99)
+        # Tap the actual first row, below the popup's rounded top padding.
+        tap(318, 130)
         wait_for(lambda log: 'Displayed org.fossify.math/.activities.SettingsActivity' in private('guest.log'),
                  30, 'real Fossify SettingsActivity')
         settings = stable_hash()
@@ -200,14 +201,18 @@ try:
         check(settings_content not in (initial_content, menu_content), 'Settings did not replace app content')
         back()
         stable_content(initial_content)
-        for point in [(60,455), (420,650), (180,455), (420,755)]:
+        # Current SystemUI insets place '=' above the guest navigation bar;
+        # the old y=755 hit RECENTS instead of the calculator key.
+        for point in [(60,435), (420,615), (180,435), (420,705)]:
             tap(*point)
         result = stable_hash(None if args.hwui else '5e92cc88d5f18901')
         check(result != initial, 'Calculation did not change the actual display')
         screenshot('fossify-15')
         for name in ('calculator.db', 'calculator.db-wal'):
-            data = subprocess.check_output(command + ['exec-out', 'run-as', HOST, 'cat',
+            data = subprocess.check_output(command + ['shell', '-T', 'run-as', HOST, 'cat',
                 'files/b-test/data/user/0/org.fossify.math/databases/' + name], timeout=15)
+            if name == 'calculator.db':
+                check(data.startswith(b'SQLite format 3\0'), 'Missing or invalid real calculator database')
             (saved / name).write_bytes(data)
         with sqlite3.connect(saved / 'calculator.db') as database:
             calculations = database.execute('SELECT formula, result FROM history ORDER BY id').fetchall()

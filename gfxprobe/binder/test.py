@@ -12,6 +12,11 @@ parser.add_argument('--sanitize', action='store_true')
 parser.add_argument('--hidl', action='store_true')
 args = parser.parse_args()
 OUT = HERE.parent / ('out/binder/host-asan' if args.sanitize else 'out/binder/host')
+subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-pthread',
+                '-I' + str(HERE), '-I' + str(HERE.parent / 'out/binder/generated'),
+                str(HERE / 'fda_lifetime_test.c'), '-o', str(OUT / 'fda-lifetime-test')] +
+               (['-fsanitize=address,undefined', '-fno-sanitize-recover=all'] if args.sanitize else []), check=True)
+subprocess.run([str(OUT / 'fda-lifetime-test')], check=True)
 subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-include', 'stddef.h',
                 str(HERE / 'transport_test.c'), '-L' + str(OUT), '-lcontainer_binder',
                 '-Wl,-rpath,' + str(OUT), '-o', str(OUT / 'transport-test')] +

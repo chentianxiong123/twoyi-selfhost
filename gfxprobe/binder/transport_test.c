@@ -30,6 +30,7 @@ static unsigned char outgoing[8192];
 static size_t used;
 static int server, received, died;
 static uint32_t handle;
+static int fda_borrowed = -1, fda_retained = -1, ordinary_received = -1;
 static const uint64_t nonce = 0x4f83b2ce97a10342ULL;
 static struct { uint64_t value; struct binder_fd_object fd; struct flat_binder_object node; } payload;
 
@@ -72,6 +73,7 @@ static void step(void) {
             command(cmd == BR_INCREFS ? BC_INCREFS_DONE : BC_ACQUIRE_DONE, &pc);
         } else if (cmd == BR_TRANSACTION || cmd == BR_REPLY || cmd == BR_TRANSACTION_SEC_CTX) {
             struct binder_transaction_data tr; memcpy(&tr, bytes + at, sizeof(tr));
+            int freed = 0;
             CHECK(tr.sender_euid == expected_uid);
             if (server && tr.code == 3) { CHECK(tr.flags & TF_ONE_WAY); _exit(0); }
             if (server) {
@@ -87,7 +89,7 @@ static void step(void) {
                     binder_size_t offsets[] = {offsetof(__typeof__(payload), fd), offsetof(__typeof__(payload), node)};
                     transaction(BC_REPLY, 0, 0, TF_ACCEPT_FDS, &payload, sizeof(payload), offsets, 2);
                     flush(); // offsets and the returned fd must remain valid until consumed
-                    CHECK(!close(payload.fd.fd));
+                    ordinary_received = payload.fd.fd;
                 } else if (tr.code == 4) {
                     struct { struct binder_buffer_object ptr; struct binder_fd_array_object fds; } sg;
                     CHECK(tr.data_size == sizeof(sg));
@@ -96,7 +98,20 @@ static void step(void) {
                     CHECK(sg.fds.hdr.type == BINDER_TYPE_FDA && sg.fds.num_fds == 1);
                     int incoming; memcpy(&incoming, (void *)(uintptr_t)sg.ptr.buffer, 4);
                     uint64_t actual = 0; CHECK(pread(incoming, &actual, 8, 0) == 8 && actual == nonce);
-                    close(incoming);
+                    fda_borrowed = incoming;
+                    fda_retained = fcntl(incoming, F_DUPFD_CLOEXEC, 0);
+                    CHECK(fda_retained >= 0);
+                    // No reply/work is pending. FDA free+read must return so
+                    // the client can finish the deferred close, as Binder does.
+                    binder_uintptr_t ptr = tr.data.ptr.buffer;
+                    command(BC_FREE_BUFFER, &ptr);
+                    unsigned char nothing[128];
+                    struct binder_write_read idle = {.write_size=used, .write_buffer=(uintptr_t)outgoing,
+                        .read_size=sizeof(nothing), .read_buffer=(uintptr_t)nothing};
+                    CHECK(!virtual_binder_ioctl(fd, BINDER_WRITE_READ, &idle));
+                    CHECK(idle.write_consumed == used && idle.read_consumed >= 4);
+                    used = 0; freed = 1;
+                    CHECK(fcntl(incoming, F_GETFD) == -1 && errno == EBADF);
                     payload.value = nonce + 3;
                     transaction(BC_REPLY, 0, 0, 0, &payload.value, 8, NULL, 0);
                 } else {
@@ -120,7 +135,7 @@ static void step(void) {
                 }
                 received++;
             }
-            binder_uintptr_t ptr = tr.data.ptr.buffer; command(BC_FREE_BUFFER, &ptr);
+            if (!freed) { binder_uintptr_t ptr = tr.data.ptr.buffer; command(BC_FREE_BUFFER, &ptr); }
         } else if (cmd == BR_DEAD_BINDER) {
             binder_uintptr_t cookie; memcpy(&cookie, bytes + at, sizeof(cookie));
             CHECK(cookie == 0xaabbccdd); command(BC_DEAD_BINDER_DONE, &cookie); died++;
@@ -157,7 +172,22 @@ int main(int argc, char **argv) {
         CHECK(!virtual_binder_ioctl(fd, BINDER_SET_CONTEXT_MGR_EXT, &context));
         flush();
         puts("READY"); fflush(stdout);
-        for (;;) { step(); if (used) flush(); }
+        for (;;) {
+            step();
+            if (used) flush();
+            if (fda_borrowed >= 0) {
+                CHECK(fcntl(fda_borrowed, F_GETFD) == -1 && errno == EBADF);
+                uint64_t actual = 0;
+                CHECK(pread(fda_retained, &actual, 8, 0) == 8 && actual == nonce);
+                CHECK(!close(fda_retained));
+                fda_borrowed = fda_retained = -1;
+            }
+            if (ordinary_received >= 0) {
+                CHECK(fcntl(ordinary_received, F_GETFD) >= 0);
+                CHECK(!close(ordinary_received));
+                ordinary_received = -1;
+            }
+        }
     }
     int mem = memfd_create("binder-test", MFD_CLOEXEC); CHECK(mem >= 0);
     CHECK(write(mem, &nonce, 8) == 8);
@@ -178,8 +208,10 @@ int main(int argc, char **argv) {
     struct binder_transaction_data_sg tsg = { .transaction_data = {.target.handle = handle,
         .code = 4, .flags = TF_ACCEPT_FDS, .data_size = sizeof(sg), .offsets_size = sizeof(sg_offsets),
         .data.ptr = {(uintptr_t)&sg, (uintptr_t)sg_offsets}}, .buffers_size = 8 };
-    command(BC_TRANSACTION_SG, &tsg);
-    while (received < 3) step();
+    for (unsigned i = 0; i < 96; ++i) {
+        command(BC_TRANSACTION_SG, &tsg);
+        while (received < 3 + (int)i) step();
+    }
     struct binder_handle_cookie death = {.handle = handle, .cookie = 0xaabbccdd};
     command(BC_REQUEST_DEATH_NOTIFICATION, &death);
     transaction(BC_TRANSACTION, handle, 3, TF_ONE_WAY, NULL, 0, NULL, 0);
@@ -187,6 +219,6 @@ int main(int argc, char **argv) {
     flush();
     close(mem);
     close(fd);
-    puts("PASS sender UID / sync reply / bidirectional FD / binder-to-handle / remote node call / HIDL PTR+FDA / oneway / death / EFAULT");
+    puts("PASS sender UID / sync reply / caller-owned FD / binder-to-handle / remote node call / 96 HIDL FDA frees with live clone / oneway / death / EFAULT");
     return 0;
 }

@@ -1,5 +1,7 @@
 # 核心启动镜像真机接入与运行文件复用
 
+> 后续：[FDA 生命周期修复](2027-01-01-m5-binder-fda-lifetime.md)已解除本页末尾的窗口池耗尽，完整前台HWUI交互与退出回收通过，仍保持32槽/64MiB限制。本页保留启动优化当轮的失败与测量记录。
+
 接续[电脑候选](2027-01-01-m5-core-boot-image.md)和[文件复用](2027-01-01-m5-runtime-reuse.md)。本轮已在 marble / Android 13 普通应用域运行，宿主包名 io.androidcontainer.localsf，Linux UID 10227。只覆盖更新宿主 APK，未卸载或清应用数据；所有实验均使用 files/b-test，正式 files/b 未启动、未清理。没有使用 su、Debian、虚拟机或修改宿主系统分区、设置及其他应用。
 
 ## 真机阻点和修复

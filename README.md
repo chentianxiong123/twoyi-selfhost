@@ -8,7 +8,7 @@
 
 # twoyi-selfhost
 
-最新进展：[启动优化真机验证](docs/2027-01-01-m5-core-boot-image-phone.md)。旧目录接管/重复启动复用769/785条运行文件，ZIP内容只写约128KiB；核心候选准备274ms，SystemServer/Zygote实载5个公开核心镜像，修复fork继承宿主ART映射导致的地址冲突。离屏HOME/WebView本地JS/中文与HTTPS通过；前台重复弹窗暴露32槽窗口池耗尽/EGL_BAD_ALLOC，完整交互回归未过。核心镜像仍为显式候选、保留-Xint；下一优先窗口/lease回收，Binder -14与ColorFade未修。
+最新进展：[HIDL FD 生命周期与窗口耗尽修复](docs/2027-01-01-m5-binder-fda-lifetime.md)。补齐公开 Binder 后端 FDA 随事务释放自动关闭的语义，保持32槽/64MiB限制；完整真机 Fossify HWUI、重复弹窗、Settings、SQLite 7+8=15、返回桌面和18进程退出回收通过，窗口峰值16槽。本轮无宿主APK重装，系统ZIP两次仅上传约317KiB差量。核心启动镜像保持显式候选、-Xint；下一主攻renderer Binder -14与闲置ColorFade。
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
