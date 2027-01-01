@@ -17,6 +17,8 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('serial')
 parser.add_argument('--install', action='store_true', help='full update of container.apk; retain data')
 parser.add_argument('--staged', action='store_true', help='reuse the private system ZIP')
+parser.add_argument('--archive', type=Path, default=OUT / 'local-system.zip',
+                    help='system ZIP to stage, unless --staged (default: out/local-system.zip)')
 parser.add_argument('--fossify', action='store_true', help='install and exercise unmodified Fossify Calculator 1.4.0')
 parser.add_argument('--hwui', action='store_true', help='exercise the public GLES codec with the real Fossify HWUI renderer')
 args = parser.parse_args()
@@ -75,12 +77,34 @@ def stable_hash(expected=None):
     return wait_for(settled, 25, 'settled image ' + str(expected))
 
 
-def screenshot(name):
+def viewport_image():
     check(focused(), 'Host runner lost focus before screenshot')
     raw = subprocess.check_output(command + ['exec-out', 'screencap', '-p'], timeout=15)
     crop = Image.open(io.BytesIO(raw)).crop((left, top, left + width, top + height)).convert('RGB')
     check(crop.convert('L').getextrema()[1] > 40, 'Empty screen viewport')
+    return crop
+
+
+def screenshot(name):
+    crop = viewport_image()
     crop.save(saved / (name + '.webp'), lossless=True)
+    return crop
+
+
+def content_hash(crop):
+    # The real SystemUI clock can roll over while a popup is open. Compare
+    # every app/navigation pixel, excluding only the 24dp guest status bar.
+    body = crop.crop((0, round(crop.height * 24 / 800), crop.width, crop.height))
+    return hashlib.sha256(body.tobytes()).hexdigest()
+
+
+def stable_content(expected):
+    def settled(journal):
+        if not image_hash(journal) or content_hash(viewport_image()) != expected:
+            return False
+        time.sleep(.6)
+        return expected if content_hash(viewport_image()) == expected else False
+    return wait_for(settled, 25, 'restored app content ' + expected)
 
 
 sent_inputs = 0
@@ -113,13 +137,20 @@ try:
         print(adb('install', '--no-incremental', '-r', str(OUT / 'local/container.apk')).strip(), flush=True)
     if args.fossify:
         apk = OUT / 'local/fossify.apk'
-        check(hashlib.sha256(apk.read_bytes()).hexdigest() ==
+        digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+        check(digest ==
               '7c5443c22d6d62c67dfe80df33ea9161ff0fa440f92590bcb45d7008b57613ed', 'Unexpected Fossify APK')
-        with apk.open('rb') as stream:
-            adb('shell', '-T', f'run-as {HOST} sh -c \"umask 077 && mkdir -p files/apps && '
-                'cat > files/import.tmp && mv files/import.tmp files/apps/org.fossify.math.apk\"', stdin=stream)
+        current = adb('shell', f'run-as {HOST} sh -c "'
+                      'if test -f files/apps/org.fossify.math.apk; then sha256sum files/apps/org.fossify.math.apk; fi"')
+        unchanged = current.split()[:1] == [digest]
+        if unchanged:
+            print('Fossify APK unchanged; reused private import (0 upload bytes)', flush=True)
+        else:
+            with apk.open('rb') as stream:
+                adb('shell', '-T', f'run-as {HOST} sh -c \"umask 077 && mkdir -p files/apps && '
+                    'cat > files/import.tmp && mv files/import.tmp files/apps/org.fossify.math.apk\"', stdin=stream)
     if not args.staged:
-        stage_system(adb, HOST, OUT / 'local-system.zip')
+        stage_system(adb, HOST, args.archive)
     adb('shell', 'am', 'force-stop', HOST)
     adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
     adb('shell', f'run-as {HOST} rm -f files/b-test/data/presents.log')
@@ -135,7 +166,7 @@ try:
     left, top, width, height = map(int, viewport.groups())
     check(top > 200 and width * 5 == height * 3, 'This exit-button test requires the marble portrait layout')
     home = stable_hash()
-    screenshot('home')
+    home_content = content_hash(screenshot('home'))
     if args.fossify:
         imports = private('imports.log')
         check(re.search(r'^package=org.fossify.math session=\d+ status=0 ', imports, re.M), 'No successful real install')
@@ -150,23 +181,25 @@ try:
         wait_for(lambda log: 'Displayed org.fossify.math/.activities.MainActivity' in private('guest.log')
                  and image_hash(log) != home, 60, 'real Fossify MainActivity')
         initial = stable_hash()
-        screenshot('fossify-main')
+        initial_content = content_hash(screenshot('fossify-main'))
         tap(452, 40)
         menu = stable_hash()
         check(menu != initial, 'Popup did not change the actual display')
-        screenshot('fossify-menu')
+        menu_content = content_hash(screenshot('fossify-menu'))
+        check(menu_content != initial_content, 'Popup did not change app content')
         back()
-        stable_hash(initial)
+        stable_content(initial_content)
         tap(452, 40)
-        stable_hash(menu)
+        stable_content(menu_content)
         tap(318, 99)
         wait_for(lambda log: 'Displayed org.fossify.math/.activities.SettingsActivity' in private('guest.log'),
                  30, 'real Fossify SettingsActivity')
         settings = stable_hash()
         check(settings not in (initial, menu), 'Settings did not replace MainActivity')
-        screenshot('fossify-settings')
+        settings_content = content_hash(screenshot('fossify-settings'))
+        check(settings_content not in (initial_content, menu_content), 'Settings did not replace app content')
         back()
-        stable_hash(initial)
+        stable_content(initial_content)
         for point in [(60,455), (420,650), (180,455), (420,755)]:
             tap(*point)
         result = stable_hash(None if args.hwui else '5e92cc88d5f18901')
@@ -221,7 +254,10 @@ try:
     print('domain:', *parent[:3], 'guest processes:', len(pids), flush=True)
     print('HOME / 7 + 8 = 15:', home, result, flush=True)
     back()
-    stable_hash(home)
+    if args.fossify:
+        stable_content(home_content)
+    else:
+        stable_hash(home)
     screenshot('returned-home')
     inputs = private('5.log')
     events = re.findall(r'^ContainerInput: seq=(\d+) .* accepted=(true|false)$', inputs, re.M)
@@ -234,7 +270,13 @@ try:
     print(private('presents.log').splitlines()[-1], flush=True)
     success = True
 finally:
-    for name in ('presents', 'guest', '0', '2', '3', '5', '6', '7', '8', 'viewport', 'imports', 'boot-failure'):
+    if not success and all(name in globals() for name in ('left', 'top', 'width', 'height')):
+        try:
+            if focused():
+                screenshot('failure')
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            pass
+    for name in ('presents', 'guest', '0', '1', '2', '3', '4', '5', '6', '7', '8', 'viewport', 'imports', 'boot-failure', 'runtime-prepare'):
         try:
             (saved / (name + '.log')).write_text(private(name + '.log'))
         except (OSError, subprocess.SubprocessError):

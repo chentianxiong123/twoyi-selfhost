@@ -15,6 +15,10 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('serial')
 parser.add_argument('--install', action='store_true', help='full install of container.apk before staging')
 parser.add_argument('--staged', action='store_true', help='reuse the private system archive')
+parser.add_argument('--archive', type=Path, default=OUT / 'local-system.zip',
+                    help='system ZIP to stage, unless --staged (default: out/local-system.zip)')
+parser.add_argument('--core-boot-image', action='store_true',
+                    help='require all five guest core ART images in both live VM maps; reject imageless fallback')
 parser.add_argument('--window', action='store_true', help='also require WMS initialization and a display-size transaction')
 parser.add_argument('--permission', action='store_true', help='also require a real app-domain PermissionController child, phases 550/600 and persisted permissions/role')
 parser.add_argument('--location', action='store_true', help='also require real location providers and time-zone detector; implies --permission')
@@ -53,7 +57,7 @@ instruments = adb('shell', 'pm', 'list', 'instrumentation', HOST)
 if not any(HOST + '/' + prefix + '.SystemBoot' in instruments for prefix in ('', HOST)):
     raise SystemExit('SystemBoot unavailable; install the current container.apk with --install')
 if not args.staged:
-    stage_system(adb, HOST, OUT / 'local-system.zip')
+    stage_system(adb, HOST, args.archive)
 
 # am instrument restarts the target process. Reject stale evidence even if
 # instrumentation fails before GuestSession has replaced its scratch tree.
@@ -61,12 +65,16 @@ private('test -r files/local-system.zip && rm -f files/b-test/data/presents.log'
 verified = False
 permission_pid = None
 home_pid = None
+core_images = {}
+expected_images = {'boot' + name + '.art' for name in
+                   ('', '-core-libart', '-okhttp', '-bouncycastle', '-apache-xml')}
 with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'seconds', str(args.seconds), HOST + '/.SystemBoot'],
                       stdout=subprocess.PIPE, text=True) as run:
     deadline = time.monotonic() + args.seconds + 60
     try:
         while run.poll() is None and not (verified and (not args.permission or permission_pid) and
-                                         (not args.home or home_pid)) and time.monotonic() < deadline:
+                                         (not args.home or home_pid) and
+                                         (not args.core_boot_image or len(core_images) == 2)) and time.monotonic() < deadline:
             time.sleep(1)
             journal = private('cat files/b-test/data/presents.log 2>/dev/null || true')
             peers = dict(re.findall(r'^role=(\d+) pid=(\d+) ', journal, re.M))
@@ -87,6 +95,18 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
                                 (' files/b-test/data/check-webview' if args.webview else '') +
                                 (' files/b-test/data/check-network-recovery' if args.network_recovery else ''))
                     print('domain:', *parent[:3], 'guest pids:', *peers.values(), flush=True)
+                if args.core_boot_image:
+                    for role in ('5', '8'):
+                        if role in core_images:
+                            continue
+                        maps = private('cat /proc/' + peers[role] + '/maps 2>/dev/null || true')
+                        # Inherited host .art mappings and anonymous host image
+                        # names must never count as the guest's new images.
+                        images = set(re.findall(r'/files/b-test/system/framework/arm64/(boot[^/\s]*[.]art)$', maps, re.M))
+                        if images == expected_images:
+                            core_images[role] = images
+                            print('Core boot images: role=' + role + ' pid=' + peers[role] +
+                                  ' files=' + ','.join(sorted(images)), flush=True)
                 if args.permission:
                     zygote = private('cat files/b-test/data/8.log 2>/dev/null || true')
                     request = re.search(r'^GuestZygote: fork request uid=(\d+) gid=\d+ name=com.android.permissioncontroller ', zygote, re.M)
@@ -131,6 +151,7 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
         if run.poll() is None:
             run.kill()
 print(result.strip())
+print(private('cat files/b-test/data/runtime-prepare.log 2>/dev/null || true').strip())
 journal = private('cat files/b-test/data/presents.log 2>/dev/null || true')
 if not journal:
     raise SystemExit('No fresh run journal')
@@ -153,6 +174,10 @@ identity = re.search(r'^Bootstrap: Linux uid=(\d+) guest server uid=1000 local B
 if identity:
     print(identity.group())
 guest = private('cat files/b-test/data/guest.log')
+if args.core_boot_image and (len(core_images) != 2 or
+        "Using dalvik.vm.boot-image: '-Ximage:/system/framework/boot.art'" not in guest or
+        re.search(r'Could not create image space|fall back to imageless|Failed to mmap at expected address', guest)):
+    raise SystemExit('Core boot image checkpoint failed: actual guest mappings or no-fallback requirement missing')
 zygote = logs['8.log'] if args.home else private('cat files/b-test/data/8.log 2>/dev/null || true')
 if args.home:
     if ('ContainerStartup: public=qpr3 profile=app-data-v1 core-phases=public location=enabled host-controls=0'

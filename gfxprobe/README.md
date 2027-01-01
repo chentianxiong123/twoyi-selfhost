@@ -1,6 +1,6 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2027-01-01 最新：公开ART核心启动镜像候选已通过电脑运行检查，未上机。** [实现、产物与复现](../docs/2027-01-01-m5-core-boot-image.md)。只取匹配当前ART及前五个核心JAR的15个SDK启动文件，约5.75MiB；普通VM/Zygote均实载5个art映射，线程、异常和反射通过。保留-Xint、关闭JIT，不导入framework镜像扩展。pack.py --system --core-boot-image --output生成独立候选out/art-startup/local-system.zip；默认包与手机未改。结合下述文件复用，候选重复准备复用785条目，正常只写128KiB属性区。尚无真机提速结论，Binder/ColorFade仍未修。以下为此前记录。
+**2027-01-01 最新：[核心启动镜像与运行复用已上机](../docs/2027-01-01-m5-core-boot-image-phone.md)。** 修复fork继承宿主ART低地址映射导致的镜像回退，两份客体VM实际加载5个core art；重复启动复用785条目、仅写131430B，离屏prepare274ms、Framework8467ms（单次，不是点击总耗时）。HOME/WebView本地JS/中文与HTTPS通过；前台重复弹窗触发32槽池耗尽/EGL_BAD_ALLOC，完整交互回归失败。候选宿主out/art-startup/host/container.apk，手机已安装；系统候选保留显式选择，不改默认包或-Xint。下一优先窗口/lease回收，Binder -14与ColorFade未修。以下为历史记录。
 
 **2027-01-01：启动文件复用已实现，仅本机验证，未更新手机。** [改动、测试与限制](../docs/2027-01-01-m5-runtime-reuse.md)。正常 b 和隔离 b-test 均复用未变运行文件；正常会话保留 data/storage，隔离测试继续清理用户状态。当前真实包在电脑重复准备时复用769条目，ZIP内容写入从约578MiB降到正常128KiB、隔离131430字节。变化条目校验后原子替换，未变导入APK与开发ZIP均跳过复制/上传。候选宿主在out/runtime-cache-tests/container.apk，尚未安装；实际真机提速、ART加速和Binder/ColorFade故障仍待处理。
 

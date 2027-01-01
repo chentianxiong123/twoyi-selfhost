@@ -300,6 +300,7 @@ final class GuestSession extends ContextWrapper {
 
     private File prepare(boolean system) throws IOException {
         long preparing = SystemClock.elapsedRealtime();
+        String runtimeStats = "";
         File root = new File(getFilesDir(), system ? (isolated ? "b-test" : "b") : "r");
         Path homes = new File(root, "data/user").toPath();
         GuestFiles.refresh(root.toPath(), system, isolated);
@@ -314,7 +315,8 @@ final class GuestSession extends ContextWrapper {
         // root or executable name is accepted from an activity intent.
         if (system) {
             GuestFiles.Result result = GuestFiles.stage(root.toPath(), getFileStreamPath("local-system.zip").toPath());
-            Log.i("ACLocal", result + " stageMs=" + (SystemClock.elapsedRealtime() - preparing));
+            runtimeStats = result + " stageMs=" + (SystemClock.elapsedRealtime() - preparing);
+            Log.i("ACLocal", runtimeStats);
         } else try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(
                 bundled ? getAssets().open("local-sf.zip") : openFileInput("local-sf.zip")))) {
             byte[] block = new byte[65536];
@@ -387,7 +389,10 @@ final class GuestSession extends ContextWrapper {
             Files.createDirectories(homes.resolve("0").resolve(profile).resolve(target.packageName));
             Files.write(new File(root, "data/profile").toPath(), profile.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         }
-        Log.i("ACLocal", "prepareMs=" + (SystemClock.elapsedRealtime() - preparing) + " isolated=" + isolated);
+        String prepared = "prepareMs=" + (SystemClock.elapsedRealtime() - preparing) + " isolated=" + isolated;
+        Log.i("ACLocal", prepared);
+        if (system) Files.write(new File(root, "data/runtime-prepare.log").toPath(),
+                (runtimeStats + "\n" + prepared + "\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         return root;
     }
 }

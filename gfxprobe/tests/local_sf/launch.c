@@ -7,6 +7,7 @@
 #include "identities.h"
 #include "app_render.h"
 #include "host_dns.h"
+#include "inherited_art.h"
 #include "../../jni/render_executor.h"
 #include "frame_protocol.h"
 #include <android/log.h>
@@ -150,6 +151,9 @@ static bool spawn(Run *r, int role) {
         int out = open(log,O_WRONLY|O_TRUNC|O_CREAT|O_CLOEXEC,0600);
         if (out < 0 || dup2(out, 2) < 0 || dup2(out, 1) < 0) _exit(121);
         close(out);
+        // This child never returns to the host VM. Its inherited Java heaps,
+        // boot images and JIT reservations block the new ART's low mappings.
+        if (java && r->system && release_inherited_art(parent)) _exit(123);
         shim_run_root_on_stack(r->root, program,
                 role == ZYGOTE ? 0 : java ? (r->system ? 7 : 8) : (role == SCENE || role == OBSERVER),
                 java ? java_args : args, env, java ? main_top : NULL, java ? main_room : 0);
