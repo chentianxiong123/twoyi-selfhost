@@ -49,6 +49,16 @@ PTR+FDA 的借用 FD 随 BC_FREE_BUFFER 自动关闭，消费者 clone 和普通
 18个客体进程回收已通过。本机测试不再手动关闭借用 FDA 来掩盖泄漏，改为验证
 96次自动关闭、独立 clone 保留、普通 FD 保留，以及无待处理工作的 free+read。
 
+## 普通调用直接等待回复（2027-01-01）
+
+[启动分段与真机结果](../../docs/2027-01-01-m5-browser-desktop-stability.md#binder-等待分段与直接接收)：
+无陷阱上下文的普通ABI调用直接阻塞recvmsg，收到BW_DONE前遇EINTR重试，
+每次往返不再先ppoll。提供ucontext时保留原signalfd/BW_CANCEL路径；
+FD/fixup、FDA关闭、身份认证和回复校验不变。两上下文各通过普通复制、
+ENOSYS/EPERM复制回退、禁止ppoll四种完整事务，以及无SA_RESTART信号中断；
+ASan/UBSan同样通过。旧库在禁止ppoll时失败，新库通过。普通桌面浏览器
+完整联测通过，尚未证明明显冷启动提速。诊断计时未入生产库。
+
 ## 在 gfxprobe 目录构建
 
 ```sh

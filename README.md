@@ -8,7 +8,7 @@
 
 # twoyi-selfhost
 
-最新进展：[Zygote共享资源预加载](docs/2027-01-01-m5-browser-desktop-stability.md#zygote-共享资源预加载)。两次真实浏览器/桌面/手机HOME联测通过，首次DOM报告6.328/6.364秒，尚未证明稳定提速；38类预加载候选因导航未通过已撤回。最终312帧/78输入、21客体PID退出，原正常数据已恢复。宿主零安装，本轮含撤回共上传318562B ZIP尾部；系统out/zygote-resources/candidate/system.zip。此前输入动画等待、HOME解锁刷新及ColorFade等修复保留。
+最新进展：[Binder等待分段与直接接收](docs/2027-01-01-m5-browser-desktop-stability.md#binder-等待分段与直接接收)。普通ABI每次往返少一次ppoll，信号中断重试与原取消路径保留；本地两上下文/四条件及ASan/UBSan通过，真机浏览器/桌面/手机HOME完整联测通过。首次DOM报告6.476秒，与参考6.510秒接近，尚未证明稳定提速。297帧/78输入、21PID退出，正常数据恢复，诊断版本已撤。宿主零安装，最终修复只传134852B尾部；当前系统out/binder-wait/fixed/system.zip（3cdf8812…e6e3ad），宿主仍out/colorfade/host/container.apk，runner用--staged。此前资源预加载、输入动画等待、HOME刷新及ColorFade修复保留。
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 

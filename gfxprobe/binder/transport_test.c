@@ -30,6 +30,8 @@ static int guest_uid(int pid, int fallback) {
 static unsigned char outgoing[8192];
 static size_t used;
 static int server, received, died;
+static volatile sig_atomic_t interrupted;
+static void interrupt_wait(int sig) { (void)sig; ++interrupted; }
 static uint32_t handle;
 static int fda_borrowed = -1, fda_retained = -1, ordinary_received = -1;
 static const uint64_t nonce = 0x4f83b2ce97a10342ULL;
@@ -117,6 +119,11 @@ static void step(void) {
                     transaction(BC_REPLY, 0, 0, 0, &payload.value, 8, NULL, 0);
                 } else {
                     CHECK(tr.code == 2 && tr.target.ptr == 0x12345000 && tr.cookie == 0x54321000);
+                    // Deliver an ordinary, non-SA_RESTART signal while the
+                    // client waits for this reply; it must still get BW_DONE.
+                    usleep(20000);
+                    CHECK(!kill(tr.sender_pid, SIGUSR1));
+                    usleep(20000);
                     payload.value = nonce + 2;
                     transaction(BC_REPLY, 0, 0, 0, &payload.value, 8, NULL, 0);
                 }
@@ -168,6 +175,10 @@ int main(int argc, char **argv) {
     // Restrict after earlier copies succeeded, as renderer startup does.
     const char *copy_error = getenv("AC_BINDER_TEST_COPY_ERRNO");
     if (copy_error) restrict_copy(atoi(copy_error), 0);
+    if (getenv("AC_BINDER_TEST_NO_PPOLL")) restrict_poll();
+    struct sigaction action = {.sa_handler = interrupt_wait};
+    CHECK(!sigemptyset(&action.sa_mask));
+    CHECK(!sigaction(SIGUSR1, &action, NULL));
     uint32_t max = 0; CHECK(!virtual_binder_ioctl(fd, BINDER_SET_MAX_THREADS, &max));
     server = !strcmp(argv[1], "server");
     command(BC_ENTER_LOOPER, NULL);
@@ -204,6 +215,7 @@ int main(int argc, char **argv) {
     CHECK(handle > 0);
     transaction(BC_TRANSACTION, handle, 2, 0, NULL, 0, NULL, 0);
     while (received < 2) step();
+    CHECK(interrupted == 1);
     int array[] = {mem, -1};
     struct { struct binder_buffer_object ptr; struct binder_fd_array_object fds; } sg = {
         .ptr = {.hdr.type = BINDER_TYPE_PTR, .buffer = (uintptr_t)array, .length = sizeof(array)},
@@ -223,6 +235,6 @@ int main(int argc, char **argv) {
     flush();
     close(mem);
     close(fd);
-    puts("PASS sender UID / sync reply / caller-owned FD / binder-to-handle / remote node call / 96 HIDL FDA frees with live clone / oneway / death / EFAULT");
+    puts("PASS sender UID / sync reply / interrupted wait / caller-owned FD / binder-to-handle / remote node call / 96 HIDL FDA frees with live clone / oneway / death / EFAULT");
     return 0;
 }

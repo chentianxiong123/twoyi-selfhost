@@ -79,6 +79,15 @@ def prepare(source, out):
     if (rv < 0) { tawc_close((int)sock); return rv; }
 ''' + client[end:]
     client = client[:client.index('\nvoid tawcroot_binder_register(void)')] + '\n'
+    # The hosted ABI calls from ordinary native code, with no trapped guest
+    # signal context. recvmsg itself can wait for BW_DONE; a preceding ppoll
+    # adds a syscall to every transaction, reply and buffer release. Keep the
+    # original signalfd/BW_CANCEL wait when a handler context is supplied.
+    client = replace(client, '\tint cancelled = 0;\n\tfor (;;) {',
+                     '\tint cancelled = 0;\n\twhile (uc) {')
+    client = replace(client, '\tlong n = recv_msg(t->sock, &m, fds, nfds, BW_MAX_FDS, 0);',
+                     '\tlong n;\n\tdo { n = recv_msg(t->sock, &m, fds, nfds, BW_MAX_FDS, 0); }\n'
+                     '\twhile (n == TAWC_EINTR);')
     client = replace(client, '\tuint8_t *alias;       /* our RW view of the buffer */',
                      '\tuint8_t *alias;       /* our RW view of the buffer */\n'
                      '\tstruct ac_fda_fd *fda; /* transaction-owned FDA descriptors */')

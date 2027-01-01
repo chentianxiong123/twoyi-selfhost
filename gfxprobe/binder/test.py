@@ -28,11 +28,14 @@ subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-incl
                 '-Wl,-rpath,' + str(OUT), '-o', str(OUT / 'transport-test')] +
                (['-fsanitize=address,undefined', '-fno-sanitize=alignment', '-fno-sanitize-recover=all']
                 if args.sanitize else []), check=True)
-for copy_error in (0, errno.ENOSYS, errno.EPERM):
+for copy_error, no_poll in ((0, False), (errno.ENOSYS, False), (errno.EPERM, False), (0, True)):
     with tempfile.TemporaryDirectory(prefix='acbinder-') as directory:
         env = dict(os.environ, AC_BINDER_NATIVE='1', AC_BINDER_DIR=directory)
         env['AC_BINDER_TEST_DEVICE'] = '/dev/hwbinder' if args.hidl else '/dev/vbinder'
         env.pop('AC_BINDER_TEST_COPY_ERRNO', None)
+        env.pop('AC_BINDER_TEST_NO_PPOLL', None)
+        if no_poll:
+            env['AC_BINDER_TEST_NO_PPOLL'] = '1'
         if copy_error:
             env['AC_BINDER_TEST_COPY_ERRNO'] = str(copy_error)
         peers = []

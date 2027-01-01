@@ -1,6 +1,6 @@
 # 浏览器与完整桌面连续切换
 
-最新补充见末节：[Zygote共享资源预加载](#zygote-共享资源预加载)。保留资源预加载，真实浏览器/桌面/手机HOME联测两次通过，首次DOM报告6.328与6.364秒，尚不足以证明稳定提速。38类预加载候选未通过导航检查，已撤回。宿主仍为ColorFade候选，当前系统ZIP为out/zygote-resources/candidate/system.zip。
+最新补充见末节：[Binder等待分段与直接接收](#binder-等待分段与直接接收)。普通调用每次少一次ppoll，保留信号中断重试和原处理器取消路径；本地故障检查与真实浏览器/桌面/手机HOME联测通过。首次DOM报告6.476秒，尚未测得稳定冷启动提速。诊断版本已撤掉，当前系统ZIP为out/binder-wait/fixed/system.zip，宿主仍为ColorFade候选。此前资源预加载保留，38类候选仍撤回。
 
 前轮在已安装的 ColorFade 候选上完成四轮真实浏览器连续使用，保留桌面壁纸、SystemUI 三键、任务快照和转场。该轮没有更新宿主 APK 或系统 ZIP，没有修改运行层；新增可复跑的浏览器/桌面集成检查。
 
@@ -149,3 +149,43 @@ InputBridge在启动与DOWN/BACK前改为syncInputTransactions(false)，保持�
 唯一保留的ZIP内容变化为data/bootstrap.jar，51386B，SHA256=93c725aaa3f01b573299e6b2fdec4a9782648793ee27ec4d3b24fbb06ee2fc98。撤回后的源码重新Java/D8编译，产物与该JAR逐字节摘要一致；out/local/server/bootstrap.jar已对齐，旧参考保存在out/zygote-resources/pre-resource-bootstrap.jar。生成/限定base SHA部署与撤回脚本均在本轮out目录，不可对当前base重复执行已用部署脚本。宿主仍out/colorfade/host/container.apk，既有runner用--staged或显式选择当前系统ZIP。
 
 Java heap≤384MiB，未编完整AOSP、未用Debian构建服务；保留-Xint、JIT关闭与核心镜像显式选择。设备仅本包/data写入，无su、宿主system/vendor或其他应用改动。未复测HTTPS、输入法文字、熄屏及全部系统服务；WebView provider、SystemUI等兼容依赖及Keystore、独立Linux身份等缺口保持原状。
+
+
+## Binder 等待分段与直接接收
+
+本轮先完成上一轮遗留的5秒ART方法采样分析，再做一次原生分段。两份v3轨迹均为clock=dual、14字节记录、未溢出。旧AOSP dmtracedump只读取记录中的线程CPU时间；本地分析副本按main线程筛选，并把wall字段放入工具读取的时间字段，原轨迹不改。SystemUI主线程采样中transactNative累计约1.128秒，浏览器约0.376秒；采样周期5ms，窗口包括启动后的活动，数值含服务处理、调度和采样扰动，不是纯传输耗时，方法条目也不是实际事务次数。
+
+为避免误改复制逻辑，临时原生库分别计时BINDER_WRITE_READ、round_trip和内核检查的复制。SystemUI主线程前512次读写合计420610µs，其中往返412062µs、复制6302µs；浏览器前256次合计213614µs，往返206576µs、复制3441µs。两组取样窗口不同，不能相加或当作冷启动预算；这里只支持这些窗口内复制占比较小，余下往返仍含broker/目标服务工作与调度，不能全算成可优化传输。
+
+Java采样现场out/local/browser-ui-20270101-223614/，原生诊断现场out/local/browser-ui-20270101-224615/，各一次完整联测通过。两类诊断源码/轨迹/原生库只在ignored out/startup-methods/，未并入生产源码。各自诊断ZIP均已撤回；设备测试data中的两份ART轨迹已删除。另有一次未带诊断的资源版本完整联测out/local/browser-ui-20270101-224452/，作为紧邻参考；不将带采样轮次作性能比较。
+
+### 实际改动与本地检查
+
+固定MIT上游客户端每次请求先ppoll，再recvmsg。当前普通ABI调用没有陷阱ucontext，因此直接由阻塞recvmsg等待BW_DONE；收到普通信号而返回EINTR时重试。传入非空ucontext的处理器路径仍走原signalfd/BW_CANCEL等待，本轮没有独立重测这条非主线入口。身份认证、FD传递/校验、FDA生命周期和每次回复校验保持。
+
+build.py只改固定上游的输出副本，不改上游缓存。新增真实seccomp负例：禁止ppoll后，旧库在BINDER_SET_MAX_THREADS失败ENOSYS，新库完成整个事务序列。客户端还接收一次不带SA_RESTART的SIGUSR1并拿到正确回复；完整测试保留同步事务、对象句柄、普通FD、96次FDA释放/独立clone、oneway、死亡及坏地址检查。普通Binder/HIDL两上下文分别跑正常复制、ENOSYS复制回退、EPERM复制回退、禁止ppoll四种条件，正常构建与ASan/UBSan全部通过。故障复制和FDA独立检查也通过。原始日志在out/binder-wait/{red,host,hidl,asan,asan-hidl}.log。
+
+### 最终真机结果
+
+| 相邻各一次、同一持久测试data | 资源版参考 | 直接接收 |
+| --- | ---: | ---: |
+| 主机观察输入就绪 | 4.969秒 | 5.105秒 |
+| 首次DOM pageshow | 6.510秒 | 6.476秒 |
+| 首次真实JS点击，含等待/截图 | 14.192秒 | 12.292秒 |
+| framework TotalBootTime | 3326ms | 3314ms |
+| SystemUI StartServices | 1970ms | 1841ms |
+| 浏览器Displayed | 1345ms | 1330ms |
+
+这些数值属于不同阶段，不能相加。输入就绪未提前，首次DOM只差34ms，不能声称稳定提速；首次点击还含刻意等待与截图。确定减少的是每次普通往返的一次ppoll，不是已省下一秒或实现秒开。
+
+最终out/local/browser-ui-20270101-225025/，外层out/binder-wait/fixed/phone.log，退出0。完整通过网页计数/双滑动/第二页/BACK→客体HOME→Fossify→最近任务恢复同一task30/document→手机HOME后台6秒→返回同页计数到2。297帧、78个连续输入全部accepted、21个登记客体PID退出，全部codec关闭ok=1，无FATAL/ANR/codec拒绝。手机HOME恢复确认0.380秒，同一PID/document，runtime-prepare.log未变。计算器与最终浏览器实屏已查看正常；仍为单轮约一分钟使用范围。
+
+prepare296ms、stage218ms，复用783项，只写系统/厂商两份库与131072B属性区，共254624B，三个导入APK均retained。窗口峰值19/32槽，该峰值retained=31,795,456B，64MiB预算不变。原正常b已恢复，packages.xml的SHA256/inode/mtime不变；结束独立核对本UID零进程、无备份/锁、reverse已撤。
+
+宿主APK安装0次，最终修复只上传134852B尾部。连同本轮撤回遗留Java诊断、原生诊断部署及撤回，本轮尾部合计416246B，没有整包ZIP上传。当前系统out/binder-wait/fixed/system.zip，277352132B，SHA256：
+
+    3cdf88129246d515ef64f33214f5ee37b1d722f914d03830eea3f26615e6e3ad
+
+相对资源版只替换system/lib64/libcontainer_binder.so与vendor/lib64/libcontainer_binder.so；各61776B，SHA256=2eeec11cd27f37d27637335e8c40f46b00db5e270fefbe7b92f2d21e3829ebb3。bootstrap仍为93c725aa…ee2fc98，与生产源码和标准参考一致。宿主仍out/colorfade/host/container.apk；候选生成/限定base部署/回滚数据在out/binder-wait/fixed/，既有runner用--staged，勿让旧包覆盖。
+
+手机只在本包/data写入，无su，无宿主system/vendor或其他应用改动。保留-Xint、关闭JIT及核心boot image显式选择。本轮未复跑HTTPS、输入文字、熄屏及全部系统服务。下一步继续定位SystemUI具体同步事务/服务初始化；当前取样不足以把开销归给某个服务，也不支持删掉壁纸/SystemUI生命周期等待。
