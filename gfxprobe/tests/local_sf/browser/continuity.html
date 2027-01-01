@@ -44,7 +44,7 @@
     document.addEventListener(type, event => {
       const point = event.changedTouches[0];
       report(type, {target:event.target.id, x:point && point.clientX,
-        y:point && point.clientY});
+        y:point && point.clientY, timeStamp:event.timeStamp, observedMs:performance.now()});
     }, {capture:true, passive:true});
   }
   const cards = document.getElementById('cards');
@@ -62,15 +62,33 @@
   // real frames before declaring the scroll/geometry quiet; never drive input
   // or navigation from this observation loop.
   let settling = false, stableSince = null, lastFrame = null, lastGeometry = null;
+  let stableFrames = 0, maxFrameDelay = 0, maxFrameGap = 0;
   function observeFrame(now) {
     if (document.visibilityState !== 'visible') { settling = false; return; }
     const geometry = JSON.stringify([scrollX, scrollY, innerWidth, innerHeight,
       rect(button), rect(next)]);
-    if (stableSince === null || now - lastFrame > 200 || geometry !== lastGeometry)
-      stableSince = now;
+    // Chromium can throttle a static WebView's BeginFrames. A long interval
+    // between frames does not mean this callback was delivered late. Check
+    // its age instead, and still require multiple real geometry observations.
+    const observedNow = performance.now();
+    const frameDelay = observedNow - now;
+    if (frameDelay > 200) {
+      stableSince = null;
+      requestAnimationFrame(observeFrame);
+      return;
+    }
+    if (stableSince === null || geometry !== lastGeometry) {
+      stableSince = observedNow;
+      stableFrames = 0; maxFrameDelay = 0; maxFrameGap = 0;
+    }
+    ++stableFrames;
+    maxFrameDelay = Math.max(maxFrameDelay, frameDelay);
+    if (lastFrame !== null) maxFrameGap = Math.max(maxFrameGap, now - lastFrame);
     lastFrame = now;
     lastGeometry = geometry;
-    if (now - stableSince >= 800) { settling = false; report('settled'); return; }
+    if (observedNow - stableSince >= 800 && stableFrames >= 3) {
+      settling = false; report('settled', {stableFrames, maxFrameDelay, maxFrameGap}); return;
+    }
     requestAnimationFrame(observeFrame);
   }
   function observeSettling() {

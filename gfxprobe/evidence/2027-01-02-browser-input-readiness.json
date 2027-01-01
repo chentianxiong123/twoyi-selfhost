@@ -1,0 +1,78 @@
+{
+  "date": "2027-01-02",
+  "engine_base_commit": "d6be31e",
+  "changes": "Browser observation fixture only; no engine or guest binary change",
+  "targeted_navigation": {
+    "accepted_run": "out/local/browser-ui-20270102-003540/",
+    "rounds": 8,
+    "seconds": 98.4,
+    "frames": 706,
+    "input_events": 502,
+    "guest_pids_reaped": 20,
+    "max_observed_callback_delay_ms": 17.796000017880942,
+    "max_observed_frame_interval_ms": 1333.3329999999987,
+    "omitted_checks": [
+      "desktop task switching",
+      "strict history scroll restoration"
+    ]
+  },
+  "production_three_round_attempt": {
+    "run": "out/local/browser-ui-20270102-003815/",
+    "desktop_rounds_passed": 3,
+    "overall_exit": 1,
+    "failed_phase": "phone HOME resume counter",
+    "unexpected_back_sequence": 230,
+    "unexpected_touch_sequences": [
+      233,
+      263
+    ],
+    "unexpected_input_source": "undetermined"
+  },
+  "production_accepted": {
+    "run": "out/local/browser-ui-20270102-004353/",
+    "overall_exit": 0,
+    "seconds": 52.8,
+    "guest_pids_reaped": 21,
+    "input_events": 80,
+    "host_resume": {
+      "seconds": 0.448,
+      "same_pids": 21,
+      "same_document": true,
+      "runtime_prepare_unchanged": true
+    },
+    "closed": [
+      "system closed frames=305 inputs=80 reason=host"
+    ]
+  },
+  "final_checks": {
+    "hashes": {
+      "files/local-system.zip": "cdcc726f9b4b8879b3d83aa21eeb66fccae32e34a963da858650520b26a91427",
+      "files/b-test/data/bootstrap.jar": "8152ec2ee8f44f3f021916ef1fd9c46a09e238933b2db807f5c8628d4a511a84",
+      "files/b/data/system/packages.xml": "bcf83159c51de4735235c59602036127341123a7309f5f6dcc1ca5fc5a37cc24",
+      "files/b-test/system/lib64/libcontainer_binder.so": "2eeec11cd27f37d27637335e8c40f46b00db5e270fefbe7b92f2d21e3829ebb3",
+      "files/b-test/vendor/lib64/libcontainer_binder.so": "2eeec11cd27f37d27637335e8c40f46b00db5e270fefbe7b92f2d21e3829ebb3"
+    },
+    "uid10227_processes": [],
+    "diagnostic_markers": "",
+    "files": [
+      ".",
+      "..",
+      "apps",
+      "b",
+      "b-test",
+      "ime-check.png",
+      "local-sf.zip",
+      "local-system.zip",
+      "r"
+    ],
+    "forward": "\n",
+    "reverse": "\n",
+    "final_run": "gfxprobe/out/local/browser-ui-20270102-004353",
+    "host_apk_installs": 0,
+    "tail_upload_bytes": 269841
+  },
+  "unresolved": [
+    "Earlier second-page-after-scroll input failure not proven fixed",
+    "Chromium tile budget warnings not attributed to this input failure"
+  ]
+}

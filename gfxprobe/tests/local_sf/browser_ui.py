@@ -243,6 +243,9 @@ try:
     first_click_seconds = None
     print('Browser visible; running', args.rounds, 'continuous desktop rounds', flush=True)
     for number in range(1, args.rounds + 1):
+        # pageshow/visibility can precede the renderer's first input-ready
+        # frame after navigation or task restore. Observe real frames first.
+        current = wait_for(settled_browser, 'settled browser before interaction')
         mark = position()
         element(current, 'count')
         current = wait_for(lambda: observed(lambda e: e['page'] == 'first' and e['event'] == 'click'
@@ -324,6 +327,7 @@ try:
         wait_for(lambda: focused() and re.search(
                  r'display attached generation=\d+ frames=\d+ latch=[1-9]\d*',
                  log('presents')[journal_mark:]), 'host display reattach')
+        current = wait_for(settled_browser, 'settled browser after phone HOME')
         element(current, 'count')
         current = wait_for(lambda: observed(lambda e: e['page'] == 'first' and e['event'] == 'click' and
                           e['instance'] == instance and e['clicks'] == args.rounds + 1, mark),
