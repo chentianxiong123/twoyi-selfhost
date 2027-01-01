@@ -25,6 +25,7 @@ public final class Bootstrap {
     }
 
     public static void main(String[] args) throws Throwable {
+        System.err.println("Bootstrap: entry uptimeMs=" + android.os.SystemClock.uptimeMillis());
         int linuxUid = Process.myUid();
         System.loadLibrary("container_server");
         if (!initServerIdentity() || Process.myUid() != 1000 || Binder.getCallingUid() != 1000 ||

@@ -25,6 +25,14 @@ final class InputBridge implements Runnable {
     private int sequence;
     private boolean dumped;
     private PowerManager.WakeLock visible;
+    private long preparing, checkpoint;
+
+    private void prepared(String phase) {
+        long now = SystemClock.uptimeMillis();
+        System.err.println("ContainerInput: startup phase=" + phase + " uptimeMs=" + now
+                + " elapsedMs=" + (now - preparing) + " deltaMs=" + (now - checkpoint));
+        checkpoint = now;
+    }
 
     private void dumpFailure() throws Exception {
         if (dumped) return;
@@ -52,6 +60,7 @@ final class InputBridge implements Runnable {
     }
 
     private void prepare() throws Exception {
+        preparing = checkpoint = SystemClock.uptimeMillis();
         if (!openChannel()) throw new IllegalStateException("host input channel unavailable");
         Method service = Class.forName("android.os.ServiceManager").getMethod("getService", String.class);
         long deadline = SystemClock.uptimeMillis() + 90000;
@@ -59,6 +68,7 @@ final class InputBridge implements Runnable {
             if (SystemClock.uptimeMillis() >= deadline) throw new IllegalStateException("input services unavailable");
             SystemClock.sleep(100);
         }
+        prepared("services");
         windows = Class.forName("android.view.WindowManagerGlobal")
                 .getMethod("getWindowManagerService").invoke(null);
         syncWindows = Class.forName("android.view.IWindowManager")
@@ -78,8 +88,10 @@ final class InputBridge implements Runnable {
         if (desktop) {
             // This container has no SetupWizard. Provision only its own guest
             // SettingsProvider so SystemUI can expose navigation and the shade.
-            if (!android.provider.Settings.Global.putString(context.getContentResolver(), "device_provisioned", "1") ||
-                    !android.provider.Settings.Secure.putString(context.getContentResolver(), "user_setup_complete", "1"))
+            if ((!"1".equals(android.provider.Settings.Global.getString(context.getContentResolver(), "device_provisioned")) &&
+                    !android.provider.Settings.Global.putString(context.getContentResolver(), "device_provisioned", "1")) ||
+                    (!"1".equals(android.provider.Settings.Secure.getString(context.getContentResolver(), "user_setup_complete")) &&
+                    !android.provider.Settings.Secure.putString(context.getContentResolver(), "user_setup_complete", "1")))
                 throw new IllegalStateException("Guest desktop provisioning failed");
         }
         visible = context.getSystemService(PowerManager.class).newWakeLock(
@@ -92,14 +104,22 @@ final class InputBridge implements Runnable {
         display.setAccessible(true);
         Method property = Class.forName("android.os.SystemProperties")
                 .getMethod("get", String.class, String.class);
+        prepared("configured");
         while (!"1".equals(property.invoke(null, "sys.boot_completed", "0"))) {
             if (SystemClock.uptimeMillis() >= deadline) throw new IllegalStateException("system boot incomplete");
             SystemClock.sleep(100);
         }
+        prepared("boot-completed");
         AppImports.install(context);
+        prepared("imports");
         ImeBridge.prepare(context);
+        prepared("ime");
         AppImports.launch(context);
-        syncWindows.invoke(windows, true);
+        prepared("launch");
+        // Refresh real input windows without waiting for every desktop/app
+        // animation to end. Live touch must remain usable during transitions.
+        syncWindows.invoke(windows, false);
+        prepared("input-synced");
         if (!markReady()) throw new IllegalStateException("host input channel closed");
         System.err.println("ContainerInput: ready display=0 snapshots=" + (desktop ? "enabled" : "disabled")
                 + " transitions=" + (desktop ? "enabled" : "disabled"));
@@ -116,7 +136,7 @@ final class InputBridge implements Runnable {
                 }
                 if (step[0] <= sequence) throw new IllegalStateException("input sequence");
                 sequence = step[0];
-                if (step[1] == 1 || step[1] == 5) syncWindows.invoke(windows, true);
+                if (step[1] == 1 || step[1] == 5) syncWindows.invoke(windows, false);
                 long now = SystemClock.uptimeMillis();
                 boolean accepted;
                 if (step[1] == 5) {

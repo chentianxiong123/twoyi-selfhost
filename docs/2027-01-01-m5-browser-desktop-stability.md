@@ -1,6 +1,6 @@
 # 浏览器与完整桌面连续切换
 
-最新补充见末节：正常持久启动暴露并修复了解锁后桌面应用列表为空的问题；持久启动、客体任务切换和手机 HOME 恢复已联测通过。宿主仍为 ColorFade 候选，系统 ZIP 仅更新自研 HOME。
+最新补充见末节：输入同步不再等待全部动画结束，真机同步阶段1955→12ms；输入通道就绪6.824→5.156秒，浏览器首次DOM报告仍约6.6秒，尚未证明页面启动提速。持久启动、客体任务切换和手机HOME恢复继续通过。宿主仍为ColorFade候选，最新系统ZIP为out/startup-profile/fixed/system.zip。此前HOME解锁刷新修复保留。
 
 前轮在已安装的 ColorFade 候选上完成四轮真实浏览器连续使用，保留桌面壁纸、SystemUI 三键、任务快照和转场。该轮没有更新宿主 APK 或系统 ZIP，没有修改运行层；新增可复跑的浏览器/桌面集成检查。
 
@@ -70,3 +70,40 @@
 --persistent 临时保留原目录为 files/b-browser-saved，并创建 files/browser-persistent.lock；正常结束、Python异常、Ctrl-C和SIGTERM均进入恢复。新运行拒绝覆盖残留备份。断线或SIGKILL不能保证自动收尾：先确认脚本结束、停止本包并确认该UID无进程，再检查目录；将临时b移回不存在的b-test后，才把b-browser-saved恢复成b，核对原packages.xml，最后删除空锁目录。不得删除备份或覆盖已有目录。
 
 正常持久准备已在约0.3秒内，后续启动优化应先分段定位剩余ART/服务/首绘耗时。保持-Xint、JIT关闭与核心镜像显式选择；本轮未复测离屏WebView专用夹具、HTTPS或全部服务，不扩张为长期稳定或任意旧数据兼容结论。
+
+## 冷启动分段与输入动画等待
+
+启动器增加单调时钟分段，记录服务等待、配置、boot-completed、应用导入、IME、launch和input-synced；Bootstrap记录Java入口uptime。每个retained应用另记归档解析和摘要比较耗时。browser_ui.py在summary.json增加input_startup与first_page_seconds，后者是浏览器首次pageshow的HTTP观察时间，**不是屏幕首帧或最早可交互时间**。原布局稳定、截图和点击顺序不变。
+
+仅带计时的基线发现：三个APK完整解析/比较共104ms，IME56ms，launch33ms；末尾syncInputTransactions(true)却等待1955ms。查阅[AOSP android-13.0.0_r75 WindowManagerService](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-13.0.0_r75/services/core/java/com/android/server/wm/WindowManagerService.java)：true先waitForAnimationsToComplete，随后才刷新布局、输入窗口并提交syncInputWindows事务；false保留后半段。外部公开文档未覆盖该隐藏方法，采用固定版本源码核对；它不能代替当前兼容WMS的真机结果。
+
+InputBridge在启动与DOWN/BACK前改为syncInputTransactions(false)，保持真实输入窗口同步和WAIT_FOR_FINISH事件注入，不再把所有转场动画结束作为触摸前置条件。桌面provisioning和桥接IME设置先读值，只在需要变更时调用putString；减少重复设置请求，没有测量物理闪存写入量。APK仍完整解析/比较SHA256，不增加缓存或跳过内容核对。
+
+| 同一持久测试data、每个候选各一次 | 仅计时基线 | 去掉动画等待 |
+| --- | ---: | ---: |
+| 输入桥接线程至boot-completed | 3536ms | 3599ms |
+| 三个retained APK检查 | 104ms | 117ms |
+| IME准备 | 56ms | 12ms |
+| launch调用 | 33ms | 21ms |
+| 启动输入窗口同步 | 1955ms | 12ms |
+| 主机观察输入通道就绪 | 6.824秒 | 5.156秒 |
+| 主机收到首次DOM pageshow | 6.524秒 | 6.656秒 |
+| 首次真实JS点击确认，包含夹具等待与截图 | 12.614秒 | 12.220秒 |
+
+内部同步少等1943ms；主机观察输入通道提前1.668秒，包含轮询/ADB开销与运行波动。**页面出现没有测得改善，不能宣称浏览器冷启动缩短两秒或已经秒开。** 新候选framework TotalBootTime=3401ms、SystemUI StartServices=1840ms、浏览器Displayed=1453ms；它们分属不同范围并有重叠，不能相加为总耗时。真正页面冷启动仍需优化ART/系统服务/SystemUI/WebView路径。
+
+两轮均执行：
+
+    python3 -B gfxprobe/tests/local_sf/browser_ui.py 192.168.31.124:5555 --persistent --host-resume --rounds 1
+
+原始现场分别为out/local/browser-ui-20270101-215102/和out/local/browser-ui-20270101-215457/，外层输出在out/startup-profile/{baseline,fixed}/phone.log，均退出0。新候选完整通过网页计数/双滑动/第二页/BACK→客体HOME→Fossify→最近任务恢复原浏览器→手机HOME后台6秒→同一网页计数到2。301帧、79个连续输入全部accepted；峰值19/32槽、该峰值retained=31,795,456B，64MiB预算不变，无FATAL/ANR/codec拒绝，关闭全部ok=1。21个登记客体PID均退出。手机HOME返回确认0.365秒，同一21PID/document且runtime-prepare.log未变；实屏已查看，区块3/4和计数2正常。均为单次观察，不作统计性能结论，也未专门测量每一触点是否发生在转场中。
+
+运行文件复用784项，只更新bootstrap.jar和131072B属性区，共182379B，stage207ms、prepare288ms；三个客体APK全部retained。原正常b改名保护后已恢复，packages.xml的SHA256/inode/mtime保持；结束UID10227零进程、端口reverse已撤，无临时备份/锁残留。沿用宿主APK，安装0次；两次ZIP尾部上传合计244580B，没有整包重传。
+
+当前系统候选out/startup-profile/fixed/system.zip，277238270B，SHA256：
+
+    b326248beb898107a7ad727ba7526ac3e92662969140e47aa437b5e4084760f5
+
+相对上节HOME候选只替换data/bootstrap.jar，51307B，SHA256=4c62cb13baa2ce49dd121d4893372fa35bdd0c15ac81f6f839bb5cee0d166b1f。标准out/local/server/bootstrap.jar已对齐，旧参考保存在out/startup-profile/pre-profile-bootstrap.jar。候选生成和限定base SHA的尾部部署脚本在out/startup-profile/{baseline,fixed}/；不可对新base原样重复部署。宿主仍out/colorfade/host/container.apk，既有runner用--staged或显式新候选，避免旧ZIP覆盖。Java/D8编译、Python语法和git diff --check通过，Java heap≤384MiB，无完整AOSP构建。
+
+设备仍为marble/Android13、宿主普通untrusted_app/UID10227；全部设备写入限本包/data，无su、宿主system/vendor或其他应用改动。保留-Xint、JIT关闭及核心镜像显式选择。未复跑HTTPS、输入法文字输入、熄屏或全部系统服务检查；WebView provider等兼容依赖、Keystore/下载和独立Linux身份等缺口未由此解决。

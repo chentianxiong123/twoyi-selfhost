@@ -9,6 +9,7 @@ import android.content.pm.PackageInstaller;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.SystemClock;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.OutputStream;
@@ -61,8 +62,10 @@ final class AppImports {
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         try (PrintWriter journal = new PrintWriter("/data/imports.log")) {
             for (File apk : apks) {
+                long checking = SystemClock.uptimeMillis();
                 PackageInfo info = context.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
                 if (info == null) throw new IllegalArgumentException("Invalid import: " + apk.getName());
+                long parsed = SystemClock.uptimeMillis();
                 try {
                     PackageInfo current = context.getPackageManager().getPackageInfo(info.packageName, 0);
                     File installed = new File(current.applicationInfo.sourceDir);
@@ -70,6 +73,9 @@ final class AppImports {
                         journal.println("retained=" + info.packageName + " path=" + installed
                                 + " uid=" + current.applicationInfo.uid);
                         journal.flush();
+                        System.err.println("ContainerApps: retained package=" + info.packageName
+                                + " archiveMs=" + (parsed - checking)
+                                + " compareMs=" + (SystemClock.uptimeMillis() - parsed));
                         continue;
                     }
                 } catch (PackageManager.NameNotFoundException absent) {

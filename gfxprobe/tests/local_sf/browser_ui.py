@@ -344,7 +344,14 @@ try:
                'seconds': round(time.monotonic() - started, 1), 'normal_packages_unchanged': True,
                'persistent': args.persistent, 'host_resume': resume,
                'input_ready_seconds': round(input_ready_at - launch_started, 3),
+               'first_page_seconds': round(next(e['received'] for e in events
+                    if e['page'] == 'first' and e['event'] == 'pageshow') - launch_started, 3),
                'first_js_click_seconds': round(first_click_seconds, 3),
+               'input_startup': [{'phase': phase, 'uptime_ms': int(uptime),
+                    'elapsed_ms': int(elapsed), 'delta_ms': int(delta)}
+                    for phase, uptime, elapsed, delta in re.findall(
+                        r'^ContainerInput: startup phase=(\S+) uptimeMs=(\d+) elapsedMs=(\d+) deltaMs=(\d+)$',
+                        log('5'), re.M)],
                'imports': imports, 'runtime_prepare': log('runtime-prepare'),
                'window_peaks': re.findall(r'^window peak=.*$', journal, re.M),
                'closed': re.findall(r'^system closed .*$', journal, re.M)}

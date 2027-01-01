@@ -28,10 +28,14 @@ final class ImeBridge extends Binder {
         }
         // SettingsProvider belongs to this guest root, never the phone's resolver.
         String enabled = Settings.Secure.getString(context.getContentResolver(), Settings.Secure.ENABLED_INPUT_METHODS);
-        if (enabled == null || enabled.isEmpty()) enabled = COMPONENT;
-        else if (!java.util.Arrays.asList(enabled.split(":")).contains(COMPONENT)) enabled += ":" + COMPONENT;
-        if (!Settings.Secure.putString(context.getContentResolver(), Settings.Secure.ENABLED_INPUT_METHODS, enabled) ||
-                !Settings.Secure.putString(context.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD, COMPONENT))
+        String selected = enabled;
+        if (selected == null || selected.isEmpty()) selected = COMPONENT;
+        else if (!java.util.Arrays.asList(selected.split(":")).contains(COMPONENT)) selected += ":" + COMPONENT;
+        String current = Settings.Secure.getString(context.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+        if ((!selected.equals(enabled) &&
+                !Settings.Secure.putString(context.getContentResolver(), Settings.Secure.ENABLED_INPUT_METHODS, selected)) ||
+                (!COMPONENT.equals(current) &&
+                !Settings.Secure.putString(context.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD, COMPONENT)))
             throw new IllegalStateException("Guest bridge IME selection failed");
         System.err.println("ContainerIme: broker ready guest uid=" + uid);
     }
