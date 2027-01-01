@@ -24,17 +24,29 @@ public final class GuestZygote {
         if (!init()) throw new IllegalStateException("Guest Zygote initialization failed");
         Class<?> runtime = Class.forName("com.android.internal.os.RuntimeInit");
         method(runtime, "preForkInit").invoke(null);
-        // Reuse the platform's shared drawable/color-state cache. Preparing it
-        // in this fork server avoids decoding the same framework resources in
-        // every app. No GPU context or application/provider is created here.
-        long preloading = android.os.SystemClock.uptimeMillis();
-        method(Class.forName("com.android.internal.os.ZygoteInit"), "preloadResources").invoke(null);
-        System.err.println("GuestZygote: resource preload elapsedMs="
-                + (android.os.SystemClock.uptimeMillis() - preloading));
-        // Match ZygoteInit's platform WebView preparation before any app fork.
-        // The reservation is inherited by apps, not a host WebView instance.
-        Class.forName("android.webkit.WebViewFactory")
-                .getMethod("prepareWebViewInZygote").invoke(null);
+        // The platform brackets shared resource/WebView preparation with
+        // these hooks. They warm ICU/locale/date-format caches once before
+        // apps fork, and restore the normal cache policy afterwards.
+        Class<?> hooks = Class.forName("dalvik.system.ZygoteHooks");
+        long sharedPreloading = android.os.SystemClock.uptimeMillis();
+        method(hooks, "onBeginPreload").invoke(null);
+        try {
+            // Reuse the platform's shared drawable/color-state cache. Preparing it
+            // in this fork server avoids decoding the same framework resources in
+            // every app. No GPU context or application/provider is created here.
+            long preloading = android.os.SystemClock.uptimeMillis();
+            method(Class.forName("com.android.internal.os.ZygoteInit"), "preloadResources").invoke(null);
+            System.err.println("GuestZygote: resource preload elapsedMs="
+                    + (android.os.SystemClock.uptimeMillis() - preloading));
+            // Match ZygoteInit's platform WebView preparation before any app fork.
+            // The reservation is inherited by apps, not a host WebView instance.
+            Class.forName("android.webkit.WebViewFactory")
+                    .getMethod("prepareWebViewInZygote").invoke(null);
+        } finally {
+            method(hooks, "onEndPreload").invoke(null);
+        }
+        System.err.println("GuestZygote: shared preload elapsedMs="
+                + (android.os.SystemClock.uptimeMillis() - sharedPreloading));
         FileDescriptor fd = new FileDescriptor();
         method(FileDescriptor.class, "setInt$", int.class).invoke(fd,
                 Integer.parseInt(System.getenv("ANDROID_SOCKET_zygote")));

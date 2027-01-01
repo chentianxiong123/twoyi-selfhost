@@ -189,3 +189,63 @@ prepare296ms、stage218ms，复用783项，只写系统/厂商两份库与131072
 相对资源版只替换system/lib64/libcontainer_binder.so与vendor/lib64/libcontainer_binder.so；各61776B，SHA256=2eeec11cd27f37d27637335e8c40f46b00db5e270fefbe7b92f2d21e3829ebb3。bootstrap仍为93c725aa…ee2fc98，与生产源码和标准参考一致。宿主仍out/colorfade/host/container.apk；候选生成/限定base部署/回滚数据在out/binder-wait/fixed/，既有runner用--staged，勿让旧包覆盖。
 
 手机只在本包/data写入，无su，无宿主system/vendor或其他应用改动。保留-Xint、关闭JIT及核心boot image显式选择。本轮未复跑HTTPS、输入文字、熄屏及全部系统服务。下一步继续定位SystemUI具体同步事务/服务初始化；当前取样不足以把开销归给某个服务，也不支持删掉壁纸/SystemUI生命周期等待。
+
+## Binder具体事务与Zygote缓存预热
+
+本轮补齐独立Zygote遗漏的原生缓存预热步骤，真实浏览器/桌面三轮连续使用通过。**冷启动尚未证明提速：相邻参考首次DOM为6.341秒，最终候选6.442秒。** 不把某个子阶段下降写成整机启动改善。
+
+### 具体事务结果
+
+只在临时生成的broker副本中标记同步事务建立、交付服务线程、收到匹配回复的单调时钟，记录主线程调用的接口描述符/事务编号，不记录方法参数。按A13 Parcel的SYST头和String16长度验证描述符，仅接受有限长度的标识符字符。12秒有界窗口共2426条记录，未触达4096条上限；固定QPR3 framework的Stub字段用于解码编号。原始数据和临时构建/部署脚本在ignored out/binder-transactions/。
+
+SystemUI主线程PID6467完成604次同步调用，事务建立至交付累计14511µs，交付至broker处理匹配回复累计1029684µs。后者含服务解码/执行、嵌套调用、唤醒和调度，也含部分broker处理，不是纯服务CPU。前者未覆盖请求进入broker之前、建立事务之前的认证/查找和最终回到客户端的时间，**不能据此断言全部传输只花15ms**。该进程记录发生在broker取样起点后2.951～7.085秒，不能和上轮另一窗口的512次BWR直接相减。
+
+| SystemUI接口/编号 | 实际次数 | 两段合计 |
+| --- | ---: | ---: |
+| IContentProvider.call，21 | 151 | 143604µs |
+| IWindowSession.addToDisplayAsUser，2 | 5 | 143412µs |
+| IContentService.registerContentObserver，2 | 66 | 97682µs |
+| IWindowSession.getInTouchMode，12 | 5 | 63849µs |
+| IWindowSession.remove，4 | 1 | 47783µs |
+| IWindowSession.relayout，5 | 7 | 44311µs |
+| IWindowManager.getWindowInsets，110 | 31 | 32308µs |
+
+这是含启动后活动的取样窗口，不是可直接扣掉的启动预算。浏览器主线程PID6608完成155次同步调用，交付前3010µs、交付后241099µs。结果支持继续查设置/观察者、窗口服务与UI初始化，暂不增加复制或传输微优化，也不绕过其权限与状态检查。带诊断的现场out/local/browser-ui-20270101-230456/在第二页跳转超时，整轮失败，不能作为通过或性能参考。诊断库随后恢复为上轮生产库，并逐份核对摘要；最终系统没有事务日志代码。
+
+### 原生共享缓存步骤
+
+对照[AOSP r75 ZygoteInit](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-13.0.0_r75/core/java/com/android/internal/os/ZygoteInit.java)的beginPreload/endPreload，并只读反汇编核对当前固定SDK33 r02 core-libart.jar内的dalvik.system.ZygoteHooks：onBeginPreload调用i18n缓存准备、ICU.initializeCacheInZygote、DecimalFormatData.initializeCacheInZygote和SimpleDateFormatData.initializeCacheInZygote；onEndPreload恢复缓存策略并为标准描述符执行cloneForFork。已确认包内core-libart与核对副本逐字节一致，SHA256=77f6189f5b86d6325def87dd3c236a27759c930645a844eca05a31ba34430ed1。
+
+GuestZygote现在用这两个现有平台方法包住原来的资源/WebView准备，finally保证正常退出预热策略；不添加类名单，不调用完整Zygote preload或HAL/GPU初始化，不改framework/ART、loader和JNI。最终共享预热共302ms，其中原资源预加载101ms。此前ART采样中的ICU/date-format工作是选择此步骤的依据；实际共享内存/全会话CPU收益未测，不能仅凭调用成功宣称节省200ms。
+
+### 导航失败与夹具边界
+
+旧“HTTP最后一条事件之后静默0.8秒”也可能意味着页面主线程忙，不能证明滑动/布局稳定。页面现通过连续requestAnimationFrame观察scroll/viewport/按钮几何，稳定800ms才报告settled，帧间隔超过200ms重新计时；runner在第二次滑动后要求更新的settled序号。另加被动touchstart/end/cancel与真实链接click的观测回执。仍只用物理输入通道点击/滑动，不注入JS动作，不重试点击，不放宽第二页/BACK与原task/document断言。
+
+加强稳定判据后，生产参考out/local/browser-ui-20270101-231516/完整通过。但首次缓存候选out/local/browser-ui-20270101-231701/仍在第二页超时，不能断言稳定判据已根治问题，也不能断言是缓存钩子造成；相同现象在未加钩子的事务诊断轮已出现。补充触摸观测后，同一候选三轮通过，成功轮有13组touchstart/end、3次navigate、4次真实计数；此前失败缺这组观测，无法倒推出原因。**偶发滑动后点击无导航的根因仍待定位**，不能以最终通过覆盖失败记录。
+
+### 最终验证与部署
+
+    python3 -B gfxprobe/tests/local_sf/browser_ui.py 192.168.31.124:5555 --persistent --host-resume --rounds 3
+
+最终现场out/local/browser-ui-20270101-231903/，外层out/zygote-hooks/candidate/phone-input-observed.log，退出0。106.3秒、三轮网页计数/双滑动/第二页/BACK→客体HOME→Fossify→最近任务恢复浏览器，最后手机HOME后台6秒→原页面计数到4；658帧、223条输入全部accepted，21个登记客体PID退出，全部codec关闭ok=1，无FATAL/ANR。窗口峰值21/32槽，该峰值retained=36,710,656B，64MiB预算未变。手机HOME恢复确认0.379秒，同21PID/document、无runtime重新prepare。最终浏览器和计算器实屏已查看。
+
+| 相邻各一次 | 生产参考 | 缓存钩子最终 |
+| --- | ---: | ---: |
+| 输入通道就绪 | 4.790秒 | 4.973秒 |
+| 首次DOM pageshow | 6.341秒 | 6.442秒 |
+| 首次真实JS点击，含夹具等待/截图 | 11.709秒 | 12.094秒 |
+| framework TotalBootTime | 3251ms | 3472ms |
+| SystemUI DependencyInjection | 432ms | 383ms |
+| SystemUI StartServices | 1758ms | 1780ms |
+| 浏览器Displayed | 1348ms | 1251ms |
+
+两轮持续使用长度/页面观测不同，各阶段范围重叠，不能相加，单次差异不能视为稳定收益。最终prepare249ms/stage178ms、复用785项，仅写131072B属性区；三份客体APK均retained。原正常b恢复，packages.xml SHA/inode/mtime不变。独立核对本UID零进程、无备份/锁/临时delta，reverse已撤，记录out/zygote-hooks/candidate/final-checks.json。
+
+本轮宿主安装0次，事务诊断133306B/撤回69316B/最终bootstrap120900B，尾部上传合计323522B，无整包ZIP传输。当前系统out/zygote-hooks/candidate/system.zip，277403716B，SHA256：
+
+    cdcc726f9b4b8879b3d83aa21eeb66fccae32e34a963da858650520b26a91427
+
+相对上轮生产包仅替换data/bootstrap.jar：51540B，SHA256=8152ec2ee8f44f3f021916ef1fd9c46a09e238933b2db807f5c8628d4a511a84。标准out/local/server/bootstrap.jar已对齐。两份Binder库仍61776B/2eeec11c…829ebb3；宿主仍out/colorfade/host/container.apk。候选生成/限定base部署/回滚在out/zygote-hooks/candidate/；既有runner用--staged或明确指定该ZIP，避免旧包覆盖。Java/D8与Python语法、git diff --check通过，Java heap≤384MiB，未编完整AOSP或使用Debian构建服务。
+
+本轮手机仅本包/data写入，无su，不碰宿主system/vendor或其他应用；-Xint/JIT关闭/显式核心镜像保持。下一步优先拿真实touch回执定位偶发导航，再查SystemUI/服务侧CPU与窗口重复布局；不要继续把完整Binder往返等同于可消除等待。HTTPS、文字输入、熄屏和全部系统服务本轮未复测；原有兼容组件和Keystore/Linux身份隔离等缺口不变。

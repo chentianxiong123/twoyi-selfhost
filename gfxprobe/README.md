@@ -1,6 +1,6 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2027-01-01 当前：[Binder等待分段与直接接收](../docs/2027-01-01-m5-browser-desktop-stability.md#binder-等待分段与直接接收)。** 普通ABI每次往返少一次ppoll，信号中断重试与原取消路径保留；本地两上下文/四条件及ASan/UBSan通过，真机浏览器/桌面/手机HOME完整联测通过。首次DOM报告6.476秒，与参考6.510秒接近，尚未证明稳定提速。297帧/78输入、21PID退出，正常数据恢复，诊断版本已撤。宿主零安装，最终修复只传134852B尾部；当前系统out/binder-wait/fixed/system.zip（3cdf8812…e6e3ad），宿主仍out/colorfade/host/container.apk，runner用--staged。此前资源预加载、输入动画等待、HOME刷新及ColorFade修复保留。
+**2027-01-01 当前：** [Binder具体事务与Zygote缓存预热](../docs/2027-01-01-m5-browser-desktop-stability.md#binder具体事务与zygote缓存预热)。补齐原生Zygote ICU/数字/日期缓存钩子，三轮真实浏览器/桌面/手机HOME回归通过：106秒、658帧、223输入、21PID退出。首次DOM6.442秒，参考6.341秒，未证明冷启动提速。具体Binder事务已分段，下一步转服务/UI初始化及偶发滑动后点击无导航；后者尚未根治。夹具增加页面帧稳定与真实touch观测，不重试输入。宿主零安装，本轮仅尾部上传323522B，原正常数据恢复、无进程/锁/reverse残留。当前系统out/zygote-hooks/candidate/system.zip（cdcc726f…6a91427），bootstrap8152ec2e…511a84；两份Binder库不变，诊断库已撤。宿主仍out/colorfade/host/container.apk，runner用--staged。仅本包/data，无su，绝不碰宿主system/vendor；-Xint/JIT关闭/显式核心镜像保留。
 
 **2027-01-01 前轮：ColorFade 截图导入已打通。** [实现与真机结果](../docs/2027-01-01-m5-colorfade-window-image.md)。应用EGL接受经完整身份/lease校验的窗口截图，补齐GL sibling与共享context/FBO引用保活，32槽/64MiB不变。150秒客体实测三轮熄屏/唤醒与一次60秒自然闲置恢复，四次截图导入成功，无ColorFade崩溃，255帧。外层首次因本地bootstrap参考旧版退出1，对齐构建后同一现场只读复核全部后置判据exit0，未重跑手机。宿主一次覆盖安装保留数据，客体尾部上传2,985,459B；当轮宿主out/colorfade/host/container.apk，系统候选out/colorfade/system.zip（82d2683d…38397），复跑--staged。仅本包/data，无su，结束UID10227零进程。核心镜像仍显式、-Xint；下一主线回到剩余兼容组件替换与可见浏览器/桌面稳定性，Keystore等缺口仍在。下方为历史记录。
 

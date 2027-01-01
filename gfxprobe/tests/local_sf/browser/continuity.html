@@ -31,14 +31,22 @@
     const r = element.getBoundingClientRect();
     return {x:r.x + r.width / 2, y:r.y + r.height / 2};
   }
-  function report(event) {
+  function report(event, input) {
     navigator.sendBeacon('/observe', JSON.stringify({token, page, instance, sequence:++sequence,
       event, clicks, scrollY, width:innerWidth, height:innerHeight,
-      visible:document.visibilityState, count:rect(button), next:rect(next)}));
+      visible:document.visibilityState, count:rect(button), next:rect(next), input}));
   }
   function label() { button.textContent = '计数：' + clicks; }
   label();
   button.onclick = () => { ++clicks; sessionStorage.setItem(key, String(clicks)); label(); report('click'); };
+  next.addEventListener('click', () => report('navigate'));
+  for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+    document.addEventListener(type, event => {
+      const point = event.changedTouches[0];
+      report(type, {target:event.target.id, x:point && point.clientX,
+        y:point && point.clientY});
+    }, {capture:true, passive:true});
+  }
   const cards = document.getElementById('cards');
   for (let i = 1; i <= 32; ++i) {
     const section = document.createElement('section');
@@ -50,13 +58,33 @@
     ctx.fillStyle = '#10242b';
     for (let j = 0; j < 12; ++j) ctx.fillRect(j * 27, 95 - (i * 7 + j * 11) % 90, 18, 95);
   }
+  // An HTTP reporting gap can also mean a busy renderer. Observe successive
+  // real frames before declaring the scroll/geometry quiet; never drive input
+  // or navigation from this observation loop.
+  let settling = false, stableSince = null, lastFrame = null, lastGeometry = null;
+  function observeFrame(now) {
+    if (document.visibilityState !== 'visible') { settling = false; return; }
+    const geometry = JSON.stringify([scrollX, scrollY, innerWidth, innerHeight,
+      rect(button), rect(next)]);
+    if (stableSince === null || now - lastFrame > 200 || geometry !== lastGeometry)
+      stableSince = now;
+    lastFrame = now;
+    lastGeometry = geometry;
+    if (now - stableSince >= 800) { settling = false; report('settled'); return; }
+    requestAnimationFrame(observeFrame);
+  }
+  function observeSettling() {
+    stableSince = null;
+    if (!settling) { settling = true; requestAnimationFrame(observeFrame); }
+  }
   let scrollTimer;
   addEventListener('scroll', () => {
     clearTimeout(scrollTimer); scrollTimer = setTimeout(() => report('scroll'), 180);
+    observeSettling();
   }, {passive:true});
-  addEventListener('pageshow', () => report('pageshow'));
-  addEventListener('resize', () => report('resize'));
+  addEventListener('pageshow', () => { report('pageshow'); observeSettling(); });
+  addEventListener('resize', () => { report('resize'); observeSettling(); });
   addEventListener('pagehide', () => report('pagehide'));
-  document.addEventListener('visibilitychange', () => report('visibility'));
+  document.addEventListener('visibilitychange', () => { report('visibility'); observeSettling(); });
 </script>
 </html>

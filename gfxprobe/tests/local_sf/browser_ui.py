@@ -94,10 +94,10 @@ def observed(test, after=0):
         return next((e for e in reversed(events[after:]) if test(e)), None)
 
 
-def settled_browser():
+def settled_browser(after=0):
     event = observed(lambda e: True)
-    if (event and event['page'] == 'first' and event['visible'] == 'visible' and
-            time.monotonic() - event['received'] > .8 and
+    if (event and event['event'] == 'settled' and event['sequence'] > after and
+            event['page'] == 'first' and event['visible'] == 'visible' and
             120 < 740 - event['height'] * 480 / event['width'] < 220):
         return event
 
@@ -255,9 +255,10 @@ try:
             current = wait_for(lambda: observed(lambda e: e['page'] == 'first' and
                               e['event'] == 'scroll' and e['scrollY'] > previous_y + 50, mark), 'DOM scroll')
         screenshot(f'{number}-scrolled')
-        # A first scroll report proves movement, not that the fling/resize has
-        # finished. Observe a quiet page before the real navigation tap.
-        current = wait_for(settled_browser, 'settled browser after scroll')
+        # Require a newer animation-frame observation, rather than inferring
+        # stability from silence on the HTTP reporting channel.
+        after_scroll = current['sequence']
+        current = wait_for(lambda: settled_browser(after_scroll), 'settled browser after scroll')
         scroll_y, mark = current['scrollY'], position()
         element(current, 'next')
         wait_for(lambda: observed(lambda e: e['page'] == 'second' and e['event'] == 'pageshow', mark), 'second page')
