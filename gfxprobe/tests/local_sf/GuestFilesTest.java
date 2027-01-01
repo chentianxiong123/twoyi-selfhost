@@ -33,11 +33,13 @@ public final class GuestFilesTest {
             Files.createSymbolicLink(root.resolve("data/import"), outside);
             Files.createSymbolicLink(root.resolve("runtime-link"), outside);
             GuestFiles.refresh(root, true, false);
+            GuestFiles.pruneImports(root, java.util.Collections.emptySet());
             check(Files.readString(root.resolve("data/user/0/app/prefs.xml")).equals("user setting"), "lost app data");
             check(Files.readString(root.resolve("data/system/packages.xml")).equals("package state"), "lost PMS state");
             check(Files.exists(root.resolve("storage/emulated/0/Pictures/user.png")), "lost shared storage");
-            check(!Files.exists(root.resolve("system/runtime")), "stale runtime");
-            for (String name : new String[]{"data/bootstrap.jar", "data/app-hwui", "data/native-dns", "data/native-binder", "data/launch-package",
+            check(Files.exists(root.resolve("system/runtime")) && Files.exists(root.resolve("data/bootstrap.jar")),
+                    "runtime removed before archive comparison");
+            for (String name : new String[]{"data/app-hwui", "data/native-dns", "data/native-binder", "data/launch-package",
                     "data/launch-url", "data/import", "runtime-link"})
                 check(!Files.exists(root.resolve(name), LinkOption.NOFOLLOW_LINKS), "stale input: " + name);
             check(Files.readString(outside.resolve("keep")).equals("untouched"), "followed deletion symlink");
@@ -60,7 +62,7 @@ public final class GuestFilesTest {
             GuestFiles.refresh(legacy, false, false);
             check(Files.exists(legacy.resolve("data/user/0/profile/app/state")) &&
                     !Files.exists(legacy.resolve("data/runtime")), "legacy retention changed");
-            System.out.println("GuestFiles: data/PMS/storage retained, runtime refreshed, tests isolated, symlinks not followed");
+            System.out.println("GuestFiles: data/PMS/storage retained, runtime kept for comparison, tests isolated, symlinks not followed");
         } finally {
             Files.walkFileTree(scratch, new SimpleFileVisitor<Path>() {
                 @Override public FileVisitResult visitFile(Path path, BasicFileAttributes attrs) throws java.io.IOException {

@@ -8,6 +8,8 @@
 
 # twoyi-selfhost
 
+最新代码：[启动复用系统文件](docs/2027-01-01-m5-runtime-reuse.md)，只更新变化文件，避免反复完整解包；电脑实包重复准备的ZIP内容写入约578MiB→128KiB，769条目复用。未变导入APK、开发系统ZIP也跳过复制/上传。仅本机验证、候选宿主未安装，尚无真机提速结论；ART解释模式与Binder/ColorFade故障仍待解决。
+
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
 最新：[公开 WebView 更新服务13类已整体替换](docs/2027-01-01-m5-public-webview.md)，103方法原样；移除延迟RELRO定制，旧兼容位读取类5→4。真实客体HOME离屏完成本地JS/中文及HTTPS正文检查，60秒103帧/5706命令，119路径摘要和既有服务判据通过，同轮只读复核退出0。DNS客户端已修复3秒过早放弃响应的问题。下一主攻renderer Binder `-14`与客体熄屏ColorFade；可见浏览器需另验。WebView provider、SystemUI/资源、其他未选服务/HAL仍依赖兼容样本，客体Keystore等仍缺。

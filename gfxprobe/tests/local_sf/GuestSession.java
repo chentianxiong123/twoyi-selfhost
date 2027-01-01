@@ -299,6 +299,7 @@ final class GuestSession extends ContextWrapper {
     }
 
     private File prepare(boolean system) throws IOException {
+        long preparing = SystemClock.elapsedRealtime();
         File root = new File(getFilesDir(), system ? (isolated ? "b-test" : "b") : "r");
         Path homes = new File(root, "data/user").toPath();
         GuestFiles.refresh(root.toPath(), system, isolated);
@@ -311,16 +312,16 @@ final class GuestSession extends ContextWrapper {
             Files.createDirectories(new File(root, "data/" + dir).toPath());
         // The debug runner stages this archive once via run-as. No arbitrary
         // root or executable name is accepted from an activity intent.
-        try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(
-                bundled ? getAssets().open("local-sf.zip") : openFileInput(system ? "local-system.zip" : "local-sf.zip")))) {
+        if (system) {
+            GuestFiles.Result result = GuestFiles.stage(root.toPath(), getFileStreamPath("local-system.zip").toPath());
+            Log.i("ACLocal", result + " stageMs=" + (SystemClock.elapsedRealtime() - preparing));
+        } else try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(
+                bundled ? getAssets().open("local-sf.zip") : openFileInput("local-sf.zip")))) {
             byte[] block = new byte[65536];
             ZipEntry item;
             while ((item = zip.getNextEntry()) != null) {
                 File file = new File(root, item.getName());
                 if (!file.getCanonicalPath().startsWith(root.getCanonicalPath()+"/")) throw new IOException("bad name");
-                // Seeds initialize a new guest; never overwrite settings or user files.
-                if (system && GuestFiles.seed(item.getName()) &&
-                        Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS)) continue;
                 File dir = file.getParentFile();
                 if (!dir.mkdirs() && !dir.isDirectory()) throw new IOException(dir.toString());
                 try (OutputStream out = new FileOutputStream(file)) {
@@ -338,13 +339,18 @@ final class GuestSession extends ContextWrapper {
             if (nativeDns) Files.write(new File(root, "data/native-dns").toPath(), new byte[]{1});
             if (nativeBinder) Files.write(new File(root, "data/native-binder").toPath(), new byte[]{1});
             File[] apps = new File(getFilesDir(), "apps").listFiles((dir, name) -> name.endsWith(".apk"));
+            java.util.Set<Path> imports = new java.util.HashSet<>();
+            java.util.Map<File, String> packages = new java.util.LinkedHashMap<>();
             if (apps != null) for (File apk : apps) {
                 android.content.pm.PackageInfo info = HomeActivity.inspect(getPackageManager(), apk);
-                File dest = new File(root, "data/import/" + info.packageName + ".apk");
-                Files.createDirectories(dest.getParentFile().toPath());
-                Files.copy(apk.toPath(), dest.toPath());
-                if (!dest.setReadOnly()) throw new IOException("chmod " + dest);
+                packages.put(apk, info.packageName);
+                imports.add(root.toPath().resolve("data/import/" + info.packageName + ".apk"));
             }
+            GuestFiles.pruneImports(root.toPath(), imports);
+            int copied = 0;
+            for (java.util.Map.Entry<File, String> app : packages.entrySet())
+                if (GuestFiles.copyImport(root.toPath(), app.getKey().toPath(), app.getValue())) ++copied;
+            Log.i("ACLocal", "imports reused=" + (packages.size() - copied) + " copied=" + copied);
             if (targetPackage != null) {
                 if (!targetPackage.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+") ||
                         !new File(root, "data/import/" + targetPackage + ".apk").isFile())
@@ -381,6 +387,7 @@ final class GuestSession extends ContextWrapper {
             Files.createDirectories(homes.resolve("0").resolve(profile).resolve(target.packageName));
             Files.write(new File(root, "data/profile").toPath(), profile.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         }
+        Log.i("ACLocal", "prepareMs=" + (SystemClock.elapsedRealtime() - preparing) + " isolated=" + isolated);
         return root;
     }
 }

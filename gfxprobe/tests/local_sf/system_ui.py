@@ -9,6 +9,7 @@ import sqlite3
 import time
 import xml.etree.ElementTree as ET
 from PIL import Image
+from stage_system import stage_system
 
 HOST = 'io.androidcontainer.localsf'
 OUT = Path(__file__).resolve().parents[2] / 'out'
@@ -118,9 +119,7 @@ try:
             adb('shell', '-T', f'run-as {HOST} sh -c \"umask 077 && mkdir -p files/apps && '
                 'cat > files/import.tmp && mv files/import.tmp files/apps/org.fossify.math.apk\"', stdin=stream)
     if not args.staged:
-        with (OUT / 'local-system.zip').open('rb') as stream:
-            adb('shell', '-T', f'run-as {HOST} sh -c "umask 077 && mkdir -p files && '
-                'cat > files/system.tmp && mv files/system.tmp files/local-system.zip"', stdin=stream)
+        stage_system(adb, HOST, OUT / 'local-system.zip')
     adb('shell', 'am', 'force-stop', HOST)
     adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
     adb('shell', f'run-as {HOST} rm -f files/b-test/data/presents.log')

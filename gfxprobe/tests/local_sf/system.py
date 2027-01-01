@@ -7,6 +7,7 @@ import time
 from hwregistry_result import check_hwregistry
 from runtime33 import check_staged
 from permission_result import permission_checkpoint
+from stage_system import stage_system
 
 HOST = 'io.androidcontainer.localsf'
 OUT = Path(__file__).resolve().parents[2] / 'out'
@@ -52,9 +53,7 @@ instruments = adb('shell', 'pm', 'list', 'instrumentation', HOST)
 if not any(HOST + '/' + prefix + '.SystemBoot' in instruments for prefix in ('', HOST)):
     raise SystemExit('SystemBoot unavailable; install the current container.apk with --install')
 if not args.staged:
-    with (OUT / 'local-system.zip').open('rb') as stream:
-        adb('shell', '-T', f'run-as {HOST} sh -c "umask 077 && mkdir -p files && '
-            'cat > files/system.tmp && mv files/system.tmp files/local-system.zip"', stdin=stream)
+    stage_system(adb, HOST, OUT / 'local-system.zip')
 
 # am instrument restarts the target process. Reject stale evidence even if
 # instrumentation fails before GuestSession has replaced its scratch tree.
