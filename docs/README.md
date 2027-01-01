@@ -4,7 +4,7 @@
 
 ## 1. 接手与当前状态
 
-最新进展：[冷启动分段与输入动画等待](2027-01-01-m5-browser-desktop-stability.md#冷启动分段与输入动画等待)。窗口同步保留，动画等待移除：内部1955→12ms，主机观察输入通道就绪6.824→5.156秒；首次DOM报告仍约6.6秒，不能声称浏览器提速。持久浏览器/桌面/手机HOME联测通过，301帧/79输入、21PID退出；三个APK retained，原正常目录已恢复。宿主零安装，ZIP尾部244580B；当前宿主out/colorfade/host/container.apk，系统out/startup-profile/fixed/system.zip（b326248b…760f5），既有runner用--staged。此前HOME解锁刷新、[ColorFade](2027-01-01-m5-colorfade-window-image.md)、[Binder复制](2027-01-01-m5-renderer-binder-copy.md)、[FDA lease](2027-01-01-m5-binder-fda-lifetime.md)修复保留。计时均为单次观察，边界见正文。
+最新进展：[Zygote共享资源预加载](2027-01-01-m5-browser-desktop-stability.md#zygote-共享资源预加载)。资源版本两次浏览器/桌面/手机HOME联测通过，首次DOM报告6.328/6.364秒，尚未证明稳定提速。38类候选导航失败，已撤回；最终312帧/78输入、21PID退出，原正常数据恢复。宿主零安装，含撤回共上传318562B尾部；当前宿主out/colorfade/host/container.apk，系统out/zygote-resources/candidate/system.zip（1a54e16b…621c1），既有runner用--staged。此前输入动画等待、HOME解锁刷新和ColorFade等修复保留。
 
 此前：[公开WebView更新服务](2027-01-01-m5-public-webview.md)。13类/103方法原样替换，删除延迟RELRO定制，旧兼容位读取类5→4。DNS响应改为独立15秒总预算，延迟/分片超时回归通过；provider仍来自兼容样本。
 

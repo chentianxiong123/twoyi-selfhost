@@ -1,6 +1,6 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2027-01-01 当前：[冷启动分段与输入动画等待](../docs/2027-01-01-m5-browser-desktop-stability.md#冷启动分段与输入动画等待)。** InputBridge保留输入窗口同步，移除启动及DOWN/BACK前的全动画等待；内部同步1955→12ms，输入通道就绪6.824→5.156秒，首次DOM报告仍约6.6秒，页面提速尚未证明。桌面/IME设置已生效时不重复请求写入。持久浏览器→HOME→Fossify→最近任务→手机HOME恢复通过，301帧/79输入、21PID清理、峰值19/32槽；原正常b恢复。宿主零安装，ZIP两次尾部244580B；宿主仍out/colorfade/host/container.apk，当前系统out/startup-profile/fixed/system.zip（b326248b…760f5），runner用--staged。三个APK retained，prepare288ms；上述均为单次观察，保留-Xint/JIT/核心镜像选择。此前HOME解锁刷新等修复保留，下方为历史记录。
+**2027-01-01 当前：[Zygote共享资源预加载](../docs/2027-01-01-m5-browser-desktop-stability.md#zygote-共享资源预加载)。** 资源版本两次真实持久浏览器/桌面/手机HOME联测通过；首次DOM报告6.328/6.364秒，尚未证明稳定提速。38类候选因导航未通过已撤回。夹具在导航前观察滚动/布局稳定；最终312帧/78输入、21PID退出、峰值19/32槽，原正常b恢复。宿主零安装，含撤回共上传318562B尾部；宿主仍out/colorfade/host/container.apk，当前系统out/zygote-resources/candidate/system.zip（1a54e16b…621c1），runner用--staged。Java/D8重编与标准bootstrap参考已对齐，-Xint/JIT/核心镜像选择保留；此前输入同步去动画等待等修复保留，下方为历史记录。
 
 **2027-01-01 前轮：ColorFade 截图导入已打通。** [实现与真机结果](../docs/2027-01-01-m5-colorfade-window-image.md)。应用EGL接受经完整身份/lease校验的窗口截图，补齐GL sibling与共享context/FBO引用保活，32槽/64MiB不变。150秒客体实测三轮熄屏/唤醒与一次60秒自然闲置恢复，四次截图导入成功，无ColorFade崩溃，255帧。外层首次因本地bootstrap参考旧版退出1，对齐构建后同一现场只读复核全部后置判据exit0，未重跑手机。宿主一次覆盖安装保留数据，客体尾部上传2,985,459B；当轮宿主out/colorfade/host/container.apk，系统候选out/colorfade/system.zip（82d2683d…38397），复跑--staged。仅本包/data，无su，结束UID10227零进程。核心镜像仍显式、-Xint；下一主线回到剩余兼容组件替换与可见浏览器/桌面稳定性，Keystore等缺口仍在。下方为历史记录。
 

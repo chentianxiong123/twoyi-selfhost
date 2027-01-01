@@ -24,6 +24,13 @@ public final class GuestZygote {
         if (!init()) throw new IllegalStateException("Guest Zygote initialization failed");
         Class<?> runtime = Class.forName("com.android.internal.os.RuntimeInit");
         method(runtime, "preForkInit").invoke(null);
+        // Reuse the platform's shared drawable/color-state cache. Preparing it
+        // in this fork server avoids decoding the same framework resources in
+        // every app. No GPU context or application/provider is created here.
+        long preloading = android.os.SystemClock.uptimeMillis();
+        method(Class.forName("com.android.internal.os.ZygoteInit"), "preloadResources").invoke(null);
+        System.err.println("GuestZygote: resource preload elapsedMs="
+                + (android.os.SystemClock.uptimeMillis() - preloading));
         // Match ZygoteInit's platform WebView preparation before any app fork.
         // The reservation is inherited by apps, not a host WebView instance.
         Class.forName("android.webkit.WebViewFactory")

@@ -94,6 +94,14 @@ def observed(test, after=0):
         return next((e for e in reversed(events[after:]) if test(e)), None)
 
 
+def settled_browser():
+    event = observed(lambda e: True)
+    if (event and event['page'] == 'first' and event['visible'] == 'visible' and
+            time.monotonic() - event['received'] > .8 and
+            120 < 740 - event['height'] * 480 / event['width'] < 220):
+        return event
+
+
 def position():
     with lock:
         return len(events)
@@ -219,9 +227,7 @@ try:
                        'real browser DOM', 150)
     # SystemUI can attach its navigation bar after the initial pageshow.
     # Wait for the resulting real DOM resize before using touch coordinates.
-    current = wait_for(lambda: e if (e := observed(lambda e: True)) and e['page'] == 'first' and
-                       e['visible'] == 'visible' and time.monotonic() - e['received'] > .8 and
-                       120 < 740 - e['height'] * 480 / e['width'] < 220 else None, 'settled browser insets')
+    current = wait_for(settled_browser, 'settled browser insets')
     viewport = re.fullmatch(r'viewport=(\d+),(\d+),(\d+),(\d+)\s*', log('viewport'))
     check(viewport, 'Missing viewport')
     left, top, width, height = map(int, viewport.groups())
@@ -249,6 +255,9 @@ try:
             current = wait_for(lambda: observed(lambda e: e['page'] == 'first' and
                               e['event'] == 'scroll' and e['scrollY'] > previous_y + 50, mark), 'DOM scroll')
         screenshot(f'{number}-scrolled')
+        # A first scroll report proves movement, not that the fling/resize has
+        # finished. Observe a quiet page before the real navigation tap.
+        current = wait_for(settled_browser, 'settled browser after scroll')
         scroll_y, mark = current['scrollY'], position()
         element(current, 'next')
         wait_for(lambda: observed(lambda e: e['page'] == 'second' and e['event'] == 'pageshow', mark), 'second page')

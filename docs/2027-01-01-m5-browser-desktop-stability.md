@@ -1,6 +1,6 @@
 # 浏览器与完整桌面连续切换
 
-最新补充见末节：输入同步不再等待全部动画结束，真机同步阶段1955→12ms；输入通道就绪6.824→5.156秒，浏览器首次DOM报告仍约6.6秒，尚未证明页面启动提速。持久启动、客体任务切换和手机HOME恢复继续通过。宿主仍为ColorFade候选，最新系统ZIP为out/startup-profile/fixed/system.zip。此前HOME解锁刷新修复保留。
+最新补充见末节：[Zygote共享资源预加载](#zygote-共享资源预加载)。保留资源预加载，真实浏览器/桌面/手机HOME联测两次通过，首次DOM报告6.328与6.364秒，尚不足以证明稳定提速。38类预加载候选未通过导航检查，已撤回。宿主仍为ColorFade候选，当前系统ZIP为out/zygote-resources/candidate/system.zip。
 
 前轮在已安装的 ColorFade 候选上完成四轮真实浏览器连续使用，保留桌面壁纸、SystemUI 三键、任务快照和转场。该轮没有更新宿主 APK 或系统 ZIP，没有修改运行层；新增可复跑的浏览器/桌面集成检查。
 
@@ -107,3 +107,45 @@ InputBridge在启动与DOWN/BACK前改为syncInputTransactions(false)，保持�
 相对上节HOME候选只替换data/bootstrap.jar，51307B，SHA256=4c62cb13baa2ce49dd121d4893372fa35bdd0c15ac81f6f839bb5cee0d166b1f。标准out/local/server/bootstrap.jar已对齐，旧参考保存在out/startup-profile/pre-profile-bootstrap.jar。候选生成和限定base SHA的尾部部署脚本在out/startup-profile/{baseline,fixed}/；不可对新base原样重复部署。宿主仍out/colorfade/host/container.apk，既有runner用--staged或显式新候选，避免旧ZIP覆盖。Java/D8编译、Python语法和git diff --check通过，Java heap≤384MiB，无完整AOSP构建。
 
 设备仍为marble/Android13、宿主普通untrusted_app/UID10227；全部设备写入限本包/data，无su、宿主system/vendor或其他应用改动。保留-Xint、JIT关闭及核心镜像显式选择。未复跑HTTPS、输入法文字输入、熄屏或全部系统服务检查；WebView provider等兼容依赖、Keystore/下载和独立Linux身份等缺口未由此解决。
+
+
+## Zygote 共享资源预加载
+
+自研GuestZygote此前只有RuntimeInit.preForkInit和WebView地址空间准备，未调用framework的共享资源预加载。对照[AOSP android-13.0.0_r75 ZygoteInit](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-13.0.0_r75/core/java/com/android/internal/os/ZygoteInit.java)，现在在fork子进程前调用公开QPR3 framework内既有的preloadResources：使用系统Resources准备共享drawable/color-state缓存，再准备WebView。没有修改framework DEX，也未调用涉及身份切换、HAL/图形驱动等初始化的完整preload。
+
+两次成功日志均有64个drawable、41个color-state资源完成记录，没有Failure preloading resources；整个调用耗时109/99ms。该平台方法会捕获RuntimeException，因此不能只凭反射返回即认为成功。资源共享的内存收益未测量。
+
+| 同一持久测试data | 上轮移除动画等待 | 资源预加载第一次 | 撤回类候选后的资源预加载 |
+| --- | ---: | ---: | ---: |
+| 主机观察输入通道就绪 | 5.156秒 | 4.895秒 | 5.191秒 |
+| 主机收到首次DOM pageshow | 6.656秒 | 6.328秒 | 6.364秒 |
+| 首次真实JS点击确认，含夹具等待/截图 | 12.220秒 | 12.023秒 | 12.217秒 |
+| framework TotalBootTime | 3401ms | 3312ms | 3288ms |
+| SystemUI StartServices | 1840ms | 1845ms | 1834ms |
+| 浏览器Displayed | 1453ms | 1317ms | 1358ms |
+
+这些是相邻几次单机观察，包含运行波动、工具及网络开销；DOM报告不等于屏幕首帧，首次点击含有意等待。当前数据不足以证明稳定提速，输入就绪也没有一致改善。下一轮仍应定位真实首屏路径，尤其SystemUI CentralSurfaces约1.3–1.4秒及浏览器/WebView初始化，不继续无依据扩大预加载。
+
+### 未接受的类预加载候选
+
+曾试验38个常用framework UI类的Class.forName(name, true, null)初始化；全部属于[AOSP同版本preloaded-classes](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-13.0.0_r75/config/preloaded-classes)，取得清单SHA256=92214bb655cd9c70ef2807e363cbcec5b0b9b31300e64dc138d34cad196439de。类初始化131ms，但两次均在滑动后点击第二页时没有DOM导航回执，不能视为运行通过。根因尚未定位，也不能仅凭时序断言一定由预加载造成。
+
+夹具原来只等待滚动位移超过50px就继续导航，现复用首次布局检查，在导航触摸前观察真实DOM滚动/resize事件静默0.8秒；不注入JS动作、不重试点击、不放宽第二页/BACK断言。加强条件后类候选仍失败，故撤回全部38类改动和对应设备ZIP；仅保留资源预加载。恢复版本用同一加强夹具完整通过。候选源码及失败现场留在ignored out中：out/zygote-resources/ui-classes/，out/local/browser-ui-20270101-221259/与221640/。本次没有把候选的部分启动数字记为已接受优化。
+
+### 最终验收与部署
+
+资源版本的两个成功现场为out/local/browser-ui-20270101-220611/与222222/；外层输出位于out/zygote-resources/candidate/phone{,-restored}.log，均退出0。命令仍为：
+
+    python3 -B gfxprobe/tests/local_sf/browser_ui.py 192.168.31.124:5555 --persistent --host-resume --rounds 1
+
+最终一轮完成网页计数/双滑动/第二页/BACK→客体HOME→Fossify→最近任务恢复同一task22/document→手机HOME后台6秒→返回同页计数到2。312帧、78个连续输入全部accepted，无FATAL/ANR或codec关闭失败；21个登记客体PID全部退出。手机HOME返回确认0.417秒，同一21PID/document且runtime-prepare.log未变。实屏已查看，渲染区块3/4及计数2正常。窗口峰值19/32槽，该峰值retained=31,795,456B，64MiB预算不变。
+
+最终prepare296ms、stage217ms，复用784项，只更新bootstrap.jar及131072B属性区，共182458B；三个原APK全部retained。各次均保护并恢复原正常b，packages.xml的SHA256/inode/mtime不变。最终独立核对UID10227零进程、无目录备份/锁残留、reverse已撤。仍只测试保留测试data的正常启动路径，没有直接验收原用户历史data迁移。
+
+宿主APK安装0次，没有整包ZIP上传。资源候选尾部121572B、类候选124570B、撤回类候选72420B，合计318562B。当前设备与本地系统均为out/zygote-resources/candidate/system.zip，277289700B，SHA256：
+
+    1a54e16bfe25e1ad03654112c7d83f696e0eb2c4063a417dde8a973424e621c1
+
+唯一保留的ZIP内容变化为data/bootstrap.jar，51386B，SHA256=93c725aaa3f01b573299e6b2fdec4a9782648793ee27ec4d3b24fbb06ee2fc98。撤回后的源码重新Java/D8编译，产物与该JAR逐字节摘要一致；out/local/server/bootstrap.jar已对齐，旧参考保存在out/zygote-resources/pre-resource-bootstrap.jar。生成/限定base SHA部署与撤回脚本均在本轮out目录，不可对当前base重复执行已用部署脚本。宿主仍out/colorfade/host/container.apk，既有runner用--staged或显式选择当前系统ZIP。
+
+Java heap≤384MiB，未编完整AOSP、未用Debian构建服务；保留-Xint、JIT关闭与核心镜像显式选择。设备仅本包/data写入，无su、宿主system/vendor或其他应用改动。未复测HTTPS、输入法文字、熄屏及全部系统服务；WebView provider、SystemUI等兼容依赖及Keystore、独立Linux身份等缺口保持原状。
