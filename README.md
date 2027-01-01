@@ -8,7 +8,7 @@
 
 # twoyi-selfhost
 
-最新进展：[WebView renderer Binder -14已定位并修复](docs/2027-01-01-m5-renderer-binder-copy.md)。真实复制syscall被限制后返回ENOSYS，旧适配误报EFAULT并中止；现使用内核检查地址的私有管道回退。75秒真机实际命中回退，本地JS/中文、HTTPS DOM和全部系统服务检查通过，无Binder中止。无APK重装，两次只传约260KiB差量。此前[FDA/窗口耗尽修复](docs/2027-01-01-m5-binder-fda-lifetime.md)保留32槽/64MiB限制，完整Fossify HWUI已通过；核心启动镜像仍显式选择、保持-Xint。下一主攻闲置ColorFade。
+最新进展：[浏览器与完整桌面四轮连续切换通过](docs/2027-01-01-m5-browser-desktop-stability.md)。真实滚动、翻页/BACK、HOME→Fossify→最近任务恢复原浏览器，计数与滚动位置保留；993帧、281个输入全部接受、22个客体PID退出，窗口峰值21/32槽。复用已安装ColorFade候选，宿主零重装、ZIP零上传。[ColorFade熄屏恢复](docs/2027-01-01-m5-colorfade-window-image.md)、[renderer Binder复制](docs/2027-01-01-m5-renderer-binder-copy.md)与[FDA窗口lease](docs/2027-01-01-m5-binder-fda-lifetime.md)修复保留。该轮约两分钟，不代表长时间稳定；下一步集中持久会话启动与后台恢复体验。
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
