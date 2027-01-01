@@ -1,6 +1,8 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2027-01-01 当前：[窗口池耗尽已修复](../docs/2027-01-01-m5-binder-fda-lifetime.md)。** 公开用户态 Binder 缺少 FDA 随事务释放关闭的语义，使 HIDL 窗口 lease 泄漏；现补齐并保留普通 FD/clone。保持32槽/64MiB限制，完整真机 Fossify HWUI、重复弹窗、Settings、SQLite计算、返回及18进程回收通过，峰值16槽。没有宿主 APK 安装，只传两次ZIP尾部差量共324792B。手机系统候选现为out/window-lifetime/final-system.zip（93ab3e11…f0a07），宿主仍为out/art-startup/host/container.apk；核心镜像仍显式选择，保留-Xint，下一优先renderer Binder -14与ColorFade。以下为历史记录。
+**2027-01-01 当前：[renderer Binder复制已修复](../docs/2027-01-01-m5-renderer-binder-copy.md)。** 真实process_vm复制在renderer后置限制下返回ENOSYS，旧实现误转EFAULT并中止；现用内核检查地址的私有非阻塞管道回退，保留真实坏地址失败。75秒真机实际命中回退，本地JS/中文、HTTPS与全部系统服务检查exit0，无Binder -14；本机两上下文正常/ENOSYS/EPERM的完整事务和ASan/UBSan通过。无宿主APK安装，两次ZIP尾部上传共265722B。手机当前对应out/binder-copy/fixed-system.zip（38e1c817…d0ec2），复跑用--staged。核心镜像仍显式选择、保持-Xint，下一主攻闲置ColorFade。下方为历史记录。
+
+**2027-01-01 前轮：[窗口池耗尽已修复](../docs/2027-01-01-m5-binder-fda-lifetime.md)。** 公开用户态 Binder 缺少 FDA 随事务释放关闭的语义，使 HIDL 窗口 lease 泄漏；现补齐并保留普通 FD/clone。保持32槽/64MiB限制，完整真机 Fossify HWUI、重复弹窗、Settings、SQLite计算、返回及18进程回收通过，峰值16槽。没有宿主 APK 安装，只传两次ZIP尾部差量共324792B。手机系统候选现为out/window-lifetime/final-system.zip（93ab3e11…f0a07），宿主仍为out/art-startup/host/container.apk；核心镜像仍显式选择，保留-Xint，下一优先renderer Binder -14与ColorFade。以下为历史记录。
 
 **2027-01-01 前轮：[核心启动镜像与运行复用已上机](../docs/2027-01-01-m5-core-boot-image-phone.md)。** 修复fork继承宿主ART低地址映射导致的镜像回退，两份客体VM实际加载5个core art；重复启动复用785条目、仅写131430B，离屏prepare274ms、Framework8467ms（单次，不是点击总耗时）。HOME/WebView本地JS/中文与HTTPS通过；前台重复弹窗触发32槽池耗尽/EGL_BAD_ALLOC，完整交互回归失败。候选宿主out/art-startup/host/container.apk，手机已安装；系统候选保留显式选择，不改默认包或-Xint。下一优先窗口/lease回收，Binder -14与ColorFade未修。以下为历史记录。
 

@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -43,16 +44,62 @@ static inline void tawcroot_fd_forget_reserved(int fd) { (void)fd; }
 static inline unsigned tawcroot_identity_euid(void) { return getuid(); }
 static inline int tawc_starts_with(const char *a, const char *b) { return !strncmp(a, b, strlen(b)); }
 static inline int tawc_streq(const char *a, const char *b) { return !strcmp(a, b); }
-static inline long tawc_copy_from_guest(void *to, size_t n, const void *from) {
-    if (!n) return 0;
-    struct iovec local = {to, n}, remote = {(void *)from, n};
-    long rc = syscall(SYS_process_vm_readv, getpid(), &local, 1, &remote, 1, 0);
-    return rc == (long)n ? 0 : -EFAULT;
+// Chromium can install a thread-synchronised filter while a Binder read is
+// blocked. Its reply must still use kernel-checked user copies after
+// process_vm_{readv,writev} starts returning ENOSYS. A private nonblocking pipe
+// provides copy_from_user + copy_to_user without changing any signal handler
+// or sandbox policy. No pipe or buffered data survives the call or a failure.
+static inline long ac_pipe_copy(void *to, const void *from, size_t n) {
+    int fds[2];
+    if (syscall(SYS_pipe2, fds, O_CLOEXEC | O_NONBLOCK) < 0) return -1;
+    long status = 0;
+    for (size_t at = 0; at < n;) {
+        size_t chunk = n - at > 4096 ? 4096 : n - at;
+        long rc;
+        do { rc = syscall(SYS_write, fds[1], (const void *)((uintptr_t)from + at), chunk); }
+        while (rc < 0 && errno == EINTR);
+        if (rc != (long)chunk) { if (rc >= 0) errno = EFAULT; status = -1; break; }
+        do { rc = syscall(SYS_read, fds[0], (void *)((uintptr_t)to + at), chunk); }
+        while (rc < 0 && errno == EINTR);
+        if (rc != (long)chunk) { if (rc >= 0) errno = EFAULT; status = -1; break; }
+        at += chunk;
+    }
+    int error = errno;
+    syscall(SYS_close, fds[0]);
+    syscall(SYS_close, fds[1]);
+    errno = error;
+    return status;
 }
-static inline long tawc_copy_to_guest(void *to, const void *from, size_t n) {
+static inline long ac_copy_guest(void *to, const void *from, size_t n, int output,
+                                 const char *site, int line) {
     if (!n) return 0;
-    struct iovec local = {(void *)from, n}, remote = {to, n};
-    long rc = syscall(SYS_process_vm_writev, getpid(), &local, 1, &remote, 1, 0);
-    return rc == (long)n ? 0 : -EFAULT;
+    struct iovec local = {output ? (void *)from : to, n};
+    struct iovec remote = {output ? to : (void *)from, n};
+    static _Thread_local int unavailable[2];
+    long rc = -1;
+    if (!unavailable[output]) {
+        rc = syscall(output ? SYS_process_vm_writev : SYS_process_vm_readv,
+                     getpid(), &local, 1, &remote, 1, 0);
+        if (rc < 0 && (errno == ENOSYS || errno == EPERM)) {
+            unavailable[output] = errno;
+            fprintf(stderr, "ContainerBinder: copy transport pid=%d tid=%ld direction=%s "
+                    "process_vm_errno=%d fallback=private-pipe\n", getpid(),
+                    syscall(SYS_gettid), output ? "out" : "in", unavailable[output]);
+        }
+    }
+    if (unavailable[output]) rc = ac_pipe_copy(to, from, n) ? -1 : (long)n;
+    if (rc == (long)n) return 0;
+    int error = errno;
+    static unsigned failures;
+    if (__atomic_fetch_add(&failures, 1, __ATOMIC_RELAXED) < 8)
+        fprintf(stderr, "ContainerBinder: copy %s pid=%d tid=%ld site=%s:%d via=%s size=%zu "
+                "local=%p remote=%p result=%ld errno=%d\n",
+                output ? "out" : "in", getpid(), syscall(SYS_gettid), site, line,
+                unavailable[output] ? "pipe" : "process_vm", n, local.iov_base,
+                remote.iov_base, rc, rc < 0 ? error : 0);
+    errno = error;
+    return -EFAULT;
 }
+#define tawc_copy_from_guest(to, n, from) ac_copy_guest(to, from, n, 0, __func__, __LINE__)
+#define tawc_copy_to_guest(to, from, n) ac_copy_guest(to, from, n, 1, __func__, __LINE__)
 typedef struct { long a,b,c,d,e,f; } tawcroot_syscall_args;

@@ -38,7 +38,13 @@ int virtual_binder_open(const char *path, int flags) {
     return fn(path, flags);
 }
 int virtual_binder_ioctl(int fd, unsigned cmd, void *arg) {
-    if (enabled()) return (int)result(tawcroot_binder_ioctl(fd, cmd, (long)arg, NULL));
+    if (enabled()) {
+        long rc = tawcroot_binder_ioctl(fd, cmd, (long)arg, NULL);
+        if (rc == -EFAULT)
+            fprintf(stderr, "ContainerBinder: ioctl failed pid=%d tid=%ld fd=%d cmd=0x%x status=%ld\n",
+                    getpid(), syscall(SYS_gettid), fd, cmd, rc);
+        return (int)result(rc);
+    }
     int (*fn)(int, unsigned, void *) = original("virtual_binder_ioctl");
     if (!fn) { errno = ENOSYS; return -1; }
     return fn(fd, cmd, arg);

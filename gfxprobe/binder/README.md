@@ -28,6 +28,16 @@ Linux UID。HIDL 保留经校验的同应用 Linux UID，发布还须匹配启�
 通过 `RTLD_NEXT` 使用原入口。新模式失败不静默回退。
 [真机检查和 ABI 边界](../../docs/2026-12-31-m5-platform-binder.md)。
 
+## 受限 renderer 复制（2027-01-01）
+
+[原因与真机回归](../../docs/2027-01-01-m5-renderer-binder-copy.md)：renderer启动后的
+syscall限制会使process_vm返回ENOSYS，旧适配将其误报EFAULT并触发libbinder中止。
+compat.h在ENOSYS/EPERM后按线程/方向使用本次调用私有的非阻塞pipe，write/read
+仍由内核检查两端地址；真实坏地址、跨保护页和只读目的地仍失败，不修改信号或seccomp。
+每次关闭两端，不缓存FD。75秒真机实际命中ENOSYS回退，本地JS/中文、HTTPS及
+既有检查通过，无Binder中止。test.py在正常、ENOSYS、EPERM三种条件下分别
+运行原有完整三进程事务，并先跑复制/故障夹具；ASan/UBSan保留。
+
 ## FDA 生命周期修复（2027-01-01）
 
 [窗口耗尽修复与真机结果](../../docs/2027-01-01-m5-binder-fda-lifetime.md)：HIDL

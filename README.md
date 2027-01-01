@@ -8,11 +8,11 @@
 
 # twoyi-selfhost
 
-最新进展：[HIDL FD 生命周期与窗口耗尽修复](docs/2027-01-01-m5-binder-fda-lifetime.md)。补齐公开 Binder 后端 FDA 随事务释放自动关闭的语义，保持32槽/64MiB限制；完整真机 Fossify HWUI、重复弹窗、Settings、SQLite 7+8=15、返回桌面和18进程退出回收通过，窗口峰值16槽。本轮无宿主APK重装，系统ZIP两次仅上传约317KiB差量。核心启动镜像保持显式候选、-Xint；下一主攻renderer Binder -14与闲置ColorFade。
+最新进展：[WebView renderer Binder -14已定位并修复](docs/2027-01-01-m5-renderer-binder-copy.md)。真实复制syscall被限制后返回ENOSYS，旧适配误报EFAULT并中止；现使用内核检查地址的私有管道回退。75秒真机实际命中回退，本地JS/中文、HTTPS DOM和全部系统服务检查通过，无Binder中止。无APK重装，两次只传约260KiB差量。此前[FDA/窗口耗尽修复](docs/2027-01-01-m5-binder-fda-lifetime.md)保留32槽/64MiB限制，完整Fossify HWUI已通过；核心启动镜像仍显式选择、保持-Xint。下一主攻闲置ColorFade。
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
-最新：[公开 WebView 更新服务13类已整体替换](docs/2027-01-01-m5-public-webview.md)，103方法原样；移除延迟RELRO定制，旧兼容位读取类5→4。真实客体HOME离屏完成本地JS/中文及HTTPS正文检查，60秒103帧/5706命令，119路径摘要和既有服务判据通过，同轮只读复核退出0。DNS客户端已修复3秒过早放弃响应的问题。下一主攻renderer Binder `-14`与客体熄屏ColorFade；可见浏览器需另验。WebView provider、SystemUI/资源、其他未选服务/HAL仍依赖兼容样本，客体Keystore等仍缺。
+此前：[公开 WebView 更新服务13类已整体替换](docs/2027-01-01-m5-public-webview.md)，103方法原样；移除延迟RELRO定制，旧兼容位读取类5→4。DNS客户端已修复3秒过早放弃响应的问题。WebView provider、SystemUI/资源、其他未选服务/HAL仍依赖兼容样本，客体Keystore等仍缺。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。

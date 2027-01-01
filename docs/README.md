@@ -4,9 +4,9 @@
 
 ## 1. 接手与当前状态
 
-最新进展：[HIDL FD 生命周期与窗口耗尽修复](2027-01-01-m5-binder-fda-lifetime.md)。补齐公开 Binder 后端 FDA 随事务释放自动关闭的语义，保持32槽/64MiB限制；完整真机 Fossify HWUI、重复弹窗、Settings、SQLite 7+8=15、返回桌面和18进程退出回收通过，窗口峰值16槽。本轮无宿主APK重装，系统ZIP两次仅上传约317KiB差量。核心启动镜像保持显式候选、-Xint；下一主攻renderer Binder -14与闲置ColorFade。
+最新进展：[renderer Binder复制修复](2027-01-01-m5-renderer-binder-copy.md)。真机捕获process_vm返回ENOSYS却被误报为EFAULT，改为内核检查地址的私有管道复制。75秒真机实际命中回退，本地JS/中文、HTTPS和系统服务全部检查通过，无Binder中止；本机真实seccomp、坏地址、跨页、只读地址、FD/事务回归通过。无APK重装、两次差量约260KiB，当前手机候选out/binder-copy/fixed-system.zip，复跑用--staged。下一主攻闲置ColorFade。此前[窗口池耗尽修复](2027-01-01-m5-binder-fda-lifetime.md)与完整Fossify回归保留；核心启动镜像仍显式选择、-Xint。
 
-最新：[公开WebView更新服务](2027-01-01-m5-public-webview.md)。13类/103方法原样替换，删除延迟RELRO定制，旧兼容位读取类5→4。真实HOME离屏本地JS/中文和HTTPS正文检查通过，60秒103帧/5706命令，119路径及既有服务判据通过；外层采集返回1原因未定，同轮全部后置判据只读复核退出0。DNS响应改为独立15秒总预算，延迟/分片超时回归通过。下一主攻renderer Binder `-14`（最终日志仍可见）及熄屏ColorFade；provider仍来自兼容样本，可见浏览器尚需另验。
+此前：[公开WebView更新服务](2027-01-01-m5-public-webview.md)。13类/103方法原样替换，删除延迟RELRO定制，旧兼容位读取类5→4。DNS响应改为独立15秒总预算，延迟/分片超时回归通过；provider仍来自兼容样本。
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。

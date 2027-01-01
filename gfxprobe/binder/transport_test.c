@@ -12,6 +12,7 @@
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include "copy_filter_test.h"
 
 void container_binder_set_identity(int (*)(int, int));
 int hw_virtual_binder_driver_main(const char *, int);
@@ -164,6 +165,9 @@ int main(int argc, char **argv) {
     CHECK(version.protocol_version == BINDER_CURRENT_PROTOCOL_VERSION);
     CHECK(virtual_binder_ioctl(fd, BINDER_VERSION, (void *)1) == -1 && errno == EFAULT);
     CHECK(virtual_binder_mmap(NULL, 1 << 20, PROT_READ, MAP_PRIVATE, fd, 0) != MAP_FAILED);
+    // Restrict after earlier copies succeeded, as renderer startup does.
+    const char *copy_error = getenv("AC_BINDER_TEST_COPY_ERRNO");
+    if (copy_error) restrict_copy(atoi(copy_error), 0);
     uint32_t max = 0; CHECK(!virtual_binder_ioctl(fd, BINDER_SET_MAX_THREADS, &max));
     server = !strcmp(argv[1], "server");
     command(BC_ENTER_LOOPER, NULL);

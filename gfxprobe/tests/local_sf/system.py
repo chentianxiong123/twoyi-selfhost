@@ -332,6 +332,8 @@ if args.home:
                 not in guest.splitlines() or 'webview check failed:' in guest or
                 'twoyi-guest/webview-relro-deferred:' in guest or
                 '[FATAL:' in guest or 'Fatal signal' in guest or
+                re.search(r'getAndExecuteCommand\(fd=\d+\) returned unexpected error|ContainerBinder: ioctl failed ',
+                          guest + '\n' + zygote) or
                 zygote.count('name=io.androidcontainer.home flags=') != 1 or
                 relro < 0 or fixture < relro or
                 '4 WebViewZygoteInit: Application preload done' not in guest.splitlines() or
@@ -339,7 +341,7 @@ if args.home:
                         r' transport=container-v1 valid=1 error=0 errno=0 entries=[1-9][0-9]* sent=1'
                         r'(?: resolve_ms=[0-9]+ authorized=1 send_errno=0)?$',
                         journal, re.M)):
-            raise SystemExit('Public WebView / local and HTTPS DOM / HOME DNS delivery checkpoint failed')
+            raise SystemExit('Public WebView / local and HTTPS DOM / HOME DNS / Binder copy checkpoint failed')
         print('Public WebView startup: early RELRO child/preload, local JS/Unicode and HTTPS DOM passed; DNS reply delivered to HOME')
     locked = '4 ContainerHome: user locked-boot storage=de passed'
     unlocked = '4 ContainerHome: user locked-boot=1 unlocked=1 de=1 ce=1 separate=1 passed'
