@@ -20,20 +20,33 @@ import java.util.List;
 public final class HomeActivity extends Activity {
     private boolean drawn;
     private boolean webViewCheckStarted;
+    private LinearLayout applications;
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { showApps(); }
+    };
+    private final BroadcastReceiver unlocked = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (getSystemService(android.os.UserManager.class).isUserUnlocked()) {
+                Log.i("ContainerHome", "refresh=user-unlocked");
+                showApps();
+            }
+        }
     };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        createPage();
         IntentFilter changes = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
         changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
         changes.addDataScheme("package");
         registerReceiver(packages, changes);
-        showApps();
+        // HOME can be created before credential-encrypted apps are visible.
+        // Retained packages emit no install broadcast on the next cold start.
+        // Unlock carries no package: URI, so it needs its own filter.
+        registerReceiver(unlocked, new IntentFilter(Intent.ACTION_USER_UNLOCKED));
     }
 
-    private void showApps() {
+    private void createPage() {
         LinearLayout entries = new LinearLayout(this);
         entries.setOrientation(LinearLayout.VERTICAL);
         entries.setPadding(24, 48, 24, 24);
@@ -43,23 +56,9 @@ public final class HomeActivity extends Activity {
         title.setTextSize(26);
         title.setTextColor(Color.WHITE);
         entries.addView(title);
-        List<ResolveInfo> apps = getPackageManager().queryIntentActivities(
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
-        apps.sort(java.util.Comparator.comparing(app -> app.activityInfo.packageName));
-        int index = 0;
-        for (ResolveInfo app : apps) {
-            Log.i("ContainerHome", "entry=" + index++ + " package=" + app.activityInfo.packageName);
-            Button button = new Button(this);
-            button.setAllCaps(false);
-            button.setText(app.loadLabel(getPackageManager()));
-            button.setOnClickListener(view -> {
-                Intent launch = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                        .setClassName(app.activityInfo.packageName, app.activityInfo.name)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                startActivity(launch);
-            });
-            entries.addView(button);
-        }
+        applications = new LinearLayout(this);
+        applications.setOrientation(LinearLayout.VERTICAL);
+        entries.addView(applications);
         ScrollView page = new ScrollView(this);
         page.setFillViewport(true);
         page.addView(entries);
@@ -79,17 +78,41 @@ public final class HomeActivity extends Activity {
                 Log.i("ContainerHome", "first draw " + page.getWidth() + "x" + page.getHeight());
             }
         });
+    }
+
+    private void showApps() {
+        // Keep the page and any opt-in WebView attached across app refreshes.
+        applications.removeAllViews();
+        List<ResolveInfo> apps = getPackageManager().queryIntentActivities(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        apps.sort(java.util.Comparator.comparing(app -> app.activityInfo.packageName));
+        int index = 0;
+        for (ResolveInfo app : apps) {
+            Log.i("ContainerHome", "entry=" + index++ + " package=" + app.activityInfo.packageName);
+            Button button = new Button(this);
+            button.setAllCaps(false);
+            button.setText(app.loadLabel(getPackageManager()));
+            button.setOnClickListener(view -> {
+                Intent launch = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setClassName(app.activityInfo.packageName, app.activityInfo.name)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                startActivity(launch);
+            });
+            applications.addView(button);
+        }
         Log.i("ContainerHome", "created pid=" + Process.myPid() + " uid=" + Process.myUid()
                 + " launchable=" + apps.size());
     }
 
     @Override protected void onDestroy() {
+        unregisterReceiver(unlocked);
         unregisterReceiver(packages);
         super.onDestroy();
     }
 
     @Override protected void onResume() {
         super.onResume();
+        showApps();
         Log.i("ContainerHome", "resumed");
     }
 }

@@ -8,7 +8,7 @@
 
 # twoyi-selfhost
 
-最新进展：[浏览器与完整桌面四轮连续切换通过](docs/2027-01-01-m5-browser-desktop-stability.md)。真实滚动、翻页/BACK、HOME→Fossify→最近任务恢复原浏览器，计数与滚动位置保留；993帧、281个输入全部接受、22个客体PID退出，窗口峰值21/32槽。复用已安装ColorFade候选，宿主零重装、ZIP零上传。[ColorFade熄屏恢复](docs/2027-01-01-m5-colorfade-window-image.md)、[renderer Binder复制](docs/2027-01-01-m5-renderer-binder-copy.md)与[FDA窗口lease](docs/2027-01-01-m5-binder-fda-lifetime.md)修复保留。该轮约两分钟，不代表长时间稳定；下一步集中持久会话启动与后台恢复体验。
+最新进展：[持久启动、桌面应用刷新与手机HOME恢复通过](docs/2027-01-01-m5-browser-desktop-stability.md#持久启动桌面刷新与手机-home-恢复)。修复解锁前创建的HOME在再次启动时应用列表为空；三个导入APK均跳过重装。正常启动路径输入就绪约6.9–7.6秒，文件准备约0.3秒；手机HOME后保持同一网页和进程，最后一次点击确认0.39秒（单次观察）。联测315帧/77输入、21客体PID退出，原正常目录恢复；宿主零安装，系统ZIP仅尾部更新共227489B。此前四轮浏览器/桌面切换与ColorFade、Binder复制、FDA lease修复均保留；长期稳定、进程被回收后的恢复仍未验收。
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
@@ -60,7 +60,7 @@
 
 ## 未验证（不要写成已证）
 
-任意 APK 兼容、通用 HWUI、完整 SystemUI/系统服务、标准内核 Binder 替代、独立 Linux UID 隔离、系统模式跨冷启动数据保留、Android 12 设备及性能验收尚未完成。当前已验证的冷启、桌面交互与 SELinux Enforcing 仅适用于上述 marble / Android 13 场景；其他历史实验的边界见各专题文档。
+任意 APK 兼容、通用 HWUI、完整 SystemUI/系统服务、标准内核 Binder 替代、独立 Linux UID 隔离、任意旧用户数据的跨版本迁移兼容、Android 12 设备及性能验收尚未完成。当前已验证的冷启、桌面交互与 SELinux Enforcing 仅适用于上述 marble / Android 13 场景；持久启动使用保留的测试data，不代表原用户历史数据迁移验收。其他历史实验的边界见各专题文档。
 
 ## 硬约束（不可动摇）
 

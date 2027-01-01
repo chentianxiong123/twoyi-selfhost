@@ -1,6 +1,8 @@
 # 浏览器与完整桌面连续切换
 
-在已安装的 ColorFade 候选上完成四轮真实浏览器连续使用，保留桌面壁纸、SystemUI 三键、任务快照和转场。没有更新宿主 APK 或系统 ZIP，没有修改运行层；本轮新增可复跑的浏览器/桌面集成检查。
+最新补充见末节：正常持久启动暴露并修复了解锁后桌面应用列表为空的问题；持久启动、客体任务切换和手机 HOME 恢复已联测通过。宿主仍为 ColorFade 候选，系统 ZIP 仅更新自研 HOME。
+
+前轮在已安装的 ColorFade 候选上完成四轮真实浏览器连续使用，保留桌面壁纸、SystemUI 三键、任务快照和转场。该轮没有更新宿主 APK 或系统 ZIP，没有修改运行层；新增可复跑的浏览器/桌面集成检查。
 
 ## 场景与结果
 
@@ -31,4 +33,40 @@
 
 初次开发夹具错误地使用pageshow时尚未完成SystemUI inset变化的DOM高度，触摸前即停止，现场为out/local/browser-ui-20270101-204823/，不算成功轮次。增加真实resize观察后，out/local/browser-ui-20270101-204927/完成上述四轮、退出0。随后对同一份DOM只读核对四次相同document恢复及codec关闭状态，并将该严格断言和结束后停止空闲宿主写入脚本；未为这两项夹具收尾再次启动手机。最后已停止空闲宿主、撤销本轮reverse，UID10227零进程。Python/JavaScript语法检查通过。
 
-原始DOM、截图、进程域及日志保留在上述忽略目录，不入库。本轮只证明约两分钟的四轮连续使用，没有重跑HTTPS、输入法、熄屏恢复或全部系统服务检查，也不证明长时间无泄漏。WebView provider与未替换系统组件仍来自兼容样本；KeyChain/下载等旧缺口与独立Linux身份隔离仍未解决。下一步围绕普通持久会话的首次启动/再次启动与后台恢复定位剩余体验问题，避免重复安装和反复全量写入。
+原始DOM、截图、进程域及日志保留在上述忽略目录，不入库。前轮只证明约两分钟的四轮连续使用，没有重跑HTTPS、输入法、熄屏恢复或全部系统服务检查，也不证明长时间无泄漏。WebView provider与未替换系统组件仍来自兼容样本；KeyChain/下载等旧缺口与独立Linux身份隔离仍未解决。
+
+## 持久启动、桌面刷新与手机 HOME 恢复
+
+为运行正常启动路径且保护原用户数据，先停止本包，在同一个私有 files 目录内将原 b 改名保留，把已有 b-test 改名为临时 b。启动时 verify=false，不清测试 data/storage，也不复制整棵 rootfs。结束先停止本包，再恢复两目录；原正常 packages.xml 的 SHA256、inode、mtime 均相同。这不是直接启动原用户 b 的历史数据迁移验收。
+
+### 实际故障与修复
+
+原 HOME 是 directBootAware，首次查询发生在解锁前，日志 launchable=0；只在创建和 PACKAGE_ADDED/REMOVED 时刷新。隔离测试重新安装应用会触发广播，正常持久启动的同字节 APK 全部 retained，没有安装广播，返回 HOME 仍是空列表。失败现场 out/local/browser-ui-20270101-213325/ 已完成网页点击/滚动/翻页，但 HOME 无计算器入口，不能计为整轮通过。
+
+自研 home/HomeActivity.java 现在监听动态 ACTION_USER_UNLOCKED，确认当前用户已解锁后刷新，并在 onResume 重新查询。解锁广播使用独立、不带 package: scheme 的过滤器。页面只创建一次，刷新仅替换应用列表，保留现有页面和可选的 WebView 检查。最终日志为同一 HOME PID：launchable=0 → refresh=user-unlocked → launchable=4，四项包含内置示例和三个导入应用；返回 HOME 再次列出四项。
+
+### 测量与联测
+
+| 场景 | 输入就绪 | 首次真实 JS 点击确认 | 手机 HOME 后同页点击确认 |
+| --- | --- | --- | --- |
+| 修复前持久冷启第1次 | 7.576秒 | 11.671秒 | 1.742秒，20个PID不变 |
+| 同一数据第2次冷启 | 6.998秒 | 10.523秒 | 未重复 |
+| 修复后持久启动与完整任务切换联测 | 6.898秒 | 12.036秒 | 0.390秒，21个PID不变 |
+
+均为这台手机的单次主机观察，不是性能基准。冷启从调用 am start 前计时；首次点击有意等待 DOM resize 稳定、截图和脚本检查，不能把10–12秒当作最早可交互时刻。恢复从 am start 前到收到真实点击事件计时，同样含工具/传输开销，不能声称固定0.39秒恢复。手机 HOME 后先等待 display detached、后台超过6秒，再验证真实 latch、相同 document instance、同一组PID和未变的 runtime-prepare.log；未重启客体。返回入口是现有 MainActivity 的 single-top Intent，不等同于进程被系统回收后恢复。
+
+前两次原始现场 out/session-resume/20270101-212816/，运行复用785项，仅重建131072B属性区，prepare294/233ms、stage205/162ms；三个导入APK均 retained。早期未等待布局稳定时点击无JS回执（out/session-resume/20270101-211253/），不计通过。集成脚本初次迁移遗漏主机时间戳，触摸前退出（out/local/browser-ui-20270101-213230/），已补齐；各次均恢复原目录。
+
+最终联测 out/local/browser-ui-20270101-214105/，脚本退出0：网页计数/双滑动/第二页/BACK → 客体HOME → Fossify → 最近任务恢复同一task12/document → 手机HOME → 返回并把计数加到2。实屏截图已查看，区块3/4与计数2正常。315帧、77个连续输入全部接受、窗口峰值19/32槽，峰值日志 retained=31,795,456B；未扩预算，无FATAL/ANR/codec拒绝，关闭全部ok=1，21个登记客体PID退出。运行文件复用784项、写2项237995B（新HOME APK106923B与属性区131072B），prepare265ms、stage189ms。三个客体APK均 retained；最终framework TotalBootTime=3404ms是内部阶段口径，不等于上述6.898秒。
+
+宿主APK安装次数0，两次系统ZIP尾部更新合计227489B，不重传整包。当前系统候选 out/session-resume/home-final/system.zip，SHA256=423c84350377883bed1dcccdb83957fdc67efb1a3d7586c3dea95f5c204ea6d3；仅自研ContainerHome.apk变化，其SHA256=2024d1968e1d410383c457b65d732bfaf9de1e764fb2094c9d0a788e79c4a13d，同证书。宿主仍为out/colorfade/host/container.apk。既有system.py/system_ui.py复跑用--staged，或显式选择新候选，避免旧包覆盖。所有手机写入仅在本包/data，未用su；结束UID10227零进程、reverse已撤、无临时备份/锁残留。
+
+### 复跑与中断恢复
+
+同一个 browser_ui.py 新增 --persistent、--host-resume，前置要求上一轮 b-test 已有三个导入APK；它不会为满足条件先重装。每次调用一次冷启动，重复调用可观察再次启动。
+
+    python3 -B gfxprobe/tests/local_sf/browser_ui.py 192.168.31.124:5555 --persistent --host-resume --rounds 1
+
+--persistent 临时保留原目录为 files/b-browser-saved，并创建 files/browser-persistent.lock；正常结束、Python异常、Ctrl-C和SIGTERM均进入恢复。新运行拒绝覆盖残留备份。断线或SIGKILL不能保证自动收尾：先确认脚本结束、停止本包并确认该UID无进程，再检查目录；将临时b移回不存在的b-test后，才把b-browser-saved恢复成b，核对原packages.xml，最后删除空锁目录。不得删除备份或覆盖已有目录。
+
+正常持久准备已在约0.3秒内，后续启动优化应先分段定位剩余ART/服务/首绘耗时。保持-Xint、JIT关闭与核心镜像显式选择；本轮未复测离屏WebView专用夹具、HTTPS或全部服务，不扩张为长期稳定或任意旧数据兼容结论。
