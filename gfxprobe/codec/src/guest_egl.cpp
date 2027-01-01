@@ -508,7 +508,8 @@ EGLImageKHR eglCreateImageKHR(EGLDisplay d,EGLContext context,EGLenum target,EGL
     auto *native=reinterpret_cast<ANativeWindowBuffer *>(buffer);
     ClientHandle h{}; struct stat st;
     if (native->common.magic!=ANDROID_NATIVE_BUFFER_MAGIC || !unpack_graphic_handle(native->handle,&h) ||
-        !bitmap_slot(h.info.slot) || !bitmap_size(h.info.width,h.info.height) || !window_format(h.info.format) ||
+        !((bitmap_slot(h.info.slot) && bitmap_size(h.info.width,h.info.height)) ||
+          (window_slot(h.info.slot) && panel_size(h.info.width,h.info.height))) || !window_format(h.info.format) ||
         native->width!=static_cast<int>(h.info.width) || native->height!=static_cast<int>(h.info.height) ||
         native->stride!=static_cast<int>(h.info.stride) || native->format!=static_cast<int>(h.info.format) ||
         h.info.stride<h.info.width || h.info.stride>16384 || fstat(h.fd,&st) ||

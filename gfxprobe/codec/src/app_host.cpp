@@ -18,7 +18,10 @@
 
 struct AppCodecGroup {
     struct Window { AHardwareBuffer *buffer = nullptr; RegisteredBuffer registered{}; struct stat lease{}; };
-    struct Context { EGLContext context; pid_t pid; uint64_t start; };
+    struct Context {
+        EGLContext context; pid_t pid; uint64_t start;
+        std::shared_ptr<containercodec::ImageShareGroup> images;
+    };
     std::mutex mutex;
     Window windows[WINDOW_COUNT];
     Window bitmaps[BITMAP_COUNT];
@@ -58,6 +61,19 @@ extern "C" void app_codec_forget(AppCodecGroup *g, unsigned slot) {
 }
 
 namespace {
+struct ImageBacking {
+    AHardwareBuffer *buffer;
+    int lease;
+    ImageBacking(AHardwareBuffer *b, int fd) : buffer(b), lease(fd) {}
+    ~ImageBacking() {
+        // Normal object releases finish their current context here. Session
+        // teardown already finished before unbinding. Avoid finishing every
+        // ordinary FBO edit just to maintain the lifetime ledger.
+        glFinish();
+        AHardwareBuffer_release(buffer);
+        if (lease>=0) close(lease);
+    }
+};
 bool extension(const char *list, const char *name) {
     size_t n=strlen(name);
     for (const char *p=list; p && (p=strstr(p,name)); p+=n)
@@ -111,6 +127,7 @@ struct Session {
             eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
             std::lock_guard<std::mutex> lock(group->mutex);
             group->contexts.erase(id);
+            decoder.clearImageShareGroup();
             eglDestroyContext(display, context);
         }
         if (surface) eglDestroySurface(display, surface);
@@ -167,16 +184,19 @@ struct Session {
         {
             std::lock_guard<std::mutex> lock(group->mutex);
             EGLContext share = EGL_NO_CONTEXT;
+            auto images=std::make_shared<containercodec::ImageShareGroup>();
             if (share_id) {
                 auto found = group->contexts.find(share_id);
                 if (found == group->contexts.end() || found->second.pid != pid ||
                     found->second.start != start) return false;
                 share = found->second.context;
+                images = found->second.images;
             }
             context = eglCreateContext(display, config, share, attrs);
             if (!context) return false;
             id = ++group->next;
-            group->contexts.emplace(id, AppCodecGroup::Context{context,pid,start});
+            decoder.setImageShareGroup(images);
+            group->contexts.emplace(id, AppCodecGroup::Context{context,pid,start,images});
         }
         surface = eglCreatePbufferSurface(display, config, dimensions);
         if (!surface || !eglMakeCurrent(display,surface,surface,context) || !decoder.initialize()) return false;
@@ -209,7 +229,7 @@ struct Session {
                 (m.a[0]!=GL_TEXTURE_2D && m.a[0]!=GL_TEXTURE_EXTERNAL_OES && m.a[0]!=GL_RENDERBUFFER) ||
                 !m.a[1]) return false;
         BufferInfo info; memcpy(&info,m.data,sizeof(info));
-        if (!bitmap_slot(info.slot)) return false;
+        if (!(bitmap_slot(info.slot) || window_slot(info.slot))) return false;
         AHardwareBuffer *buffer=nullptr;
         {
             std::lock_guard<std::mutex> lock(group->mutex);
@@ -218,6 +238,10 @@ struct Session {
             if (!w.buffer || !matches_buffer(&w.registered,&info,pixel) ||
                     fstat(writer,&st) || !S_ISFIFO(st.st_mode) || st.st_dev!=w.lease.st_dev ||
                     st.st_ino!=w.lease.st_ino || (fcntl(writer,F_GETFL)&O_ACCMODE)!=O_WRONLY) return false;
+            AHardwareBuffer_Desc desc{}; AHardwareBuffer_describe(w.buffer,&desc);
+            uint64_t required=m.a[0]==GL_RENDERBUFFER ? AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER :
+                AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+            if (!(desc.usage & required)) return false;
             buffer=w.buffer; AHardwareBuffer_acquire(buffer);
         }
         bool renderbuffer=m.a[0]==GL_RENDERBUFFER;
@@ -226,12 +250,22 @@ struct Session {
         if (renderbuffer ? static_cast<GLuint>(bound)!=m.a[1] : !glIsTexture(m.a[1])) {
             AHardwareBuffer_release(buffer); return false;
         }
+        int retained=fcntl(writer,F_DUPFD_CLOEXEC,0);
+        if (retained<0) { AHardwareBuffer_release(buffer); return false; }
+        auto backing=std::make_shared<ImageBacking>(buffer,retained);
+        // SF seals its screenshot with glFinish before returning capture's
+        // completed fence. The guest consumer waits that fence before import.
+        // Finish this context before replacing any old sibling/lease as well.
+        glFinish();
+        GLenum previous=glGetError();
+        if (previous) decoder.setPendingError(previous);
         auto client=reinterpret_cast<PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC>(eglGetProcAddress("eglGetNativeClientBufferANDROID"));
         auto create=reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(eglGetProcAddress("eglCreateImageKHR"));
         auto destroy=reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(eglGetProcAddress("eglDestroyImageKHR"));
         const EGLint attrs[]={EGL_IMAGE_PRESERVED_KHR,EGL_TRUE,EGL_NONE};
         EGLImageKHR imported=create(display,EGL_NO_CONTEXT,EGL_NATIVE_BUFFER_ANDROID,client(buffer),attrs);
         bool ok=imported!=EGL_NO_IMAGE_KHR;
+        GLenum error=GL_OUT_OF_MEMORY;
         if (ok) {
             if (!renderbuffer) {
                 // GL2Encoder maps external RGBA samplers/bindings to 2D.
@@ -247,9 +281,11 @@ struct Session {
             }
             // Native GL siblings retain the backing after this image dies.
             destroy(display,imported);
+            error=glGetError();
+            ok=error==GL_NO_ERROR;
+            if (ok) decoder.imageLifetimes()->import(renderbuffer ? GL_RENDERBUFFER : GL_TEXTURE,m.a[1],backing);
         }
-        AHardwareBuffer_release(buffer);
-        m.a[0]=1; m.a[1]=ok ? GL_NO_ERROR : GL_OUT_OF_MEMORY; m.size=0;
+        m.a[0]=1; m.a[1]=ok ? GL_NO_ERROR : error; m.size=0;
         return true;
     }
     bool bind(RenderMessage &m, int pixel, int writer) {
@@ -343,9 +379,12 @@ extern "C" bool app_codec_serve(AppCodecGroup *group, int control, pid_t pid, ui
             if (count==2 && session.lease==fds[1]) fds[1]=-1;
         } else if (ok && op==APP_GPU_IMAGE) {
             unsigned target=m.a[0];
+            BufferInfo source{};
+            if (m.size==sizeof(source)) memcpy(&source,m.data,sizeof(source));
             ok=count==2 && session.image(m,fds[0],fds[1]);
-            if (ok && ++images<=3)
-                dprintf(journal,"app image pid=%d context=%u import=%u target=%#x error=%u\n",pid,session.id,images,target,m.a[1]);
+            if (ok && ++images<=8)
+                dprintf(journal,"app image pid=%d context=%u import=%u target=%#x error=%u slot=%u size=%ux%u\n",
+                    pid,session.id,images,target,m.a[1],source.slot,source.width,source.height);
         } else if (ok && (op==APP_GPU_FINISH || op==APP_GPU_UNBIND)) {
             ok=!count && !m.size && session.context;
             if (ok) {

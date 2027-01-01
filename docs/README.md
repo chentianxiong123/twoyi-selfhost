@@ -4,7 +4,7 @@
 
 ## 1. 接手与当前状态
 
-最新进展：[renderer Binder复制修复](2027-01-01-m5-renderer-binder-copy.md)。真机捕获process_vm返回ENOSYS却被误报为EFAULT，改为内核检查地址的私有管道复制。75秒真机实际命中回退，本地JS/中文、HTTPS和系统服务全部检查通过，无Binder中止；本机真实seccomp、坏地址、跨页、只读地址、FD/事务回归通过。无APK重装、两次差量约260KiB，当前手机候选out/binder-copy/fixed-system.zip，复跑用--staged。下一主攻闲置ColorFade。此前[窗口池耗尽修复](2027-01-01-m5-binder-fda-lifetime.md)与完整Fossify回归保留；核心启动镜像仍显式选择、-Xint。
+最新进展：[ColorFade窗口截图与熄屏恢复](2027-01-01-m5-colorfade-window-image.md)。三轮客体熄屏/唤醒和一次自然闲置恢复通过，四次SF截图导入成功；补齐GL sibling与FBO的lease保活，预算不变。150秒同轮后置检查只读复核通过，详细记录区分首次本地参考产物不一致与复核结果。宿主一次覆盖安装保留数据，客体尾部上传约2.85MiB；当前out/colorfade/候选，复跑--staged。此前[Binder复制修复](2027-01-01-m5-renderer-binder-copy.md)与[窗口lease修复](2027-01-01-m5-binder-fda-lifetime.md)保留；核心镜像仍显式、-Xint。
 
 此前：[公开WebView更新服务](2027-01-01-m5-public-webview.md)。13类/103方法原样替换，删除延迟RELRO定制，旧兼容位读取类5→4。DNS响应改为独立15秒总预算，延迟/分片超时回归通过；provider仍来自兼容样本。
 

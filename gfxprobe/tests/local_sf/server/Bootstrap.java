@@ -35,6 +35,7 @@ public final class Bootstrap {
         System.err.println("Bootstrap: Linux uid=" + linuxUid + " guest server uid=" + Process.myUid()
                 + " local Binder uid=" + Binder.getCallingUid());
         ProcessPolicy.begin();
+        PowerCycleCheck.start();
         // SystemServer owns a separate codec context for hardware Canvas and
         // task effects. It must never borrow SurfaceFlinger's command channel.
         boolean hwui = new java.io.File("/data/app-hwui").isFile();

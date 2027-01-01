@@ -1,6 +1,8 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2027-01-01 当前：[renderer Binder复制已修复](../docs/2027-01-01-m5-renderer-binder-copy.md)。** 真实process_vm复制在renderer后置限制下返回ENOSYS，旧实现误转EFAULT并中止；现用内核检查地址的私有非阻塞管道回退，保留真实坏地址失败。75秒真机实际命中回退，本地JS/中文、HTTPS与全部系统服务检查exit0，无Binder -14；本机两上下文正常/ENOSYS/EPERM的完整事务和ASan/UBSan通过。无宿主APK安装，两次ZIP尾部上传共265722B。手机当前对应out/binder-copy/fixed-system.zip（38e1c817…d0ec2），复跑用--staged。核心镜像仍显式选择、保持-Xint，下一主攻闲置ColorFade。下方为历史记录。
+**2027-01-01 当前：ColorFade 截图导入已打通。** [实现与真机结果](../docs/2027-01-01-m5-colorfade-window-image.md)。应用EGL接受经完整身份/lease校验的窗口截图，补齐GL sibling与共享context/FBO引用保活，32槽/64MiB不变。150秒客体实测三轮熄屏/唤醒与一次60秒自然闲置恢复，四次截图导入成功，无ColorFade崩溃，255帧。外层首次因本地bootstrap参考旧版退出1，对齐构建后同一现场只读复核全部后置判据exit0，未重跑手机。宿主一次覆盖安装保留数据，客体尾部上传2,985,459B；当前宿主out/colorfade/host/container.apk，系统候选out/colorfade/system.zip（82d2683d…38397），复跑--staged。仅本包/data，无su，结束UID10227零进程。核心镜像仍显式、-Xint；下一主线回到剩余兼容组件替换与可见浏览器/桌面稳定性，Keystore等缺口仍在。下方为历史记录。
+
+**2027-01-01 前轮：[renderer Binder复制已修复](../docs/2027-01-01-m5-renderer-binder-copy.md)。** 真实process_vm复制在renderer后置限制下返回ENOSYS，旧实现误转EFAULT并中止；现用内核检查地址的私有非阻塞管道回退，保留真实坏地址失败。75秒真机实际命中回退，本地JS/中文、HTTPS与全部系统服务检查exit0，无Binder -14；本机两上下文正常/ENOSYS/EPERM的完整事务和ASan/UBSan通过。无宿主APK安装，两次ZIP尾部上传共265722B。手机当前对应out/binder-copy/fixed-system.zip（38e1c817…d0ec2），复跑用--staged。核心镜像仍显式选择、保持-Xint，下一主攻闲置ColorFade。下方为历史记录。
 
 **2027-01-01 前轮：[窗口池耗尽已修复](../docs/2027-01-01-m5-binder-fda-lifetime.md)。** 公开用户态 Binder 缺少 FDA 随事务释放关闭的语义，使 HIDL 窗口 lease 泄漏；现补齐并保留普通 FD/clone。保持32槽/64MiB限制，完整真机 Fossify HWUI、重复弹窗、Settings、SQLite计算、返回及18进程回收通过，峰值16槽。没有宿主 APK 安装，只传两次ZIP尾部差量共324792B。手机系统候选现为out/window-lifetime/final-system.zip（93ab3e11…f0a07），宿主仍为out/art-startup/host/container.apk；核心镜像仍显式选择，保留-Xint，下一优先renderer Binder -14与ColorFade。以下为历史记录。
 

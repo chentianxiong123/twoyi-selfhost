@@ -102,6 +102,7 @@ extern "C" int host_roundtrip_server(int fd, char* err, size_t err_size) {
         snprintf(err, err_size, "DirectGles2Decoder::initialize failed (missing native GLES entry point)");
         return 0;
     }
+    decoder.setImageShareGroup(std::make_shared<ImageShareGroup>());
     // Exercise a nonzero native default FBO, as used by an AHB window.
     GLuint window_fbo=0,window_color=0;
     glGenFramebuffers(1,&window_fbo); glBindFramebuffer(GL_FRAMEBUFFER,window_fbo);

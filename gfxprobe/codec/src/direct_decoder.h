@@ -5,6 +5,7 @@
 
 #include <EGL/egl.h>
 #include <GLES3/gl32.h>
+#include "image_lifetime.h"
 
 #include "gles2_dec.h"
 #include "gfxstream/host/GLDecoderContextData.h"
@@ -33,6 +34,15 @@ public:
     void bindFramebuffer(GLenum target, GLuint framebuffer);
     void getInteger(GLenum key, GLint *value);
     static DirectGles2Decoder *active();
+    void setImageShareGroup(std::shared_ptr<ImageShareGroup> share) {
+        image_lifetimes_=std::make_unique<ImageLifetimes>(std::move(share));
+    }
+    ImageLifetimes *imageLifetimes() { return image_lifetimes_.get(); }
+    void clearImageShareGroup() { image_lifetimes_.reset(); }
+    void deleteImages(GLenum kind, GLsizei n, const GLuint *names);
+    void attachImage(GLenum target, GLenum attachment, GLenum kind, GLenum texture_target,
+                     GLuint name, GLint level);
+    void deleteFramebuffers(GLsizei n, const GLuint *names);
 
 private:
     GLDecoderContextData context_data_;
@@ -41,6 +51,12 @@ private:
     GLuint default_framebuffer_ = 0, guest_framebuffer_ = 0;
     decltype(glBindFramebuffer) native_bind_framebuffer_ = nullptr;
     decltype(glGetIntegerv) native_get_integer_ = nullptr;
+    decltype(glDeleteTextures) native_delete_textures_ = nullptr;
+    decltype(glDeleteRenderbuffers) native_delete_renderbuffers_ = nullptr;
+    decltype(glDeleteFramebuffers) native_delete_framebuffers_ = nullptr;
+    decltype(glFramebufferTexture2D) native_framebuffer_texture_ = nullptr;
+    decltype(glFramebufferRenderbuffer) native_framebuffer_renderbuffer_ = nullptr;
+    std::unique_ptr<ImageLifetimes> image_lifetimes_;
 };
 
 // Resolve a native EGL/GLES entry point for the current host process.

@@ -24,10 +24,11 @@ parser.add_argument('--permission', action='store_true', help='also require a re
 parser.add_argument('--location', action='store_true', help='also require real location providers and time-zone detector; implies --permission')
 parser.add_argument('--home', action='store_true', help='also require a Zygote-forked HOME activity and SurfaceFlinger output; implies --location')
 parser.add_argument('--webview', action='store_true', help='load local JS/Unicode and real HTTPS in guest HOME without host focus; implies --home, requires at least 60 seconds')
+parser.add_argument('--colorfade', action='store_true', help='exercise three guest sleep/wake cycles and the real idle timeout; implies --home, requires 150 seconds')
 parser.add_argument('--network-recovery', action='store_true', help='interrupt only the private network snapshot writer; requires --home and at least 55 seconds')
 parser.add_argument('--seconds', type=int, default=60, help='observation duration, 30..180 seconds (default 60)')
 args = parser.parse_args()
-if args.webview:
+if args.webview or args.colorfade:
     args.home = True
 if args.home:
     args.location = True
@@ -37,6 +38,8 @@ if not 30 <= args.seconds <= 180:
     parser.error('--seconds must be 30..180')
 if args.webview and args.seconds < 60:
     parser.error('--webview requires --seconds 60 (or longer)')
+if args.colorfade and (args.seconds < 150 or args.webview):
+    parser.error('--colorfade requires --seconds 150 (or longer), without --webview keep-screen-on')
 if args.network_recovery and (not args.home or args.seconds < 55):
     parser.error('--network-recovery requires --home --seconds 55 (or longer)')
 command = ['adb', '-s', args.serial]
@@ -93,6 +96,7 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
                     if args.home:
                         private('touch files/b-test/data/check-services' +
                                 (' files/b-test/data/check-webview' if args.webview else '') +
+                                (' files/b-test/data/check-colorfade' if args.colorfade else '') +
                                 (' files/b-test/data/check-network-recovery' if args.network_recovery else ''))
                     print('domain:', *parent[:3], 'guest pids:', *peers.values(), flush=True)
                 if args.core_boot_image:
@@ -161,6 +165,22 @@ print(observer.strip())
 directory = private('cat files/b-test/data/1.log 2>/dev/null || true')
 print(directory.strip())
 server = private('cat files/b-test/data/5.log 2>/dev/null || true')
+if args.colorfade:
+    if ('ContainerPowerCheck: passed cycles=3 idle=1 state=on host-controls=0' not in server.splitlines() or
+            'ContainerPowerCheck: failed' in server or
+            any(f'ContainerPowerCheck: cycle={cycle} state={state}' not in server.splitlines()
+                for cycle in range(1, 4) for state in ('off', 'on'))):
+        print(server)
+        raise SystemExit('Guest ColorFade sleep/wake/idle checkpoint failed')
+    imports = re.findall(r'^app image pid=(\d+) .*error=0 slot=(\d+) size=480x800$', journal, re.M)
+    completed = set(re.findall(r'^SF offscreen completed slot=(\d+) size=480x800$', journal, re.M))
+    system_pid = re.search(r'^role=5 pid=(\d+) ', journal, re.M)
+    screenshots = [slot for pid, slot in imports if system_pid and pid == system_pid[1] and slot in completed]
+    if len(screenshots) < 4:
+        raise SystemExit('Missing four authenticated, SF-completed screenshot imports in SystemServer')
+    if re.search(r'app codec (?:control )?rejected|error creating EGLImage|Error during updateTexImage', journal + server):
+        raise SystemExit('ColorFade import or codec rejected')
+    print('Guest ColorFade: three sleep/wake cycles + real idle timeout; four SF-completed window images imported')
 if args.home:
     logs = {'1.log': directory, '5.log': server, '7.log': observer}
     for role in (0, 2, 3, 4, 6, 8):

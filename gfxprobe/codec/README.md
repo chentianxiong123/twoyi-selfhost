@@ -1,5 +1,7 @@
 # GLES 编解码组件
 
+2027-01-01：[ColorFade窗口截图导入](../../docs/2027-01-01-m5-colorfade-window-image.md)已在客体三轮熄屏/唤醒与自然闲置恢复通过。APP_GPU_IMAGE接受经登记backing/lease校验的window槽，并补齐纹理、renderbuffer、共享context和FBO附件的backing保活；原分配预算不变。新增真实EGL/decoder/pipe lease生命周期回归；普通storage重定义保守保留上次导入到对象删除/重导入/group退出。当前手机候选在out/colorfade/；下方为历史记录和通用构建说明。
+
 复用公开 gfxstream 的 `GL2Encoder + GLClientState + GLSharedGroup` 和配对的 generated decoder；自有代码只做 Unix stream、直接宿主 GLES dispatch 与参数/协议边界适配。第三方源码、生成文件和二进制均在 Git 外。
 
 2026-12-30 当前主场景已转向原版 WebMonkey 与客体原版 WebView。修复 `eglMakeCurrent` 在同线程切换 context 时错误拒绝旧 context 所持 surface 的问题，保留其他线程的占用检查和原同步/解绑流程。真机本地 HTTP 网页的文字/CSS、JavaScript、Canvas、链接、BACK 与连续滚动通过；5 个 context、HWC167 帧，主窗口 codec122 帧。外网仍报 DNS 解析失败，HTTPS 未验证；下一步集中联网与文本输入。此次没有全面验收任意跨线程 current/share 组合，也未重跑未改动的整套 codec。见[浏览器里程碑](../../docs/2026-12-30-m5-browser.md)。

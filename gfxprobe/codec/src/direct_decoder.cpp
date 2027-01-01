@@ -59,6 +59,48 @@ static void gles2_APIENTRY directBindFramebuffer(GLenum target, GLuint name) {
 static void gles2_APIENTRY directGetInteger(GLenum key, GLint* value) {
     if (active_decoder) active_decoder->getInteger(key,value);
 }
+static void gles2_APIENTRY directDeleteTextures(GLsizei n, const GLuint *names) {
+    if (active_decoder) active_decoder->deleteImages(GL_TEXTURE,n,names);
+}
+static void gles2_APIENTRY directDeleteRenderbuffers(GLsizei n, const GLuint *names) {
+    if (active_decoder) active_decoder->deleteImages(GL_RENDERBUFFER,n,names);
+}
+static void gles2_APIENTRY directDeleteFramebuffers(GLsizei n, const GLuint *names) {
+    if (active_decoder) active_decoder->deleteFramebuffers(n,names);
+}
+static void gles2_APIENTRY directFramebufferTexture(GLenum target, GLenum attachment,
+        GLenum textarget, GLuint name, GLint level) {
+    if (active_decoder) active_decoder->attachImage(target,attachment,GL_TEXTURE,textarget,name,level);
+}
+static void gles2_APIENTRY directFramebufferRenderbuffer(GLenum target, GLenum attachment,
+        GLenum rbtarget, GLuint name) {
+    if (active_decoder) active_decoder->attachImage(target,attachment,GL_RENDERBUFFER,rbtarget,name,0);
+}
+void DirectGles2Decoder::deleteImages(GLenum kind, GLsizei n, const GLuint *names) {
+    if (kind==GL_TEXTURE) native_delete_textures_(n,names);
+    else native_delete_renderbuffers_(n,names);
+    if (image_lifetimes_ && n>0 && names) image_lifetimes_->erase(kind,n,names,guest_framebuffer_);
+}
+void DirectGles2Decoder::deleteFramebuffers(GLsizei n, const GLuint *names) {
+    native_delete_framebuffers_(n,names);
+    if (image_lifetimes_ && n>0 && names) image_lifetimes_->eraseFramebuffers(n,names);
+}
+void DirectGles2Decoder::attachImage(GLenum target, GLenum attachment, GLenum kind,
+        GLenum texture_target, GLuint name, GLint level) {
+    if (kind==GL_TEXTURE) native_framebuffer_texture_(target,attachment,texture_target,name,level);
+    else native_framebuffer_renderbuffer_(target,attachment,texture_target,name);
+    if (!image_lifetimes_ || !guest_framebuffer_ || target!=GL_FRAMEBUFFER ||
+            (attachment!=GL_COLOR_ATTACHMENT0 && attachment!=GL_DEPTH_ATTACHMENT &&
+             attachment!=GL_STENCIL_ATTACHMENT)) return;
+    // Query the actual result: an invalid attachment must retain the previous
+    // sibling. Do not consume the application's GL error to decide success.
+    GLint actual_kind=0,actual_name=0;
+    glGetFramebufferAttachmentParameteriv(target,attachment,GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE,&actual_kind);
+    if (actual_kind)
+        glGetFramebufferAttachmentParameteriv(target,attachment,GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,&actual_name);
+    if ((!name && !actual_kind) || (actual_kind==static_cast<GLint>(kind) && actual_name==static_cast<GLint>(name)))
+        image_lifetimes_->attach(guest_framebuffer_,attachment,kind,name);
+}
 void DirectGles2Decoder::getInteger(GLenum key, GLint *value) {
     if (key==GL_FRAMEBUFFER_BINDING) *value=guest_framebuffer_;
     else native_get_integer_(key,value);
@@ -255,8 +297,18 @@ bool DirectGles2Decoder::initialize() {
     glGetError_dec = &directGetErrorDec;
     native_bind_framebuffer_=glBindFramebuffer;
     native_get_integer_=glGetIntegerv;
+    native_delete_textures_=glDeleteTextures;
+    native_delete_renderbuffers_=glDeleteRenderbuffers;
+    native_delete_framebuffers_=glDeleteFramebuffers;
+    native_framebuffer_texture_=glFramebufferTexture2D;
+    native_framebuffer_renderbuffer_=glFramebufferRenderbuffer;
     glBindFramebuffer=&directBindFramebuffer;
     glGetIntegerv=&directGetInteger;
+    glDeleteTextures=native_delete_textures_ ? &directDeleteTextures : nullptr;
+    glDeleteRenderbuffers=native_delete_renderbuffers_ ? &directDeleteRenderbuffers : nullptr;
+    glDeleteFramebuffers=native_delete_framebuffers_ ? &directDeleteFramebuffers : nullptr;
+    glFramebufferTexture2D=native_framebuffer_texture_ ? &directFramebufferTexture : nullptr;
+    glFramebufferRenderbuffer=native_framebuffer_renderbuffer_ ? &directFramebufferRenderbuffer : nullptr;
     glShaderString = &directShaderString;
     glVertexAttribPointerData = &directVertexAttribPointerData;
     glVertexAttribPointerOffset = &directVertexAttribPointerOffset;
@@ -281,7 +333,7 @@ bool DirectGles2Decoder::initialize() {
            glDrawArrays && glDrawElements && glTexImage2D && glTexSubImage2D &&
            glGenFramebuffers && native_bind_framebuffer_ && glFramebufferTexture2D &&
            glGenRenderbuffers && glBindRenderbuffer && glRenderbufferStorage &&
-           glFramebufferRenderbuffer && glCheckFramebufferStatus &&
+           glFramebufferRenderbuffer && glGetFramebufferAttachmentParameteriv && glCheckFramebufferStatus &&
            glReadPixels && glFinish && native_get_integer_ && glGetError;
 }
 
