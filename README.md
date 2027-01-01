@@ -10,7 +10,7 @@
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
-最新：[公开 AppOps 服务与策略97类已整体替换并真机通过](docs/2027-01-01-m5-public-appops.md)。757方法全部原样，旧定位缺失兼容分支实际删除；普通应用AppOps调用/配对与7项越权拒绝通过，45秒57帧/2688命令及既有回归通过。旧兼容开关读取类6→5，下一步WebView启动依赖。[前轮公开通知232类](docs/2027-01-01-m5-public-notifications.md)保留；最新可见浏览器复测仍未通过，DNS与焦点问题待处理。SystemUI/资源、其他未选服务/HAL和客体Keystore等仍待替换或实现。
+最新：[公开 WebView 更新服务13类已整体替换](docs/2027-01-01-m5-public-webview.md)，103方法原样；移除延迟RELRO定制，旧兼容位读取类5→4。真实客体HOME离屏完成本地JS/中文及HTTPS正文检查，60秒103帧/5706命令，119路径摘要和既有服务判据通过，同轮只读复核退出0。DNS客户端已修复3秒过早放弃响应的问题。下一主攻renderer Binder `-14`与客体熄屏ColorFade；可见浏览器需另验。WebView provider、SystemUI/资源、其他未选服务/HAL仍依赖兼容样本，客体Keystore等仍缺。
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。

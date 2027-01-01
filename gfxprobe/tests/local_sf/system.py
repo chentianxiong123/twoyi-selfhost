@@ -18,15 +18,20 @@ parser.add_argument('--window', action='store_true', help='also require WMS init
 parser.add_argument('--permission', action='store_true', help='also require a real app-domain PermissionController child, phases 550/600 and persisted permissions/role')
 parser.add_argument('--location', action='store_true', help='also require real location providers and time-zone detector; implies --permission')
 parser.add_argument('--home', action='store_true', help='also require a Zygote-forked HOME activity and SurfaceFlinger output; implies --location')
+parser.add_argument('--webview', action='store_true', help='load local JS/Unicode and real HTTPS in guest HOME without host focus; implies --home, requires at least 60 seconds')
 parser.add_argument('--network-recovery', action='store_true', help='interrupt only the private network snapshot writer; requires --home and at least 55 seconds')
 parser.add_argument('--seconds', type=int, default=60, help='observation duration, 30..180 seconds (default 60)')
 args = parser.parse_args()
+if args.webview:
+    args.home = True
 if args.home:
     args.location = True
 if args.location:
     args.permission = True
 if not 30 <= args.seconds <= 180:
     parser.error('--seconds must be 30..180')
+if args.webview and args.seconds < 60:
+    parser.error('--webview requires --seconds 60 (or longer)')
 if args.network_recovery and (not args.home or args.seconds < 55):
     parser.error('--network-recovery requires --home --seconds 55 (or longer)')
 command = ['adb', '-s', args.serial]
@@ -80,6 +85,7 @@ with subprocess.Popen(command + ['shell', 'am', 'instrument', '-w', '-e', 'secon
                     verified = True
                     if args.home:
                         private('touch files/b-test/data/check-services' +
+                                (' files/b-test/data/check-webview' if args.webview else '') +
                                 (' files/b-test/data/check-network-recovery' if args.network_recovery else ''))
                     print('domain:', *parent[:3], 'guest pids:', *peers.values(), flush=True)
                 if args.permission:
@@ -295,6 +301,22 @@ if args.location and not (
         'BOOT FAILURE starting TimeZoneDetectorService' not in guest):
     raise SystemExit('Location / time-zone checkpoint incomplete; inspect files/b-test/data/{guest,7}.log')
 if args.home:
+    if args.webview:
+        relro = guest.find('2 WebViewLibraryLoader: RelroFileCreator (64bit = true), package: com.android.webview library: libwebviewchromium.so')
+        fixture = guest.find('4 ContainerHome: webview fixture=unlocked-guest-window keep-screen-on=1')
+        if ('4 ContainerHome: webview local-dom=1 https-dom=1 provider=com.android.webview passed'
+                not in guest.splitlines() or 'webview check failed:' in guest or
+                'twoyi-guest/webview-relro-deferred:' in guest or
+                '[FATAL:' in guest or 'Fatal signal' in guest or
+                zygote.count('name=io.androidcontainer.home flags=') != 1 or
+                relro < 0 or fixture < relro or
+                '4 WebViewZygoteInit: Application preload done' not in guest.splitlines() or
+                not home_pid or not re.search(r'^dns pid=' + str(home_pid) +
+                        r' transport=container-v1 valid=1 error=0 errno=0 entries=[1-9][0-9]* sent=1'
+                        r'(?: resolve_ms=[0-9]+ authorized=1 send_errno=0)?$',
+                        journal, re.M)):
+            raise SystemExit('Public WebView / local and HTTPS DOM / HOME DNS delivery checkpoint failed')
+        print('Public WebView startup: early RELRO child/preload, local JS/Unicode and HTTPS DOM passed; DNS reply delivered to HOME')
     locked = '4 ContainerHome: user locked-boot storage=de passed'
     unlocked = '4 ContainerHome: user locked-boot=1 unlocked=1 de=1 ce=1 separate=1 passed'
     if (guest.splitlines().count(locked) != 1 or guest.splitlines().count(unlocked) != 1 or

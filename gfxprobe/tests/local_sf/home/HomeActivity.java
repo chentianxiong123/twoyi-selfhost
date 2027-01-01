@@ -19,6 +19,7 @@ import java.util.List;
 /** A guest HOME selected and launched by the real Android system services. */
 public final class HomeActivity extends Activity {
     private boolean drawn;
+    private boolean webViewCheckStarted;
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { showApps(); }
     };
@@ -63,6 +64,15 @@ public final class HomeActivity extends Activity {
         page.setFillViewport(true);
         page.addView(entries);
         setContentView(page);
+        if (new java.io.File("/data/check-webview").isFile()) {
+            // This longer UI regression tests an awake guest window. The
+            // flag goes only to guest WMS/PowerManager, never to the host UI.
+            page.setKeepScreenOn(true);
+            if (!webViewCheckStarted) {
+                webViewCheckStarted = true;
+                page.post(() -> WebViewCheck.start(this, entries));
+            }
+        }
         page.getViewTreeObserver().addOnDrawListener(() -> {
             if (!drawn) {
                 drawn = true;

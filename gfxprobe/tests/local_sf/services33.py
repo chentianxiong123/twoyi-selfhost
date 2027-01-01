@@ -12,6 +12,7 @@ import network33
 import notification33
 import process33
 import user33
+import webkit33
 from runtime33 import digest
 
 HERE = Path(__file__).resolve().parent
@@ -99,8 +100,10 @@ def prepare(reference):
     locks = lock33.adapt(user, lock, public)
     notification = OUT / 'services-notification.jar'
     notifications = notification33.adapt(lock, notification, public)
+    appop = OUT / 'services-appops.jar'
+    appops = appops33.adapt(notification, appop, public)
     output = OUT / 'services.jar'
-    appops = appops33.adapt(notification, output, public)
+    webkit = webkit33.adapt(appop, output, public)
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
                 'remaining_compatibility': {'sha256': digest(reference)},
                 'selected': ['com.android.server.StorageManagerService and nested classes',
@@ -111,10 +114,11 @@ def prepare(reference):
                              'com.android.server.am.UserController and nested/synthetic classes',
                              'com.android.server.locksettings.LockSettingsService and nested/synthetic classes',
                              'com.android.server.notification complete package',
-                             'com.android.server.appop complete package and policy.AppOpsPolicy family'],
+                             'com.android.server.appop complete package and policy.AppOpsPolicy family',
+                             'com.android.server.webkit complete package'],
                 'adapted_methods': changes, 'network': network, 'processes': processes,
                 'users': users, 'locks': locks, 'notifications': notifications,
-                'appops': appops, 'sha256': digest(output)}
+                'appops': appops, 'webkit': webkit, 'sha256': digest(output)}
     (OUT / 'sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return output
 

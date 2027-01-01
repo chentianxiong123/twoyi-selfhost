@@ -99,7 +99,8 @@ try:
         ready = ('system input ready' in journal and
                  'ContainerApps: launch package=com.github.warren_bank.webmonkey' in logs['5.log'] and
                  browser_pid is not None and
-                 re.search(rf'^dns pid={browser_pid} ' + transport + r' valid=1 ' + expected + r' sent=1$',
+                 re.search(rf'^dns pid={browser_pid} ' + transport + r' valid=1 ' + expected +
+                           r' sent=1(?: resolve_ms=[0-9]+ authorized=1 send_errno=0)?$',
                            journal, re.M))
         if ready:
             break

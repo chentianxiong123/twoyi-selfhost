@@ -119,7 +119,7 @@ int container_getaddrinfo(const char *node, const char *service, const struct ad
     request.flags = htole32(wire_flags);
     int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (fd < 0) return EAI_SYSTEM;
-    int64_t deadline = now_ms() + 3000;
+    int64_t deadline = now_ms() + CONTAINER_DNS_IO_MS;
     struct sockaddr_un address = {.sun_family = AF_UNIX};
     memcpy(address.sun_path + 1, CONTAINER_DNS_SOCKET, sizeof(CONTAINER_DNS_SOCKET));
     int error = EAI_SYSTEM;
@@ -134,8 +134,11 @@ int container_getaddrinfo(const char *node, const char *service, const struct ad
     if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &peer_size) ||
             peer_size != sizeof(peer) || peer.uid != getuid()) { errno = EACCES; goto done; }
     GuestDnsResponse response;
-    if (!transfer(fd, &request, sizeof(request), true, deadline) ||
-            !transfer(fd, &response, sizeof(response), false, deadline)) goto done;
+    if (!transfer(fd, &request, sizeof(request), true, deadline)) goto done;
+    // Resolution runs in host libc and may legitimately take longer than the
+    // short connect/request budget. Keep one deadline for the entire reply.
+    deadline = now_ms() + CONTAINER_DNS_REPLY_MS;
+    if (!transfer(fd, &response, sizeof(response), false, deadline)) goto done;
     error = EAI_FAIL;
     unsigned count = le32toh(response.count), canon = le32toh(response.canon_len);
     int status = (int)le32toh(response.error), system_error = (int)le32toh(response.system_error);

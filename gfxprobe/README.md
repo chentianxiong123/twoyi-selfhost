@@ -1,5 +1,7 @@
 # 安卓容器 · 显示（gfxprobe）
 
+**2027-01-01 最新：公开WebView更新服务13类/103方法原样替换。** [实现、运行结果与边界](../docs/2027-01-01-m5-public-webview.md)。真实HOME离屏本地JS、中文和HTTPS正文通过，60秒103帧/5706命令、119路径及既有服务判据通过，同轮只读复核退出0；外层采集返回1原因未定。DNS客户端分开3秒请求/15秒响应预算，延迟及分片超时回归通过。旧兼容位读取类5→4，不可删全局位。下一主攻renderer Binder `-14`与熄屏ColorFade；最终8.log仍有一次Binder -14，尚不能判定发生进程/时机。provider APK和Chromium库仍来自兼容样本。手机仅自家/data、不用su、不抢宿主焦点；本轮更新宿主DNS实现，loader/Zygote JNI未改。以下为历史记录。
+
 **2027-01-01 最新：公开AppOps服务与策略97类整体替换。** [实现与真机结果](../docs/2027-01-01-m5-public-appops.md)。757方法全部原样，删除旧定位缺失兼容位；普通应用check/note/start-finish及7项越权拒绝通过。最终离屏45秒57帧/2688命令、118路径和既有回归通过，SystemUI单次。旧兼容位读取类6→5，下一步WebView启动链；本轮未重试可见浏览器，前轮DNS/焦点失败仍待复测。手机仅自家/data，不用su，宿主APK/loader未改。以下为历史记录。
 
 **2027-01-01 最新：公开通知包232类已整体替换并真机通过。** [实现与验证](../docs/2027-01-01-m5-public-notifications.md)。2337方法中2332原样、5处适配；使用明确的visual-user0-v1配置，无音频/振动/硬件灯输出，保留自研不可用音效查询端点。渠道、发布/更新/取消/删除与7项越权拒绝通过，Zen状态不变；45秒90帧/4089命令、118路径及原有回归通过。同一服务前次可见HTTPS正文通过、21PID退出零残留；最终可见重试遇DNS错误和焦点丢失，未通过。旧全局兼容位读取类8→6，下一步AppOpsPolicy等剩余服务；通知栏完整视觉验收、客体Keystore等仍缺。未改loader/Zygote JNI/宿主APK，手机仅自家/data、不用su。以下为历史记录。
@@ -106,12 +108,16 @@ python3 tests/local_sf/system_ui.py "$serial" --install
 python3 tests/local_sf/system.py "$serial" --install --location --seconds 60
 # HOME/离屏帧/阶段1000/真实 BOOT_COMPLETED 检查，使用本轮重新构建的宿主
 python3 tests/local_sf/system.py "$serial" --install --home --seconds 60
+# 离屏真实 WebView：本地 JS/中文、HTTPS DOM、启动期 RELRO 与真实 HOME DNS 送达
+python3 tests/local_sf/system.py "$serial" --webview --window --seconds 60
 # 凭据边界的本机回归（无需手机）
 c++ -std=c++17 -Wall -Wextra -Werror tests/local_sf/binder_identity_test.cpp -o out/binder-identity-test
 out/binder-identity-test
 ```
 
 手机脚本用 run-as 传入切片并读取日志；--staged 可复用已传入的切片。system_ui.py 通过可见 Activity 运行完整交互；以下 system.py 通过 am instrument 进入普通应用域，执行有界无界面观察。--window 要求 WMS 初始化返回、空 Sensors 调用与实际显示尺寸查询。--permission 另核对 PermissionController 的真实父进程和应用域、AMS 启动记录、550/600 返回，以及两份 XML 的真实权限/角色结果，并在完整观察检查之前单独输出里程碑。--location 包含上述权限链检查，另要求 LocationManager 初始化、真实 passive/fused provider 查询和时区服务响应。--home 还要求真实 HOME 派生、创建/恢复/绘制、SF 输出、阶段1000与真实启动完成广播；PermissionController 的 guest UID 从本轮请求读取，避免系统包增加后误判。最新 60 秒真机检查已通过；收紧后的阶段1000/广播判据已用同轮原始日志回放，并验证删除任一标记会被拒绝，未为日志解析另跑手机。完整存活窗口和无致命异常的要求没有降低。
+
+--webview 隐含 --home（及 location/permission），至少观察60秒。仅测试标记触发，等待真实解锁与BOOT_COMPLETED后单次创建WebView；要求本地及HTTPS DOM、公开RELRO creator/preload顺序、实际HOME PID收到DNS回复，拒绝HOME重复派生。长测保持客体窗口唤醒，不改宿主设置；通过不代表空闲熄屏或启动并发已稳定，详见最新记录。
 
 --seconds 接受 30..180，默认 60；仪器只在这次有界测试持有带超时的 PARTIAL_WAKE_LOCK，结束后释放且不点亮屏幕。观察窗口按 CLOCK_BOOTTIME 计算以包含休眠，结束前核验子进程仍在，并验证记录的实际期限参数；只看到 deadline reached 不算通过。
 

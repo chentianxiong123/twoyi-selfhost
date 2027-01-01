@@ -18,9 +18,11 @@ import java.util.concurrent.Executor;
 
 /** Observes the framework broadcast; never sets boot properties. */
 public final class BootReceiver extends BroadcastReceiver {
+    static boolean bootCompleted;
     @Override public void onReceive(Context context, Intent intent) {
         Log.i("ContainerHome", "received " + intent.getAction());
         UserCheck.receive(context, intent);
+        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) bootCompleted = true;
         // Only the isolated offscreen runner requests these cross-process checks.
         if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) ||
                 !new File("/data/check-services").isFile()) return;

@@ -11,7 +11,67 @@
 #include <stddef.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
+
+static int64_t milliseconds(void) {
+    struct timespec now; assert(!clock_gettime(CLOCK_MONOTONIC,&now));
+    return (int64_t)now.tv_sec*1000+now.tv_nsec/1000000;
+}
+
+static void *delayed_client(void *opaque) {
+    bool timeout=*(bool *)opaque;
+    struct addrinfo hints={.ai_family=AF_INET,.ai_socktype=SOCK_STREAM}, *out=NULL;
+    int64_t start=milliseconds();
+    int result=container_getaddrinfo("127.0.0.1","443",&hints,&out);
+    int saved=errno;
+    int64_t elapsed=milliseconds()-start;
+    if (timeout) {
+        assert(result == EAI_SYSTEM && saved == ETIMEDOUT && !out);
+        assert(elapsed >= CONTAINER_DNS_REPLY_MS-100 && elapsed < CONTAINER_DNS_REPLY_MS+2000);
+    } else {
+        assert(!result && out && elapsed >= CONTAINER_DNS_IO_MS);
+        assert(out->ai_family == AF_INET &&
+                ntohl(((struct sockaddr_in *)out->ai_addr)->sin_addr.s_addr) == 0x7f000001);
+        container_freeaddrinfo(out);
+    }
+    printf("DNS delayed-reply timeout=%d status=%d errno=%d elapsed_ms=%lld\n",
+            timeout,result,saved,(long long)elapsed);
+    return NULL;
+}
+
+static void delayed_responses(void) {
+    int listener=socket(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0); assert(listener >= 0);
+    struct sockaddr_un address={.sun_family=AF_UNIX};
+    memcpy(address.sun_path+1,CONTAINER_DNS_SOCKET,sizeof(CONTAINER_DNS_SOCKET));
+    assert(!bind(listener,(void *)&address,offsetof(struct sockaddr_un,sun_path)+sizeof(CONTAINER_DNS_SOCKET)));
+    assert(!listen(listener,1));
+    for (int i=0;i<2;++i) {
+        bool timeout=i==1;
+        pthread_t thread; assert(!pthread_create(&thread,NULL,delayed_client,&timeout));
+        int fd=accept(listener,NULL,NULL); assert(fd >= 0);
+        GuestDnsRequest request;
+        assert(recv(fd,&request,sizeof(request),MSG_WAITALL) == sizeof(request));
+        if (!timeout) {
+            GuestDnsResponse response;
+            assert(host_dns_resolve(&request,&response,getaddrinfo) && !response.error);
+            // The old client closes after 3s, discarding this valid reply.
+            struct timespec delay={.tv_sec=3,.tv_nsec=400000000};
+            while (nanosleep(&delay,&delay) && errno == EINTR) {}
+            assert(send(fd,&response,sizeof(response),MSG_NOSIGNAL) == sizeof(response));
+        } else {
+            // A partial header must not extend the whole-reply deadline.
+            struct pollfd ready={fd,POLLIN,0};
+            assert(poll(&ready,1,CONTAINER_DNS_REPLY_MS/2) == 0);
+            unsigned char byte=0; assert(send(fd,&byte,1,MSG_NOSIGNAL) == 1);
+            ready.revents=0;
+            assert(poll(&ready,1,CONTAINER_DNS_REPLY_MS/2+2000) == 1);
+            assert(read(fd,&byte,1) == 0);
+        }
+        close(fd); assert(!pthread_join(thread,NULL));
+    }
+    close(listener);
+}
 
 static void *reject_reply(void *value) {
     struct addrinfo h={.ai_family=AF_INET,.ai_socktype=SOCK_STREAM}, *out=(void *)1;
@@ -111,7 +171,8 @@ int main(void) {
     struct addrinfo *result=(void *)1;
     assert(container_getaddrinfo("127.0.0.1",NULL,NULL,&result) == EAI_SYSTEM && !result);
     malformed_responses();
+    delayed_responses();
     fclose(journal);
-    puts("PASS native DNS: IPv4/IPv6, null node, canonname, service, UDP, hints, errors, collision, malformed replies/EOF, no legacy fallback");
+    puts("PASS native DNS: IPv4/IPv6, null node, canonname, service, UDP, hints, errors, collision, malformed replies/EOF, delayed response, absolute reply timeout, no legacy fallback");
     return 0;
 }

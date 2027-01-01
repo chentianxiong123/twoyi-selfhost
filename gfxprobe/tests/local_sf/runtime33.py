@@ -190,6 +190,8 @@ def check_staged(adb, host, legacy_dns=False):
     paths['files/b-test/system/etc/container/wifi33.json'] = digest(wifi33.OUT / 'sources.json')
     paths['files/b-test/system/lib64/libinputreader.so'] = digest(
         Path(__file__).resolve().parents[2] / 'out/libinputreader.so')
+    paths['files/b-test/system/lib64/libcontainer_dns.so'] = digest(
+        Path(__file__).resolve().parents[2] / 'out/libcontainer_dns.so')
     output = adb('exec-out', 'run-as', host, 'sha256sum', *paths)
     actual = {path: sha for sha, path in (line.split() for line in output.splitlines())}
     errors = [path for path, sha in paths.items() if actual.get(path) != sha]

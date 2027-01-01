@@ -4,6 +4,9 @@
 
 enum { GUEST_DNS_MAGIC = 0x31524e54, GUEST_DNS_ENTRIES = 16 };
 enum { CONTAINER_DNS_MAGIC = 0x31534443 };
+// A local peer must submit promptly. Host DNS resolution has a separate,
+// finite reply budget; fragments never extend either absolute deadline.
+enum { CONTAINER_DNS_IO_MS = 3000, CONTAINER_DNS_REPLY_MS = 15000 };
 #define CONTAINER_DNS_SOCKET "androidcontainer_dns_v1"
 typedef struct {
     uint32_t magic;

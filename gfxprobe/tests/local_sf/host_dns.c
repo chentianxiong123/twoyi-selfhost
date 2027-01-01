@@ -23,7 +23,7 @@ _Static_assert(offsetof(GuestDnsResponse, entries) == 284, "guest DNS addresses 
 // These are guest bionic values, not the build machine's netdb.h values.
 enum { DNS_BADFLAGS=3, DNS_FAIL=4, DNS_FAMILY=5, DNS_MEMORY=6, DNS_NONAME=8,
        DNS_SERVICE=9, DNS_SOCKTYPE=10, DNS_SYSTEM=11, DNS_BADHINTS=12, DNS_OVERFLOW=14 };
-enum { DNS_CLIENTS=4, DNS_IO_MS=3000 };
+enum { DNS_CLIENTS=4, DNS_IO_MS=CONTAINER_DNS_IO_MS };
 typedef struct {
     pthread_t thread;
     int fd;
@@ -180,15 +180,18 @@ static bool transfer(DnsClient *client, void *buffer, size_t size, bool write_da
     unsigned char *bytes=buffer;
     while (size) {
         int64_t remaining=deadline-milliseconds();
-        if (remaining <= 0) return false;
+        if (remaining <= 0) { errno=ETIMEDOUT; return false; }
         struct pollfd p[]={{client->fd,write_data ? POLLOUT : POLLIN,0},
                            {client->owner->stop[0],POLLIN,0}};
         int result=poll(p,2,(int)remaining);
         if (result < 0 && errno == EINTR) continue;
-        if (result <= 0 || p[1].revents || !(p[0].revents & (write_data ? POLLOUT : POLLIN))) return false;
+        if (result < 0) return false;
+        if (!result) { errno=ETIMEDOUT; return false; }
+        if (p[1].revents) { errno=ECANCELED; return false; }
+        if (!(p[0].revents & (write_data ? POLLOUT : POLLIN))) { errno=ECONNRESET; return false; }
         ssize_t n=write_data ? send(client->fd,bytes,size,MSG_NOSIGNAL) : recv(client->fd,bytes,size,0);
         if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
-        if (n <= 0) return false;
+        if (n <= 0) { if (!n) errno=ECONNRESET; return false; }
         bytes+=n; size-=n;
     }
     return true;
@@ -206,11 +209,15 @@ static void *serve(void *opaque) {
         GuestDnsResponse response;
         if (transfer(client,&request,sizeof(request),false) && authenticated(client) &&
                 le32toh(request.magic) == CONTAINER_DNS_MAGIC) {
+            int64_t started=milliseconds();
             bool valid=host_dns_resolve(&request,&response,getaddrinfo);
-            bool sent=authenticated(client) && transfer(client,&response,sizeof(response),true);
-            dprintf(client->owner->journal,"dns pid=%d transport=container-v1 valid=%d error=%u errno=%u entries=%u sent=%d\n",
+            int64_t elapsed=milliseconds()-started;
+            bool authorized=authenticated(client);
+            bool sent=authorized && transfer(client,&response,sizeof(response),true);
+            int send_error=sent ? 0 : authorized ? errno : EACCES;
+            dprintf(client->owner->journal,"dns pid=%d transport=container-v1 valid=%d error=%u errno=%u entries=%u sent=%d resolve_ms=%lld authorized=%d send_errno=%d\n",
                     client->pid,valid,le32toh(response.error),le32toh(response.system_error),
-                    le32toh(response.count),sent);
+                    le32toh(response.count),sent,(long long)elapsed,authorized,send_error);
         }
         shutdown(client->fd,SHUT_RDWR);
         __atomic_store_n(&client->finished,true,__ATOMIC_RELEASE);
@@ -223,11 +230,15 @@ static void *serve(void *opaque) {
             GuestDnsResponse response;
             if (transfer(client,&channel,sizeof(channel),true) &&
                     transfer(client,&request,sizeof(request),false) && authenticated(client)) {
+                int64_t started=milliseconds();
                 bool valid=host_dns_resolve(&request,&response,getaddrinfo);
-                bool sent=authenticated(client) && transfer(client,&response,sizeof(response),true);
-                dprintf(client->owner->journal,"dns pid=%d channel=2 valid=%d error=%u errno=%u entries=%u sent=%d\n",
+                int64_t elapsed=milliseconds()-started;
+                bool authorized=authenticated(client);
+                bool sent=authorized && transfer(client,&response,sizeof(response),true);
+                int send_error=sent ? 0 : authorized ? errno : EACCES;
+                dprintf(client->owner->journal,"dns pid=%d channel=2 valid=%d error=%u errno=%u entries=%u sent=%d resolve_ms=%lld authorized=%d send_errno=%d\n",
                         client->pid,valid,le32toh(response.error),le32toh(response.system_error),
-                        le32toh(response.count),sent);
+                        le32toh(response.count),sent,(long long)elapsed,authorized,send_error);
             }
         } else {
             // Unknown HAL channels fail closed; do not impersonate device support.
