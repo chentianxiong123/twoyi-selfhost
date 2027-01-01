@@ -1,5 +1,6 @@
 """Build an app-private Android 13 SF compatibility slice, optionally with direct SystemServer startup."""
 from pathlib import Path
+import argparse
 import os
 import re
 import shutil
@@ -14,12 +15,24 @@ sys.path[:0] = [str(APP.parent / 'path-trap/tools'), str(APP / 'tests')]
 from make_guest13_min import resolve_guest
 from run_hidl import property_area
 
-system = sys.argv[2:] == ['--system']
-activity = system or sys.argv[2:] == ['--activity']
-sketch = activity or sys.argv[2:] == ['--sketch']
-if len(sys.argv) != 2 and not sketch:
-    raise SystemExit('usage: pack.py ROOT [--sketch|--activity|--system]')
-ROOT = Path(sys.argv[1]).resolve(strict=True)
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('root', type=Path)
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument('--sketch', action='store_true')
+mode.add_argument('--activity', action='store_true')
+mode.add_argument('--system', action='store_true')
+parser.add_argument('--core-boot-image', action='store_true',
+                    help='candidate only: use the matching public SDK core image, keeping -Xint')
+parser.add_argument('--output', type=Path, help='write a separate candidate archive')
+args = parser.parse_args()
+if args.core_boot_image and not args.system:
+    parser.error('--core-boot-image requires --system')
+if args.core_boot_image and args.output is None:
+    parser.error('--core-boot-image requires --output to preserve the current system archive')
+system = args.system
+activity = system or args.activity
+sketch = activity or args.sketch
+ROOT = args.root.resolve(strict=True)
 SEEDS = ['system/bin/' + name for name in ('linker64', 'surfaceflinger')]
 if not system:
     SEEDS.append('system/bin/hwservicemanager')
@@ -309,8 +322,16 @@ if system:
                    b'bg-dexopt ab-ota inactive cmdline shared').split():
         values[b'pm.dexopt.' + reason] = b'verify'
     values[b'pm.dexopt.install'] = b'speed-profile'
-archive = OUT / ('local-system.zip' if system else 'local-activity.zip' if activity else 'local-sketch.zip' if sketch else 'local-sf.zip')
+boot_report = None
+if args.core_boot_image:
+    import boot33
+    boot_report = boot33.configure(files, boot, values)
+    print('Guest core boot image: public SDK, five JARs, -Xint retained')
+archive = args.output or OUT / ('local-system.zip' if system else 'local-activity.zip' if activity else 'local-sketch.zip' if sketch else 'local-sf.zip')
+archive.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=2) as z:
+    if boot_report is not None:
+        z.writestr(boot33.MANIFEST, boot_report)
     if sketch:
         z.writestr('data/bootclasspath', boot)
     if system:

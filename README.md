@@ -8,7 +8,7 @@
 
 # twoyi-selfhost
 
-最新代码：[启动复用系统文件](docs/2027-01-01-m5-runtime-reuse.md)，只更新变化文件，避免反复完整解包；电脑实包重复准备的ZIP内容写入约578MiB→128KiB，769条目复用。未变导入APK、开发系统ZIP也跳过复制/上传。仅本机验证、候选宿主未安装，尚无真机提速结论；ART解释模式与Binder/ColorFade故障仍待解决。
+最新代码：[公开 ART 核心启动镜像候选](docs/2027-01-01-m5-core-boot-image.md)，只增加匹配当前运行时的约5.75MiB核心文件；电脑普通VM/Zygote均实载5组镜像并通过线程/异常/反射检查。结合[运行文件复用](docs/2027-01-01-m5-runtime-reuse.md)，候选重复准备复用785条目、正常只写128KiB属性区。保留-Xint和关闭JIT；独立候选未上机，默认包与手机未改，尚无真机提速结论。Binder/ColorFade仍待修复。
 
 自研移动端运行层（Agent 原生 OS 方向）的工作仓库。参考 Twoyi 的启动机制，自研 loader、启动适配、图形与输入桥接。当前 Android 13 兼容样本来自两仪 iOS 1.5.1；本机只读副本为 `~/android-container-reference/guest13/erofs_out/`，日常手机开发不依赖 Debian 在线。
 
