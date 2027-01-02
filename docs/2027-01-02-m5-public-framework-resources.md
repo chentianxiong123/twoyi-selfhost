@@ -25,6 +25,16 @@ SystemUI在Dagger/WM shell初始化时取得MediaRouter，因客体没有media_r
 语义。公开SystemUI候选失败后已用72,064B尾部回滚，再部署上述通过的资源版本；
 其日志保留在gfxprobe/out/public-ui/tasks/，不能写成SystemUI已完成替换。
 
+从固定公开 DEX 继续定位，R8 合并类 TvPipMenuView$$ExternalSyntheticLambda2.run 的
+实际崩溃分支持有 com.android.keyguard.KeyguardDisplayManager，在后台取得 MediaRouter；
+不能据堆栈类名误判为 TV PiP 渲染问题。公开 MediaRouterService 构造函数会注册
+AudioPlayerStateMonitor 和 startWatchingRoutes；后者不是唯一前置条件。
+AudioPlayerStateMonitor 经 AudioManager 注册 registerPlaybackCallback，失败会转成运行时
+异常。MediaRouter2 的 SystemMediaRoute2Provider 还要求 isVolumeFixed/getStreamMaxVolume，
+MediaSessionService 在 phase1000 要求 MediaCommunicationService。以上均由同版本公开
+DEX 的实际调用确认；这轮未启用它们。后续必须成组处理能力与生命周期，不能仅取消
+StartMediaRouterService 的省略项，也不能把未知音频事务一律返回成功。
+
 当前系统 gfxprobe/out/public-res/system.zip，334,744,656B，SHA256：
 2e9911f9c3c747f854646d86d875bd6494cd4137e05da824ebf8512307efccb3。
 services.jar沿用94b19ce86a70fa283971e3727b8d2e78a9f9d221003df5dcd438112319154d3d。
