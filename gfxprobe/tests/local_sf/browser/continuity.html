@@ -50,7 +50,12 @@
   const cards = document.getElementById('cards');
   for (let i = 1; i <= 32; ++i) {
     const section = document.createElement('section');
-    section.textContent = '渲染区块 ' + i + ' / 32';
+    // History serializes an element selector for text anchors. Give the label
+    // its own inline element so restoring it uses the text's bounds, rather
+    // than the padded section's origin (28 CSS px above the label).
+    const label = document.createElement('span');
+    label.textContent = '渲染区块 ' + i + ' / 32';
+    section.appendChild(label);
     const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 100;
     section.appendChild(canvas); cards.appendChild(section);
     const ctx = canvas.getContext('2d');

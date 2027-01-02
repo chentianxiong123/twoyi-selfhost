@@ -1,6 +1,6 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2027-01-02 当前：** [浏览器输入就绪与帧稳定判定](../docs/2027-01-02-m5-browser-input-readiness.md)。修正浏览器夹具的低帧率误判与返回后过早点击，八轮定向导航通过。生产三轮桌面切换通过，末尾手机HOME段收到额外BACK/触摸而失败；另一次单轮完整桌面与手机HOME恢复exit0（305帧/80输入/21PID）。原偶发第二页失效仍未确认根治。引擎及系统包沿用d6be31e对应生产产物；诊断已撤，零APK安装，正常数据恢复、零进程/锁/端口残留，仅本包/data。
+**2027-01-02 当前：** [浏览器返回跳位与硬件绘制入口](../docs/2027-01-02-m5-browser-scroll-anchor.md)。测试页文字增加 inline span，修正 Chromium 文字锚点返回时 -28px 跳位，严格位置断言保留。六轮带观察的完整联测通过；撤诊断后生产三轮网页/桌面切换及手机 HOME 恢复全部 exit0（732帧/226输入/21PID）。引擎未改，原偶发点击失效尚未确认根治。查到 WebView 硬件绘制要求 EGL_KHR_gl_texture_2D_image，当前仅支持原生缓冲图像源；下一步补真实纹理 EGLImage，不能只加扩展名。零APK安装/全ZIP上传，正常数据与生产载荷恢复，仅本包/data。
 
 **2027-01-01 前轮：** [Binder具体事务与Zygote缓存预热](../docs/2027-01-01-m5-browser-desktop-stability.md#binder具体事务与zygote缓存预热)。补齐原生Zygote ICU/数字/日期缓存钩子，三轮真实浏览器/桌面/手机HOME回归通过：106秒、658帧、223输入、21PID退出。首次DOM6.442秒，参考6.341秒，未证明冷启动提速。具体Binder事务已分段，下一步转服务/UI初始化及偶发滑动后点击无导航；后者尚未根治。夹具增加页面帧稳定与真实touch观测，不重试输入。宿主零安装，本轮仅尾部上传323522B，原正常数据恢复、无进程/锁/reverse残留。当前系统out/zygote-hooks/candidate/system.zip（cdcc726f…6a91427），bootstrap8152ec2e…511a84；两份Binder库不变，诊断库已撤。宿主仍out/colorfade/host/container.apk，runner用--staged。仅本包/data，无su，绝不碰宿主system/vendor；-Xint/JIT关闭/显式核心镜像保留。
 

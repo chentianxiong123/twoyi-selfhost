@@ -1,0 +1,202 @@
+{
+  "fixed": "fixture text anchor has an inline element instead of padded parent selector; engine unchanged",
+  "negative_runs": {
+    "browser-ui-20270102-102133": [
+      {
+        "clicks": 1,
+        "before": 643.2000122070312,
+        "restored": 615.2000122070312,
+        "delta": -28.0
+      }
+    ],
+    "browser-ui-20270102-102430": [
+      {
+        "clicks": 1,
+        "before": 546.4000244140625,
+        "restored": 546.4000244140625,
+        "delta": 0.0
+      },
+      {
+        "clicks": 2,
+        "before": 1076,
+        "restored": 1048,
+        "delta": -28
+      }
+    ]
+  },
+  "diagnostic_run": {
+    "path": "gfxprobe/out/local/browser-ui-20270102-102835",
+    "exit_code": 0,
+    "rounds": 6,
+    "scroll_pairs": [
+      {
+        "clicks": 1,
+        "before": 538.4000244140625,
+        "restored": 538.4000244140625,
+        "delta": 0.0
+      },
+      {
+        "clicks": 2,
+        "before": 1086.4000244140625,
+        "restored": 1086.4000244140625,
+        "delta": 0.0
+      },
+      {
+        "clicks": 3,
+        "before": 1621.5999755859375,
+        "restored": 1621.5999755859375,
+        "delta": 0.0
+      },
+      {
+        "clicks": 4,
+        "before": 2179.199951171875,
+        "restored": 2179.199951171875,
+        "delta": 0.0
+      },
+      {
+        "clicks": 5,
+        "before": 2744,
+        "restored": 2744,
+        "delta": 0
+      },
+      {
+        "clicks": 6,
+        "before": 3368.800048828125,
+        "restored": 3368.800048828125,
+        "delta": 0.0
+      }
+    ],
+    "seconds": 166.9,
+    "input_events": 455,
+    "guest_pids_reaped": 21,
+    "host_resume": {
+      "seconds": 0.562,
+      "same_pids": 21,
+      "same_document": true,
+      "runtime_prepare_unchanged": true
+    },
+    "runtime_prepare": "runtime reused=785 written=1 removed=0 bytes=131072 stageMs=246\nprepareMs=338 isolated=false\n",
+    "window_peaks": [
+      "window peak=1 size=1x1 retained=256",
+      "window peak=2 size=480x800 retained=2457856",
+      "window peak=3 size=480x800 retained=4915456",
+      "window peak=4 size=480x800 retained=7373056",
+      "window peak=5 size=922x1024 retained=11305216",
+      "window peak=6 size=922x1024 retained=15237376",
+      "window peak=7 size=922x1024 retained=19169536",
+      "window peak=8 size=480x800 retained=21627136",
+      "window peak=9 size=480x800 retained=24084736",
+      "window peak=10 size=480x800 retained=26542336",
+      "window peak=11 size=480x30 retained=12134656",
+      "window peak=12 size=480x61 retained=12322048",
+      "window peak=13 size=480x61 retained=12509440",
+      "window peak=14 size=480x61 retained=12696832",
+      "window peak=15 size=480x800 retained=21965056",
+      "window peak=16 size=480x800 retained=24422656",
+      "window peak=17 size=480x800 retained=26880256",
+      "window peak=18 size=480x800 retained=29337856",
+      "window peak=19 size=480x800 retained=31795456",
+      "window peak=20 size=480x800 retained=34253056",
+      "window peak=21 size=480x800 retained=36710656",
+      "window peak=22 size=480x800 retained=39168256",
+      "window peak=23 size=480x800 retained=41625856",
+      "window peak=24 size=480x800 retained=44083456",
+      "window peak=25 size=480x800 retained=46541056"
+    ],
+    "closed": [
+      "system closed frames=1416 inputs=455 reason=host"
+    ]
+  },
+  "production_run": {
+    "path": "gfxprobe/out/local/browser-ui-20270102-103411",
+    "exit_code": 0,
+    "rounds": 3,
+    "scroll_pairs": [
+      {
+        "clicks": 1,
+        "before": 552,
+        "restored": 552,
+        "delta": 0
+      },
+      {
+        "clicks": 2,
+        "before": 1084,
+        "restored": 1084,
+        "delta": 0
+      },
+      {
+        "clicks": 3,
+        "before": 1622.4000244140625,
+        "restored": 1622.4000244140625,
+        "delta": 0.0
+      }
+    ],
+    "seconds": 96.6,
+    "input_events": 226,
+    "guest_pids_reaped": 21,
+    "host_resume": {
+      "seconds": 0.495,
+      "same_pids": 21,
+      "same_document": true,
+      "runtime_prepare_unchanged": true
+    },
+    "runtime_prepare": "runtime reused=785 written=1 removed=0 bytes=131072 stageMs=240\nprepareMs=330 isolated=false\n",
+    "window_peaks": [
+      "window peak=1 size=1x1 retained=256",
+      "window peak=2 size=480x800 retained=2457856",
+      "window peak=3 size=480x800 retained=4915456",
+      "window peak=4 size=922x1024 retained=8847616",
+      "window peak=5 size=480x800 retained=11305216",
+      "window peak=6 size=922x1024 retained=15237376",
+      "window peak=7 size=922x1024 retained=19169536",
+      "window peak=8 size=480x800 retained=21627136",
+      "window peak=9 size=480x800 retained=24084736",
+      "window peak=10 size=480x800 retained=26542336",
+      "window peak=11 size=480x30 retained=12134656",
+      "window peak=12 size=480x61 retained=12322048",
+      "window peak=13 size=480x61 retained=12509440",
+      "window peak=14 size=480x61 retained=12696832",
+      "window peak=15 size=480x800 retained=21965056",
+      "window peak=16 size=480x800 retained=24422656",
+      "window peak=17 size=480x800 retained=26880256",
+      "window peak=18 size=480x800 retained=29337856",
+      "window peak=19 size=480x800 retained=31795456",
+      "window peak=20 size=480x800 retained=34253056",
+      "window peak=21 size=480x800 retained=36710656",
+      "window peak=22 size=480x800 retained=39168256",
+      "window peak=23 size=480x800 retained=41625856",
+      "window peak=24 size=480x800 retained=44083456"
+    ],
+    "closed": [
+      "system closed frames=732 inputs=226 reason=host"
+    ]
+  },
+  "gpu_observation": {
+    "tile_policy_samples": 396,
+    "hard_limits": [
+      0
+    ],
+    "hardware_draw_events": 0,
+    "static_missing_requirement": "EGL_KHR_gl_texture_2D_image",
+    "native_fallback_bit_read": false,
+    "click_failure_root_cause_proven": false
+  },
+  "final_checks": {
+    "hashes": {
+      "files/local-system.zip": "cdcc726f9b4b8879b3d83aa21eeb66fccae32e34a963da858650520b26a91427",
+      "files/b-test/data/bootstrap.jar": "8152ec2ee8f44f3f021916ef1fd9c46a09e238933b2db807f5c8628d4a511a84",
+      "files/b/data/system/packages.xml": "bcf83159c51de4735235c59602036127341123a7309f5f6dcc1ca5fc5a37cc24",
+      "files/b-test/system/lib64/libcontainer_binder.so": "2eeec11cd27f37d27637335e8c40f46b00db5e270fefbe7b92f2d21e3829ebb3",
+      "files/b-test/vendor/lib64/libcontainer_binder.so": "2eeec11cd27f37d27637335e8c40f46b00db5e270fefbe7b92f2d21e3829ebb3"
+    },
+    "uid10227_processes": [],
+    "diagnostic_markers": "",
+    "forward": "\n",
+    "reverse": "\n",
+    "normal_packages_stat": "2839526 1798624222",
+    "host_apk_installs": 0,
+    "full_zip_uploads": 0,
+    "tail_upload_bytes": 198093,
+    "bootstrap_restore_bytes": 51540
+  }
+}
