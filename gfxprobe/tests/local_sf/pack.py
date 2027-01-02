@@ -23,7 +23,7 @@ mode.add_argument('--sketch', action='store_true')
 mode.add_argument('--activity', action='store_true')
 mode.add_argument('--system', action='store_true')
 parser.add_argument('--core-boot-image', action='store_true',
-                    help='candidate only: use the matching public SDK core image, keeping -Xint')
+                    help='use the matching public SDK core image; JIT remains disabled')
 parser.add_argument('--public-hals', action='store_true',
                     help='public graphics HIDL wrappers (now the default for --system)')
 parser.add_argument('--output', type=Path, help='write a separate candidate archive')
@@ -343,7 +343,7 @@ boot_report = None
 if args.core_boot_image:
     import boot33
     boot_report = boot33.configure(files, boot, values)
-    print('Guest core boot image: public SDK, five JARs, -Xint retained')
+    print('Guest core boot image: public SDK, five JARs, precompiled code allowed, JIT disabled')
 archive = args.output or OUT / ('local-system.zip' if system else 'local-activity.zip' if activity else 'local-sketch.zip' if sketch else 'local-sf.zip')
 archive.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=2) as z:

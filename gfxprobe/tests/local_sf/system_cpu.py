@@ -63,7 +63,7 @@ AC_RENDER_FD={gf} /qemu -cpu cortex-a76 /system/bin/surfaceflinger >&2 &
 sf=$!
 exec {gf}>&-
 /qemu -cpu cortex-a76 /system/bin/servicemanager --observe >&2 &
-/qemu -cpu cortex-a76 /system/bin/app_process64 -Xint -Xuseprofiledjit:false -Xnoimage-dex2oat -Xms8m -Xmx256m /system/bin io.androidcontainer.server.Bootstrap >&2 &
+/qemu -cpu cortex-a76 /system/bin/app_process64 -Xusejit:false -Xuseprofiledjit:false -Xnoimage-dex2oat -Xms8m -Xmx256m /system/bin io.androidcontainer.server.Bootstrap >&2 &
 pid=$!
 echo "$sf $pid $alloc $composer $configstore"
 wait "$pid"

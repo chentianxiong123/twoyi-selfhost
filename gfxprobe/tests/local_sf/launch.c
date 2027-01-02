@@ -109,7 +109,8 @@ static bool spawn(Run *r, int role) {
     char *java_args[] = {"-Xusejit:false", "-Xuseprofiledjit:false", "-Xnoimage-dex2oat", "-Xms8m", "-Xmx96m",
                          "/system/bin", r->apk ? "io.androidcontainer.runtime.Launcher" : "io.androidcontainer.sketch.Sketch", frames, NULL};
     if (java && r->system) {
-        java_args[0] = "-Xint";
+        // Allow existing compiled code and ART's normal interpreter while
+        // retaining the JIT-disable option above.
         java_args[4] = "-Xmx256m";
         java_args[6] = "io.androidcontainer.server.Bootstrap";
         java_args[7] = NULL;

@@ -16,7 +16,7 @@ int main(int argc, char **argv) {
     size_t size = argv[argc - 1] + strlen(argv[argc - 1]) + 1 - argv[0];
     GuestRuntime runtime(argv[0], size);
     runtime.addOption("-Xzygote");
-    runtime.addOption("-Xint");
+    // Use existing boot code; JIT and on-start image dex2oat stay disabled.
     runtime.addOption("-Xusejit:false");
     runtime.addOption("-Xuseprofiledjit:false");
     runtime.addOption("-Xnoimage-dex2oat");

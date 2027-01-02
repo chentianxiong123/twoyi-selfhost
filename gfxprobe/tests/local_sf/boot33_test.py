@@ -37,7 +37,7 @@ class BootImageTest(unittest.TestCase):
         self.assertEqual(values[b'dalvik.vm.boot-image'], b'/system/framework/boot.art')
         self.assertEqual(len(report['images_sha256']), 15)
         self.assertFalse(report['framework_image_extension'])
-        self.assertTrue(report['xint'])
+        self.assertFalse(report['xint'])
         self.assertFalse(report['jit'])
         self.assertTrue(all('framework' not in Path(n).name for n in report['images_sha256']))
 

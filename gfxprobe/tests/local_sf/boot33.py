@@ -85,14 +85,14 @@ def configure(files, boot, values):
     output = prepare()
     files.update({path: output / path for path in IMAGES})
     # AndroidRuntime reads this for both our zygote and the SystemServer entry.
-    # Keeping -Xint and both JIT-disable switches is deliberate in this stage.
+    # Native entries allow existing compiled code; both JIT modes stay off.
     values[b'dalvik.vm.boot-image'] = BOOT_IMAGE.encode()
     return (json.dumps({
-        'mode': 'sdk33-core-image-interpreted-v1',
+        'mode': 'sdk33-core-image-precompiled-v1',
         'source': {'url': runtime33.URL, 'sha256': runtime33.SHA256},
         'boot_image': BOOT_IMAGE, 'boot_classpath_prefix': ['/' + path for path in CORE],
         'runtime_sha256': INPUTS, 'images_sha256': IMAGES,
-        'framework_image_extension': False, 'jit': False, 'xint': True,
+        'framework_image_extension': False, 'jit': False, 'xint': False,
     }, indent=2, sort_keys=True) + '\n').encode()
 
 

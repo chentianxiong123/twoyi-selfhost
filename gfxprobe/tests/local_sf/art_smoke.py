@@ -49,7 +49,7 @@ def build(root, work):
                     '-landroid_runtime', '-lutils', '-lc++', '-o', root / 'data/art-smoke'], check=True)
 
 
-def command(root, logpath, zygote):
+def command(root, logpath, zygote, execution_mode):
     args = ['bwrap', '--unshare-all', '--uid', '0', '--gid', '0', '--die-with-parent',
             '--new-session', '--clearenv', '--ro-bind', '/usr/bin/qemu-aarch64-static', '/qemu',
             '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--dir', '/sys',
@@ -71,14 +71,16 @@ def command(root, logpath, zygote):
     }
     for key, value in env.items():
         args += ['--setenv', key, value]
-    options = ['-Xint', '-Xusejit:false', '-Xuseprofiledjit:false', '-Xnoimage-dex2oat',
+    options = ['-Xusejit:false', '-Xuseprofiledjit:false', '-Xnoimage-dex2oat',
                '-Xms8m', '-Xmx128m']
+    if execution_mode == 'interpreter':
+        options.insert(0, '-Xint')
     if zygote:
         options.insert(0, '-Xzygote')
     return args + ['--', '/qemu', '-cpu', 'cortex-a76', '/data/art-smoke', *options]
 
 
-def run(root, work, out, label, expected, zygote):
+def run(root, work, out, label, expected, zygote, execution_mode):
     result = root / 'data/art-smoke-result'
     result.unlink(missing_ok=True)
     logpath = work / 'logdw'
@@ -98,7 +100,7 @@ def run(root, work, out, label, expected, zygote):
         listener.start()
         started = time.monotonic()
         try:
-            proc = subprocess.run(command(root, logpath, zygote), stdout=subprocess.PIPE,
+            proc = subprocess.run(command(root, logpath, zygote, execution_mode), stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, timeout=45)
         finally:
             stop.set()
@@ -118,13 +120,16 @@ def run(root, work, out, label, expected, zygote):
     if generated:
         raise RuntimeError(label + ': unexpected on-start ART outputs: ' + str(generated))
     print(f'{label}: {report} qemuWallMs={elapsed}', flush=True)
-    return {'label': label, 'report': report, 'qemu_wall_ms': elapsed, 'generated_art_files': generated}
+    return {'label': label, 'report': report, 'qemu_wall_ms': elapsed,
+            'execution_mode': execution_mode, 'jit': False, 'generated_art_files': generated}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archives', type=Path, nargs='+')
     parser.add_argument('--output', type=Path, default=APP / 'out/art-startup/smoke')
+    parser.add_argument('--execution-mode', choices=('interpreter', 'precompiled'),
+                        default='precompiled', help='JIT stays off; interpreter forces legacy -Xint')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     reports = []
@@ -147,7 +152,7 @@ def main():
             build(root, work)
             for zygote in (False, True):
                 label = f'{index}-' + ('core' if expected else 'imageless') + ('-zygote' if zygote else '-vm')
-                row = run(root, work, args.output, label, expected, zygote)
+                row = run(root, work, args.output, label, expected, zygote, args.execution_mode)
                 row.update(archive=str(archive.resolve()), archive_sha256=archive_sha)
                 reports.append(row)
     (args.output / 'results.json').write_text(json.dumps({
