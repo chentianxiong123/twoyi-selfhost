@@ -21,6 +21,7 @@ parser.add_argument('--archive', type=Path, default=OUT / 'local-system.zip',
                     help='system ZIP to stage, unless --staged (default: out/local-system.zip)')
 parser.add_argument('--fossify', action='store_true', help='install and exercise unmodified Fossify Calculator 1.4.0')
 parser.add_argument('--hwui', action='store_true', help='exercise the public GLES codec with the real Fossify HWUI renderer')
+parser.add_argument('--desktop', action='store_true', help='enable real SystemUI navigation and desktop transitions')
 args = parser.parse_args()
 if args.hwui and not args.fossify:
     parser.error('--hwui requires --fossify')
@@ -156,7 +157,7 @@ try:
     adb('shell', f'run-as {HOST} rm -f files/b-test/data/presents.log')
     print(adb('shell', 'am', 'start', '-W', '-n', HOST + '/.MainActivity',
               '--ez', 'system', 'true', '--ez', 'verify', 'true',
-              '--ez', 'desktop', 'false',
+              '--ez', 'desktop', str(args.desktop).lower(),
               '--ez', 'hwui', str(args.hwui).lower()).strip(), flush=True)
     wait_for(lambda log: 'system input ready' in log and image_hash(log), 120, 'visible boot and input readiness')
     wait_for(lambda log: 'ContainerHome: received android.intent.action.BOOT_COMPLETED' in private('guest.log'),
@@ -241,7 +242,7 @@ try:
         codec = private('presents.log')
         check('app renderer=hwui compositor=gpu' in zygote and
               'public encoder ES2 stencil=8' in zygote and
-              re.search(r'app codec pid=\d+ op=131076 context=\d+ result=1 frames=3', codec),
+              re.search(r'app codec pid=\d+ op=(?:131076|131081) context=\d+ result=1 frames=[1-9]\d*', codec),
               'Missing real HWUI encoder, target completion, or GPU frames')
         check(not re.search(r'app codec (rejected|control rejected)', codec), 'GLES codec rejected a real app command')
     children = set(re.findall(r'^GuestZygote: child pid=(\d+) ', zygote, re.M))

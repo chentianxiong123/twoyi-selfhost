@@ -15,6 +15,7 @@ import power33
 import process33
 import user33
 import webkit33
+import window33
 from runtime33 import digest
 
 HERE = Path(__file__).resolve().parent
@@ -108,8 +109,10 @@ def prepare(reference):
     webkit = webkit33.adapt(appop, web, public)
     job = OUT / 'services-jobs.jar'
     jobs = jobs33.adapt(web, job, public)
+    pw = OUT / 'services-power.jar'
+    power = power33.adapt(job, pw, public)
     output = OUT / 'services.jar'
-    power = power33.adapt(job, output, public)
+    windows = window33.adapt(pw, output, public)
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
                 'remaining_compatibility': {'sha256': digest(reference)},
                 'selected': ['com.android.server.StorageManagerService and nested classes',
@@ -125,10 +128,11 @@ def prepare(reference):
                              'com.android.server.job.controllers.ConnectivityController family',
                              'com.android.server.DeviceIdleController family',
                              'com.android.server.am.BatteryStatsService family',
-                             'com.android.server.content.SyncManager family'],
+                             'com.android.server.content.SyncManager family',
+                             'com.android.server.wm complete package'],
                 'adapted_methods': changes, 'network': network, 'processes': processes,
                 'users': users, 'locks': locks, 'notifications': notifications,
-                'appops': appops, 'webkit': webkit, 'jobs': jobs, 'power': power,
+                'appops': appops, 'webkit': webkit, 'jobs': jobs, 'power': power, 'windows': windows,
                 'sha256': digest(output)}
     (OUT / 'sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return output
