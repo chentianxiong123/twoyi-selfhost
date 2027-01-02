@@ -10,6 +10,7 @@ import display33
 import framework33
 import jobs33
 import lock33
+import media33
 import network33
 import notification33
 import power33
@@ -114,8 +115,10 @@ def prepare(reference):
     power = power33.adapt(job, pw, public)
     wm = OUT / 'services-windows.jar'
     windows = window33.adapt(pw, wm, public)
+    dp = OUT / 'services-display.jar'
+    display = display33.adapt(wm, dp, public)
     output = OUT / 'services.jar'
-    display = display33.adapt(wm, output, public)
+    media = media33.adapt(dp, output, public)
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
                 'remaining_compatibility': {'sha256': digest(reference)},
                 'selected': ['com.android.server.StorageManagerService and nested classes',
@@ -137,11 +140,12 @@ def prepare(reference):
                              'com.android.server.policy.PhoneWindowManager family',
                              'com.android.server.power.PowerManagerService family',
                              'com.android.server.dreams.DreamManagerService family',
-                             'com.android.server.policy.keyguard complete package'],
+                             'com.android.server.policy.keyguard complete package',
+                             'com.android.server.media complete package'],
                 'adapted_methods': changes, 'network': network, 'processes': processes,
                 'users': users, 'locks': locks, 'notifications': notifications,
                 'appops': appops, 'webkit': webkit, 'jobs': jobs, 'power': power, 'windows': windows,
-                'display': display,
+                'display': display, 'media': media,
                 'sha256': digest(output)}
     (OUT / 'sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return output

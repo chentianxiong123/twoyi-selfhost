@@ -8,7 +8,9 @@
 
 # twoyi-selfhost
 
-**2027-01-02 当前：** [公开框架资源与SystemUI启动缺口](docs/2027-01-02-m5-public-framework-resources.md)。公开framework-res.apk已默认替换，12,336个资源ID一致；去掉两仪默认浏览器配置。一次33.3秒真机桌面/计算器/HOME/最近任务恢复/退出通过，242帧，19PID回收，无APK重装、正常数据保留。当前系统out/public-res/system.zip（2e9911f9…fccb3），宿主仍merged-post版。公开SystemUI整包试跑被缺失media_router服务阻断，失败候选已撤回；下一步补真实媒体服务依赖，SystemUI尚未替换。手机仅本包/data，无su。
+**2027-01-02 当前：** [公开SystemUI与媒体服务](docs/2027-01-02-m5-public-systemui-media.md)。公开SystemUI原包与媒体服务已接通：完整媒体包194类换为公开QPR3；真实媒体会话/回调/释放通过。最终43.9秒真机桌面/计算器/HOME/最近任务恢复/退出通过，273帧、19PID回收。新数据默认无锁屏，声音输出仍缺。去掉5项ro.twoyi.*属性，0次APK安装，正常数据保留。当前系统out/public-media/final/system.zip（1a031ddf…e16df），宿主仍merged-post版；仅本包/data，无su。
+
+**2027-01-02 前轮：** [公开框架资源与SystemUI启动缺口](docs/2027-01-02-m5-public-framework-resources.md)。公开framework-res.apk已默认替换，12,336个资源ID一致；去掉两仪默认浏览器配置。一次33.3秒真机桌面/计算器/HOME/最近任务恢复/退出通过，242帧，19PID回收，无APK重装、正常数据保留。当前系统out/public-res/system.zip（2e9911f9…fccb3），宿主仍merged-post版。公开SystemUI整包试跑被缺失media_router服务阻断，失败候选已撤回；下一步补真实媒体服务依赖，SystemUI尚未替换。手机仅本包/data，无su。
 
 **2027-01-02 前轮：** [公开显示、电源与锁屏策略](docs/2027-01-02-m5-public-display-policy.md)。公开显示、电源与锁屏策略124类/1255方法已原样切到固定公开QPR3；删除显示几何属性解析和host_managed_display分支。一次32.6秒真机短测通过桌面/计算器/HOME/最近任务恢复/退出，222帧，18PID回收。未重装APK，仅上传7,719,296B，正常数据保留，手机仅本包/data、无su。当前系统out/public-display/system.zip（e9621a01…d06ae3），宿主仍merged-post版。SystemUI未声明KeyguardService，本轮未实现锁屏认证；下一主攻公开SystemUI与匹配资源，整体镜像尚未独立。
 
@@ -30,7 +32,7 @@
 
 - **文档总导航：** [docs/README.md](docs/README.md)，包含从目标决策到 M5 的阅读顺序和证据目录。
 - **手机唯一主入口：** `io.androidcontainer.localsf`（安卓容器 · 本机合成）。[真实系统桌面里程碑](docs/2026-12-29-m5-system-desktop.md) · [构建与复现](gfxprobe/README.md#android-13-真实系统桌面与输入2026-12-29) · [原图形专用模式的应用列表](gfxprobe/README.md#手机主入口一个-apk-与应用列表)。
-- **当前阶段：M5，逐项替换兼容镜像私有组件。** [真实系统桌面](docs/2026-12-30-m5-full-desktop.md)、第三方应用、HWUI、浏览器 HTTPS 和中文输入已在手机普通应用域运行。默认系统包的[两份 Binder 与两份 HIDL](docs/2026-12-31-m5-platform-binder.md)已切换到公开实现。[Bionic、网络和 HWUI](docs/2026-12-31-m5-sdk33-runtime.md)、[ART、平台 JNI、图形配置](docs/2026-12-31-m5-art-framework.md)、[输入栈](docs/2026-12-31-m5-inputreader.md)和[系统服务 JNI](docs/2026-12-31-m5-platform-services.md)已切换。最新 [framework.jar 使用公开 QPR3 GSI 组件](docs/2026-12-31-m5-public-framework.md)。仍依赖兼容样本的系统服务、SystemUI、资源、其他启动类路径 JAR 和部分 HAL，客体进程共享宿主 Linux UID。
+- **当前阶段：M5，逐项替换兼容镜像私有组件。** [真实系统桌面](docs/2026-12-30-m5-full-desktop.md)、第三方应用、HWUI、浏览器 HTTPS 和中文输入已在手机普通应用域运行。默认系统包的[两份 Binder 与两份 HIDL](docs/2026-12-31-m5-platform-binder.md)已切换到公开实现。[Bionic、网络和 HWUI](docs/2026-12-31-m5-sdk33-runtime.md)、[ART、平台 JNI、图形配置](docs/2026-12-31-m5-art-framework.md)、[输入栈](docs/2026-12-31-m5-inputreader.md)和[系统服务 JNI](docs/2026-12-31-m5-platform-services.md)已切换。最新 [framework.jar 使用公开 QPR3 GSI 组件](docs/2026-12-31-m5-public-framework.md)。[公开SystemUI及资源](docs/2027-01-02-m5-public-systemui-media.md)已替换；仍依赖兼容样本的未选系统服务、其他启动类路径 JAR、WebView provider 和部分 HAL，客体进程共享宿主 Linux UID。
 - 项目目标与硬约束：[交接书](docs/01-交接书-Agent原生OS.md)。资产位置：[资产索引](docs/00-资产位置索引.md)。
 
 > 目录说明：本仓库是唯一聚合目录。原桌面路径

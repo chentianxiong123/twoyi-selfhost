@@ -18,6 +18,14 @@ PATHS = {
         '739f673cc72d13f763893551b5849455c898ce82f7f486079f4a052e2808af52'),
     'system/etc/licenses/NOTICE.qpr3.xml.gz': ('/system/etc/NOTICE.xml.gz',
         '475b4139c06a9aac7a6335ffbe981a13fc73f23d551fea21d0ee35f892c9c850'),
+    'system_ext/priv-app/SystemUI/SystemUI.apk': ('/system/system_ext/priv-app/SystemUI/SystemUI.apk',
+        '51a264ee7319b6d299129b8beb1391cb643d1074561d87c4b25432db9c0bd13b'),
+    'system_ext/etc/permissions/com.android.systemui.xml': ('/system/system_ext/etc/permissions/com.android.systemui.xml',
+        'e1e9b6aaaeb73e42d9e3759262d3b7f9f1cacc47f43251e769b97d27b2940df6'),
+    'apex/com.android.media/javalib/service-media-s.jar': ('/system/apex/com.android.media.capex!/javalib/service-media-s.jar',
+        '24a134100c81156ffd412a5bebb63aaf34a4934717c7573880da893018c6a963'),
+    'system/lib64/libsoundpool.so': ('/system/lib64/libsoundpool.so',
+        '62b9aacde97ddfa5ffc048684f6669c191e5db47c5adb913f94a5ff870ca9c2a'),
 }
 INPUTS = {**PATHS, 'system/framework/services.jar': ('/system/framework/services.jar',
     '7ee51cbb15b9b3587133f12f53b73247f98aa551547f9943ff3ee496513ef8ef')}
@@ -47,11 +55,26 @@ def prepare():
                 image.seek(1024 + 56)
                 if image.read(2) != b'\x53\xef':
                     raise SystemExit('Unexpected QPR3 system image format')
+            debugfs = shutil.which('debugfs') or '/usr/sbin/debugfs'
+            payloads = {}
             for name, (source, expected) in INPUTS.items():
                 target = work / name
                 target.parent.mkdir(parents=True, exist_ok=True)
-                subprocess.run([shutil.which('debugfs') or '/usr/sbin/debugfs',
-                                '-R', f'dump {source} {target}', work / 'system.img'], check=True)
+                container, nested, inside = source.partition('!')
+                image = work / 'system.img'
+                if nested:
+                    if container not in payloads:
+                        capex = work / Path(container).name
+                        subprocess.run([debugfs, '-R', f'dump {container} {capex}', image], check=True)
+                        apex = work / (capex.stem + '.apex')
+                        with zipfile.ZipFile(capex) as archive, archive.open('original_apex') as src, apex.open('wb') as dst:
+                            shutil.copyfileobj(src, dst, 1024 * 1024)
+                        payload = work / (capex.stem + '.img')
+                        with zipfile.ZipFile(apex) as archive, archive.open('apex_payload.img') as src, payload.open('wb') as dst:
+                            shutil.copyfileobj(src, dst, 1024 * 1024)
+                        payloads[container] = payload
+                    image, container = payloads[container], inside
+                subprocess.run([debugfs, '-R', f'dump {container} {target}', image], check=True)
                 if not target.is_file() or digest(target) != expected:
                     raise SystemExit('Unexpected QPR3 file: ' + source)
             for name in INPUTS:

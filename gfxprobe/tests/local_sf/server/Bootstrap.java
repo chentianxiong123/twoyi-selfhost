@@ -37,6 +37,7 @@ public final class Bootstrap {
                 + " local Binder uid=" + Binder.getCallingUid());
         ProcessPolicy.begin();
         PowerCycleCheck.start();
+        MediaCheck.start();
         // SystemServer owns a separate codec context for hardware Canvas and
         // task effects. It must never borrow SurfaceFlinger's command channel.
         boolean hwui = new java.io.File("/data/app-hwui").isFile();

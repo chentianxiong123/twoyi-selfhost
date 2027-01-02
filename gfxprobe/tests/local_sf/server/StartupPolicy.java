@@ -13,8 +13,7 @@ public final class StartupPolicy {
             "IpConnectivityMetrics", "NetworkWatchlistService",
             "StartVibratorManagerService", "StartCameraServiceProxy", "StartAudioService",
             "StartSoundTriggerMiddlewareService", "StartSoundTrigger", "StartVoiceRecognitionManager",
-            "StartWiredAccessoryManager", "StartMediaSessionService", "StartMediaRouterService",
-            "StartMediaCommunicationService", "StartMediaProjectionManager", "StartAdbService",
+            "StartWiredAccessoryManager", "StartAdbService",
             "StartNetworkTimeUpdateService", "StartStatsPullAtomService");
     private static final Set<String> OBSERVED = new HashSet<>();
     private static boolean begun;

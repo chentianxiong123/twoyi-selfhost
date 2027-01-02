@@ -7,12 +7,13 @@ import android.os.Parcel;
 import android.os.RemoteException;
 import java.lang.reflect.Field;
 
-/** Disabled UI sound effects; no playback, volume, routing or device backend. */
+/** Unavailable output state and UI observers; no playback, routing or device backend. */
 final class AudioStatus extends Binder {
     private static final String DESCRIPTOR = "android.media.IAudioService";
     private static boolean published;
     private final int navigation, home, load, play, playVolume, unload;
     private boolean reportedEffect;
+    private final AudioState state = new AudioState();
 
     private static int transaction(String method) throws ReflectiveOperationException {
         Field field = Class.forName("android.media.IAudioService$Stub")
@@ -70,8 +71,9 @@ final class AudioStatus extends Binder {
             }
             return true;
         }
-        // Unknown operations return UNKNOWN_TRANSACTION; do not fabricate
-        // volume, routes, playback success or an audio-device inventory.
+        if (state.onTransact(code, data, reply, flags)) return true;
+        // Unknown operations still return UNKNOWN_TRANSACTION. The state
+        // endpoint has no playback, routing or host audio control operations.
         if (code != navigation && code != home && code != load)
             return super.onTransact(code, data, reply, flags);
         data.enforceInterface(DESCRIPTOR);

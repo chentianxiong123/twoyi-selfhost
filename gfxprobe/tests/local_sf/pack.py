@@ -192,7 +192,7 @@ for path, original in list(files.items()):
         raise SystemExit('incorrect guest transport dependency order: ' + path)
     files[path] = patched
 # Keep the system and vendor namespace variants distinct, including VNDK.
-seen = {path for path in files.values() if path.suffix in ('.apk', '.jar', '.kl', '.kcm', '.gz', '.json') or path.name == 'LICENSE.wayondroid'}
+seen = {path for path in files.values() if path.suffix in ('.apk', '.jar', '.kl', '.kcm', '.gz', '.json', '.xml') or path.name == 'LICENSE.wayondroid'}
 while pending := set(files.values()) - seen:
     for src in pending:
         seen.add(src)
@@ -302,18 +302,18 @@ if sketch:
         if sep and (key.startswith(b'ro.build.version.') or key in (b'ro.build.id', b'ro.build.type', b'ro.build.tags')) and len(value) < 92:
             values[key] = value
 if system:
-    values.update({b'ro.property_service.version': b'2', b'ro.twoyi.ui_profile': b'core', b'debug.sf.nobootanimation': b'1',
+    values.update({b'ro.property_service.version': b'2', b'debug.sf.nobootanimation': b'1',
                    b'ro.container.storage': b'plain-user0-v1', b'ro.container.startup': b'app-data-v1',
                    b'ro.container.credentials': b'none-user0-v1',
+                   b'ro.lockscreen.disable.default': b'true',
                    b'ro.container.notifications': b'visual-user0-v1',
                    b'persist.sys.timezone': b'UTC', b'dalvik.vm.heapsize': b'256m',
                    b'dalvik.vm.jdwp-provider': b'none', b'qemu.hw.mainkeys': b'0'})
-    # Keep the image's no-suspend profile. Do not import its EGL/Vulkan/HWC selectors.
+    # Keep the legacy hardware selector for remaining native HAL dependencies.
+    # Public SystemUI/services do not consume the sample's UI/display switches.
     for line in (ROOT / 'system/build.prop').read_bytes().splitlines():
         key, sep, value = line.partition(b'=')
-        # The remaining sample SystemUI still reads this compatibility bit.
-        # Public service families no longer read it; keep it until SystemUI is replaced.
-        if sep and (key in (b'ro.hardware', b'ro.twoyi.bringup_minimal') or key.startswith(b'ro.twoyi.display.')):
+        if sep and key == b'ro.hardware':
             values[key] = value
     # PackageManager requires all Android 13 compilation reasons, even in
     # this slice without a background dexopt service. Keep installs profiled.
@@ -337,18 +337,12 @@ with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=2) as z:
     if system:
         z.writestr('data/serverclasspath', b'SYSTEMSERVERCLASSPATH=' + b':'.join(server))
         z.writestr('data/standalone', b'STANDALONE_SYSTEMSERVER_JARS=' + b':'.join(standalone))
-        # The image's minimal profile omits MediaSessionService. Use the
-        # platform's DeviceConfig switch so its optional background monitor
-        # does not register against an absent service at phase 550.
-        # The slice also lacks ContactsProvider. Disable its optional indexer
-        # through AppSearch DeviceConfig, not a modified service implementation.
+        # MediaSessionService now runs normally. The slice still lacks
+        # ContactsProvider: disable only its optional AppSearch indexer.
         z.writestr('data/system/users/0/settings_config.xml',
                    '<?xml version="1.0" encoding="utf-8"?>\n'
                    '<settings version="212"><setting id="1" '
-                   'name="activity_manager/bg_media_session_monitor_enabled" '
-                   'value="false" package="android" defaultValue="false" '
-                   'defaultSysSet="true" />'
-                   '<setting id="2" name="appsearch/contacts_indexer_enabled" value="false" '
+                   'name="appsearch/contacts_indexer_enabled" value="false" '
                    'package="android" defaultValue="false" defaultSysSet="true" /></settings>\n')
     for name, path in sorted(files.items()):
         if system and '/etc/vintf/' in name and name.endswith('.xml'):
