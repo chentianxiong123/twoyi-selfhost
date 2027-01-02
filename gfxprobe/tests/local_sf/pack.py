@@ -80,10 +80,15 @@ def include(name):
     return True
 
 
+if system:
+    import framework33
+    framework = framework33.prepare()
+
 if sketch:
     files['data/sketch.apk'] = OUT / 'local/sketch.apk'
     LIBS += ['apex/com.android.art/lib64/', 'apex/com.android.os.statsd/lib64/', 'apex/com.android.tethering/lib64/']
-    for line in (ROOT / 'system/etc/public.libraries.txt').read_text().splitlines():
+    libraries = (framework if system else ROOT) / 'system/etc/public.libraries.txt'
+    for line in libraries.read_text().splitlines():
         words = line.partition('#')[0].split()
         if words and 'nopreload' not in words and '32' not in words:
             SEEDS.append('system/lib64/' + words[0])
@@ -101,11 +106,11 @@ if activity:
 
 if system:
     import runtime33
-    import framework33
     runtime = runtime33.prepare()
     files.update({path: runtime / name for path, name in runtime33.PATHS.items()})
-    framework = framework33.prepare()
     files.update({path: framework / path for path in framework33.PATHS})
+    files['system/etc/permissions/android.software.input_methods.xml'] = (
+        APP / 'tests/local_sf/profile/input-methods.xml')
     import services33
     files[services33.PATH] = services33.prepare()
     import connectivity33
@@ -290,7 +295,9 @@ if sketch:
             apk, = (ROOT / f'apex/com.android.{module}').glob(f'*/{pkg}@*/{pkg}.apk')
             data.append(str(apk.relative_to(ROOT)))
         for folder in ('permissions', 'sysconfig', 'compatconfig'):
-            data += [str(f.relative_to(ROOT)) for f in (ROOT / 'system/etc' / folder).glob('*.xml')]
+            data += [str(f.relative_to(ROOT)) for f in (ROOT / 'system/etc' / folder).glob('*.xml')
+                     # The overridden Contacts, Calendar and DocumentsUI packages are absent.
+                     if f.name != 'twoyi-boot-receivers.xml']
         # PMS also needs the files behind the image's declared Java libraries.
         # In particular target-28 ModuleMetadata acquires android.test.base
         # through the framework's backwards-compatibility policy.
@@ -318,7 +325,8 @@ if sketch:
                    b'ro.product.cpu.abi': b'arm64-v8a', b'ro.dalvik.vm.native.bridge': b'0',
                    b'ro.zygote': b'zygote64',
                    b'dalvik.vm.usejit': b'false', b'dalvik.vm.heapsize': b'96m'})
-    for line in (ROOT / 'system/build.prop').read_bytes().splitlines():
+    build_prop = framework / framework33.BUILD_PROP if system else ROOT / 'system/build.prop'
+    for line in build_prop.read_bytes().splitlines():
         key, sep, value = line.partition(b'=')
         if sep and (key.startswith(b'ro.build.version.') or key in (b'ro.build.id', b'ro.build.type', b'ro.build.tags')) and len(value) < 92:
             values[key] = value
@@ -330,12 +338,9 @@ if system:
                    b'ro.container.notifications': b'visual-user0-v1',
                    b'persist.sys.timezone': b'UTC', b'dalvik.vm.heapsize': b'256m',
                    b'dalvik.vm.jdwp-provider': b'none', b'qemu.hw.mainkeys': b'0'})
-    # Keep the legacy hardware selector for remaining native HAL dependencies.
-    # Public SystemUI/services do not consume the sample's UI/display switches.
-    for line in (ROOT / 'system/build.prop').read_bytes().splitlines():
-        key, sep, value = line.partition(b'=')
-        if sep and key == b'ro.hardware':
-            values[key] = value
+    # Preserve the selector for the remaining compatibility HALs until they
+    # are replaced. Platform version properties come from the public GSI.
+    values[b'ro.hardware'] = b'twoyi'
     # PackageManager requires all Android 13 compilation reasons, even in
     # this slice without a background dexopt service. Keep installs profiled.
     for reason in (b'first-boot boot-after-ota post-boot install-fast install-bulk '

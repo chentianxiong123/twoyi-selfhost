@@ -1,5 +1,7 @@
 # 交接提示词：请接管「自研现代 Android 沙箱 / Agent 原生 OS」技术主导
 
+> **2027-01-02 最新：** [公开原生库与构建属性](2027-01-02-m5-public-platform-abi.md)。样本负载173→47：23库、2 HAL服务、8 APK、14配置；样本属性读取和混合JAR均已清零，目录发现仍依赖样本。真机49.8秒通过桌面/浏览器/计算器/最近任务，339帧/70输入/23PID；681项展开摘要核对，正常b保留。仅传9,421,424B尾部，无APK安装、无su。系统out/public-platform/system.zip（879712e6…a5d），宿主沿用public-equivalent。下一步优先收口图形HAL与配置。
+
 > **2027-01-02 最新：** [五个混合 JAR 改用完整公开底包](2027-01-02-m5-public-java-base.md)。默认生成链不再读取两仪 JAR；剩余样本负载173项，另有 build.prop 和目录元数据。一次真机桌面/浏览器/计算器/最近任务验证通过：347帧、78条输入、23个PID回收，557项展开摘要一致。未重装APK，只上传9,018,410B尾部；正常b不变。系统 out/public-java/system.zip（747dce8c…d4ed），宿主沿用 public-equivalent。下一步成组替换配置与原生闭包。
 
 > **2027-01-02 最新（优先于下方历史快照）：** [批量公开输入与旧演示清理](2027-01-02-m5-public-equivalents.md)。新增242项固定公开来源，剩余样本负载由415降至173，另有5个混合JAR，共178个相关路径；仍读样本build.prop，不宣称独立。剩余输入已用路径/SHA清单约束，禁止隐式增长。宿主已去掉旧演示ZIP和旧Binder/DNS恢复，130MB降至3.1MB。手机仅一次覆盖安装、4,665,292B系统尾部上传；browser_ui --rounds 1通过336帧/71输入/23PID回收，正常b数据不变、UID零进程。当前宿主out/public-equivalent/host/container.apk，系统out/public-equivalent/system.zip（053cd16e…faad）；仅本包/data、无su。下一主攻5个混合JAR改公开底包，再处理剩余原生/HAL/配置；不复测已通长链、不编译AOSP。

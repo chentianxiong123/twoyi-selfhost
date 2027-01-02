@@ -38,15 +38,19 @@ PATHS = {
 # Keep the selected public inputs explicit. Classpath fragments are build-only;
 # native libraries and JARs are staged at their original guest paths.
 CLASSPATHS = {}
-for manifest in ('qpr3-classpath.sha256', 'qpr3-native.sha256', 'qpr3-equivalent.sha256'):
+for manifest in ('qpr3-classpath.sha256', 'qpr3-native.sha256', 'qpr3-equivalent.sha256',
+                 'qpr3-platform-abi.sha256'):
     for line in Path(__file__).with_name(manifest).read_text().splitlines():
         sha, path, source = line.split()
         inputs = CLASSPATHS if path.endswith('.pb') else PATHS
         if path in inputs:
             raise RuntimeError('Duplicate public input: ' + path)
         inputs[path] = (source, sha)
-INPUTS = {**PATHS, **CLASSPATHS, 'system/framework/services.jar': ('/system/framework/services.jar',
-    '7ee51cbb15b9b3587133f12f53b73247f98aa551547f9943ff3ee496513ef8ef')}
+BUILD_PROP = 'system/build.prop'
+INPUTS = {**PATHS, **CLASSPATHS,
+          BUILD_PROP: ('/system/build.prop', '83d797f024e0b68d8cb782626a325694c4b16409666ac973e1c68feb00c46d3b'),
+          'system/framework/services.jar': ('/system/framework/services.jar',
+              '7ee51cbb15b9b3587133f12f53b73247f98aa551547f9943ff3ee496513ef8ef')}
 
 
 def prepare():
