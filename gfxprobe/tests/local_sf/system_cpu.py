@@ -19,14 +19,16 @@ parser.add_argument('--archive', type=Path, default=OUT / 'local-system.zip',
                     help='system ZIP to execute (default: out/local-system.zip)')
 
 
-def command(root, fd, af, hf, gf):
-    # The four guest ends are allocated first. dash only handles single-digit FDs.
+def command(root, fd, af, hf, gf, hwfd):
+    # dash closes the four legacy channels with single-digit redirections.
+    # The new registry channel can be higher; its unused inherited copies live
+    # only inside this disposable diagnostic namespace and are torn down with it.
     if max(fd, af, hf, gf) > 9:
         raise SystemExit('Run without extra inherited file descriptors')
     args = ['bwrap', '--unshare-all', '--uid', '0', '--gid', '0', '--die-with-parent', '--new-session',
             '--clearenv', '--ro-bind', '/usr/bin/qemu-aarch64-static', '/qemu', '--proc', '/proc', '--dev', '/dev',
             '--ro-bind', root/'prop', '/dev/socket/property_service', '--ro-bind', root/'log', '/dev/socket/logdw',
-            '--ro-bind', root/'dev/__properties__', '/dev/__properties__', '--dir', '/dev/vbinder', '--dir', '/dev/hwbinder',
+            '--ro-bind', root/'dev/__properties__', '/dev/__properties__', '--dir', '/dev/container-binder',
             '--tmpfs', '/tmp', '--dir', '/sys', '--bind', root/'data', '/data', '--chdir', '/']
     for path in ['/bin/dash', '/lib/x86_64-linux-gnu/libc.so.6', '/lib64/ld-linux-x86-64.so.2']:
         args += ['--ro-bind', path, path]
@@ -37,7 +39,8 @@ def command(root, fd, af, hf, gf):
            'ANDROID_I18N_ROOT=/apex/com.android.i18n', 'ANDROID_ART_ROOT=/apex/com.android.art',
            'ANDROID_TZDATA_ROOT=/apex/com.android.tzdata', 'ANDROID_SYSTEM_EXT_ROOT=/system_ext',
            'ANDROID_CONSCRYPT_ROOT=/apex/com.android.conscrypt', 'ART_APEX_DATA=/data/misc/apexdata/com.android.art',
-           'ANDROID_STORAGE=/storage', 'EXTERNAL_STORAGE=/sdcard', 'TZ=UTC', 'TMPDIR=/data']
+           'ANDROID_STORAGE=/storage', 'EXTERNAL_STORAGE=/sdcard', 'TZ=UTC', 'TMPDIR=/data',
+           'AC_BINDER_NATIVE=1']
     env += [(root/'data'/f).read_text() for f in ['bootclasspath', 'serverclasspath', 'standalone']]
     env.append('CLASSPATH=/data/bootstrap.jar:' + env[-2].removeprefix('SYSTEMSERVERCLASSPATH='))
     for item in env:
@@ -46,20 +49,23 @@ def command(root, fd, af, hf, gf):
     return args + ['--', '/bin/dash', '-ec', f'''
 AC_REGISTRY_FD={fd} /qemu -cpu cortex-a76 /system/bin/servicemanager {af}>&- {hf}>&- {gf}>&- >&2 &
 exec {fd}>&-
-/qemu -cpu cortex-a76 /system/bin/hwservicemanager {af}>&- {hf}>&- {gf}>&- >&2 &
+AC_HWREGISTRY_FD={hwfd} /qemu -cpu cortex-a76 /system/bin/container-hwregistry {af}>&- {hf}>&- {gf}>&- >&2 &
 read ready
 AC_ALLOCATOR_FD={af} /qemu -cpu cortex-a76 /vendor/bin/hw/android.hardware.graphics.allocator@2.0-service {hf}>&- {gf}>&- >&2 &
+alloc=$!
 exec {af}>&-
 AC_COMPOSER_FD={hf} /qemu -cpu cortex-a76 /vendor/bin/hw/android.hardware.graphics.composer@2.1-service {gf}>&- >&2 &
+composer=$!
 exec {hf}>&-
 /qemu -cpu cortex-a76 /vendor/bin/hw/android.hardware.configstore@1.1-service {gf}>&- >&2 &
+configstore=$!
 AC_RENDER_FD={gf} /qemu -cpu cortex-a76 /system/bin/surfaceflinger >&2 &
 sf=$!
 exec {gf}>&-
 /qemu -cpu cortex-a76 /system/bin/servicemanager --observe >&2 &
 /qemu -cpu cortex-a76 /system/bin/app_process64 -Xint -Xuseprofiledjit:false -Xnoimage-dex2oat -Xms8m -Xmx256m /system/bin io.androidcontainer.server.Bootstrap >&2 &
 pid=$!
-echo "$sf $pid"
+echo "$sf $pid $alloc $composer $configstore"
 wait "$pid"
 ''']
 
@@ -82,8 +88,8 @@ def run(root, window=False, archive_path=OUT / 'local-system.zip'):
     os.close(directory)
     if not base.value:
         raise SystemExit('Cannot map guest properties')
-    channels = [socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET) for _ in range(4)]
-    registry, allocator, composer, render = [host for guest, host in channels]
+    channels = [socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET) for _ in range(5)]
+    registry, allocator, composer, render, hwregistry = [host for guest, host in channels]
     fds = [guest.fileno() for guest, host in channels]
     mask = ctypes.c_uint(0)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as prop, socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as log, LOG.open('wb', buffering=0) as output:
@@ -125,8 +131,9 @@ def run(root, window=False, archive_path=OUT / 'local-system.zip'):
                     line = proc.stdout.readline()
                     if not line:
                         break
-                    sf, pid = map(int, line.split())
+                    sf, pid, alloc, composer_pid, configstore = map(int, line.split())
                     registry.send(struct.pack('iii', sf, pid, pid))
+                    hwregistry.send(struct.pack('iiii', alloc, composer_pid, configstore, pid))
                     readers.remove(proc.stdout)
                 if time.monotonic() >= check_at:
                     check_at = time.monotonic() + .5

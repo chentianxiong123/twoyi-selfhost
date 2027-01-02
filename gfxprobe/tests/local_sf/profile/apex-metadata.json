@@ -1,0 +1,481 @@
+{
+  "llndk": [
+    "libEGL.so",
+    "libGLESv1_CM.so",
+    "libGLESv2.so",
+    "libGLESv3.so",
+    "libRS.so",
+    "libandroid_net.so",
+    "libbinder_ndk.so",
+    "libc.so",
+    "libcgrouprc.so",
+    "libclang_rt.asan-aarch64-android.so",
+    "libclang_rt.hwasan-aarch64-android.so",
+    "libdl.so",
+    "libft2.so",
+    "liblog.so",
+    "libm.so",
+    "libmediandk.so",
+    "libnativewindow.so",
+    "libneuralnetworks.so",
+    "libselinux.so",
+    "libsync.so",
+    "libvndksupport.so",
+    "libvulkan.so"
+  ],
+  "modules": {
+    "com.android.adbd": {
+      "bundle": "/system/apex/com.android.adbd.capex",
+      "jni": [],
+      "manifest_sha256": "3a05eafc4c50dc9518a195cc576b0291482cd29a4a05841ef4c5a2aa4a8a382b",
+      "provides": [
+        "libadb_pairing_auth.so",
+        "libadb_pairing_connection.so",
+        "libadb_pairing_server.so",
+        "libadbconnection_client.so"
+      ],
+      "requires": [
+        "libadbd_auth.so",
+        "libadbd_fs.so",
+        "libc.so",
+        "libdl.so",
+        "liblog.so",
+        "libm.so",
+        "libselinux.so"
+      ],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": "330400000"
+    },
+    "com.android.adservices": {
+      "bundle": "/system/apex/com.android.adservices.capex",
+      "jni": [],
+      "manifest_sha256": "eae31092e66eeed13cd266f68ddec568ed3524502342f437c7e41ef9460ac919",
+      "provides": [],
+      "requires": [],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.apex.cts.shim": {
+      "bundle": "/system/apex/com.android.apex.cts.shim.apex",
+      "jni": [],
+      "manifest_sha256": "8e5a4c86e680e0e96fc848f05b76e2422da1ac0ab9702167bfe1b4a0f34554b3",
+      "provides": [],
+      "requires": [],
+      "source": "qpr3",
+      "version": 1,
+      "version_name": ""
+    },
+    "com.android.appsearch": {
+      "bundle": "/system/apex/com.android.appsearch.apex",
+      "jni": [
+        "libicing.so"
+      ],
+      "manifest_sha256": "61e1447c7b7771ef0c99a4d9ae58d2c1bc4e521acf332bda2b50c766c12a83b9",
+      "provides": [],
+      "requires": [
+        "libc.so",
+        "libdl.so",
+        "libicu.so",
+        "liblog.so",
+        "libm.so",
+        "libz.so"
+      ],
+      "source": "sdk33",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.art": {
+      "bundle": "/system/apex/com.android.art.capex",
+      "jni": [],
+      "manifest_sha256": "9cd375645a13af45c1a24e445cde9c5c0f4c8cdab028f6c04b4fda976cd08114",
+      "provides": [
+        "libjdwp.so",
+        "libandroidio.so",
+        "libdexfile.so",
+        "libnativebridge.so",
+        "libnativehelper.so",
+        "libnativeloader.so",
+        "libsigchain.so"
+      ],
+      "requires": [
+        "libicu_jni.so",
+        "heapprofd_client_api.so",
+        "libadbconnection_client.so",
+        "libartpalette-system.so",
+        "libbinder_ndk.so",
+        "libc.so",
+        "libdl.so",
+        "libdl_android.so",
+        "libicu.so",
+        "liblog.so",
+        "libm.so",
+        "libstatssocket.so",
+        "libz.so"
+      ],
+      "source": "sdk33",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.btservices": {
+      "bundle": "/system/apex/com.android.btservices.apex",
+      "jni": [
+        "libbluetooth_jni.so"
+      ],
+      "manifest_sha256": "55a7bdadd769e9217b19dc6677baa943397be96e27edf3143a783f6a7da488d6",
+      "provides": [],
+      "requires": [
+        "libaaudio.so",
+        "libbinder_ndk.so",
+        "libc.so",
+        "libcgrouprc.so",
+        "libdl.so",
+        "liblog.so",
+        "libm.so",
+        "libnativehelper.so",
+        "libstatssocket.so",
+        "libvndksupport.so",
+        "libz.so"
+      ],
+      "source": "qpr3",
+      "version": 339990000,
+      "version_name": ""
+    },
+    "com.android.cellbroadcast": {
+      "bundle": "/system/apex/com.android.cellbroadcast.capex",
+      "jni": [],
+      "manifest_sha256": "bc92f26517137719b847980c205c1a864903a6eb08b7da500772b5f96e1da59c",
+      "provides": [],
+      "requires": [],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.conscrypt": {
+      "bundle": "/system/apex/com.android.conscrypt.capex",
+      "jni": [
+        "libjavacrypto.so"
+      ],
+      "manifest_sha256": "4957e3b555bd88840fb63aac57a3120fefceaa8ba583dc21c6bba486de41156c",
+      "provides": [],
+      "requires": [
+        "libandroidio.so",
+        "libc.so",
+        "libdl.so",
+        "liblog.so",
+        "libm.so"
+      ],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.extservices": {
+      "bundle": "/system/apex/com.android.extservices.capex",
+      "jni": [],
+      "manifest_sha256": "588a66fd38bfc6047d2bdc461fdfd50e13bf922f25682fbf03593671e90d16e7",
+      "provides": [],
+      "requires": [],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.i18n": {
+      "bundle": "/system/apex/com.android.i18n.apex",
+      "jni": [],
+      "manifest_sha256": "b3f750cc2e929d6a665f734411052cce2b035780d2e8539fb0df5d7b681cbf58",
+      "provides": [
+        "libicui18n.so",
+        "libicuuc.so",
+        "libicu_jni.so",
+        "libandroidicu.so",
+        "libicu.so"
+      ],
+      "requires": [
+        "libc.so",
+        "libdl.so",
+        "liblog.so",
+        "libm.so",
+        "libnativehelper.so"
+      ],
+      "source": "qpr3",
+      "version": 1,
+      "version_name": ""
+    },
+    "com.android.ipsec": {
+      "bundle": "/system/apex/com.android.ipsec.capex",
+      "jni": [],
+      "manifest_sha256": "eface666c6a33ed87b7ed6928ecab77fa3e3986fae99aad9d1c4e0e0f35fb6e5",
+      "provides": [],
+      "requires": [],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.media": {
+      "bundle": "/system/apex/com.android.media.capex",
+      "jni": [],
+      "manifest_sha256": "9dedf6a59c9326507ccabc4ff3fd885c0b1bc45aaf591cd88d53f2266e666955",
+      "provides": [],
+      "requires": [
+        "libandroid.so",
+        "libbinder_ndk.so",
+        "libmediandk.so",
+        ":sphal",
+        "libandroid.so",
+        "libbinder_ndk.so",
+        "libc.so",
+        "libcgrouprc.so",
+        "libdl.so",
+        "liblog.so",
+        "libm.so",
+        "libmediametrics.so",
+        "libmediandk.so",
+        "libnativewindow.so",
+        "libstatssocket.so",
+        "libvndksupport.so"
+      ],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.media.swcodec": {
+      "bundle": "/system/apex/com.android.media.swcodec.capex",
+      "jni": [],
+      "manifest_sha256": "e7c85c887389a85075afe45e014b6497033d5b4105678c4af7e36acea7763828",
+      "provides": [],
+      "requires": [
+        ":sphal",
+        "libEGL.so",
+        "libbinder_ndk.so",
+        "libc.so",
+        "libdl.so",
+        "liblog.so",
+        "libm.so",
+        "libnativewindow.so",
+        "libsync.so",
+        "libvndksupport.so"
+      ],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.mediaprovider": {
+      "bundle": "/system/apex/com.android.mediaprovider.capex",
+      "jni": [],
+      "manifest_sha256": "74a283e077a20983edb2a74991525dd1473864788e4f7015a1bf8a43144ac6d9",
+      "provides": [],
+      "requires": [],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.neuralnetworks": {
+      "bundle": "/system/apex/com.android.neuralnetworks.capex",
+      "jni": [],
+      "manifest_sha256": "286b69da9921af3b622099a2fd1119943e902ea57bb0be4b2a58242b2b9e8d4b",
+      "provides": [
+        "libneuralnetworks.so"
+      ],
+      "requires": [
+        "libbinder_ndk.so",
+        "libc.so",
+        "libcgrouprc.so",
+        "libdl.so",
+        "liblog.so",
+        "libm.so",
+        "libnativewindow.so",
+        "libneuralnetworks_packageinfo.so",
+        "libstatssocket.so",
+        "libvndksupport.so"
+      ],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.ondevicepersonalization": {
+      "bundle": "/system/apex/com.android.ondevicepersonalization.apex",
+      "jni": [],
+      "manifest_sha256": "e9da97ad02736461c27471e8959bc6121303941f82de9f9a17213a8878cb7954",
+      "provides": [],
+      "requires": [],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.os.statsd": {
+      "bundle": "/system/apex/com.android.os.statsd.apex",
+      "jni": [
+        "libstats_jni.so"
+      ],
+      "manifest_sha256": "5b8f0611677b16bc37f1af039b903c0f88627c25808636a32656357614b0c197",
+      "provides": [
+        "libstatspull.so",
+        "libstatssocket.so"
+      ],
+      "requires": [
+        "libbinder_ndk.so",
+        "libc.so",
+        "libdl.so",
+        "libincident.so",
+        "liblog.so",
+        "libm.so"
+      ],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.permission": {
+      "bundle": "/system/apex/com.android.permission.capex",
+      "jni": [],
+      "manifest_sha256": "ae108666730b9f570c5905e83483ed554260fdc62086a01bd88694ec65a28ff7",
+      "provides": [],
+      "requires": [],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.resolv": {
+      "bundle": "/system/apex/com.android.resolv.capex",
+      "jni": [],
+      "manifest_sha256": "2759620273a01e9fea64938dd4368cfb96c53d001b747870e541cb3f9696932f",
+      "provides": [
+        "libnetd_resolv.so"
+      ],
+      "requires": [
+        "libbinder_ndk.so",
+        "libc.so",
+        "libdl.so",
+        "liblog.so",
+        "libm.so",
+        "libstatssocket.so"
+      ],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.runtime": {
+      "bundle": "/system/apex/com.android.runtime.apex",
+      "jni": [],
+      "manifest_sha256": "5cd36c6ec4280cbc51b9b6dec4841bd10e5c76266c28fed2e9b9ad3a0432e7f8",
+      "provides": [],
+      "requires": [
+        "libdexfile.so",
+        "liblog.so"
+      ],
+      "source": "sdk33",
+      "version": 1,
+      "version_name": ""
+    },
+    "com.android.scheduling": {
+      "bundle": "/system/apex/com.android.scheduling.apex",
+      "jni": [],
+      "manifest_sha256": "4b0f4f8f29e1ce764833f95a12dd6876e3a3f507873d08c9ce5ec9b392dbf907",
+      "provides": [],
+      "requires": [],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.sdkext": {
+      "bundle": "/system/apex/com.android.sdkext.apex",
+      "jni": [],
+      "manifest_sha256": "66a71c2a7864d0f4031ef271155fcdd6572d4f2d93f532b2a28817e307b27a73",
+      "provides": [],
+      "requires": [
+        "libc.so",
+        "libdl.so",
+        "liblog.so",
+        "libm.so"
+      ],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.tethering": {
+      "bundle": "/system/apex/com.android.tethering.capex",
+      "jni": [
+        "libframework-connectivity-jni.so",
+        "libframework-connectivity-tiramisu-jni.so",
+        "libandroid_net_connectivity_com_android_net_module_util_jni.so",
+        "libservice-connectivity.so"
+      ],
+      "manifest_sha256": "757b6c3503c4c8ea9996d26d788f1b71ee865bf68122586f1fdbfa5d4bf6e31e",
+      "provides": [
+        "libnetd_updatable.so"
+      ],
+      "requires": [
+        "libandroid.so",
+        "libc.so",
+        "libdl.so",
+        "liblog.so",
+        "libm.so",
+        "libnativehelper.so"
+      ],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.tzdata": {
+      "bundle": "/system/apex/com.android.tzdata.apex",
+      "jni": [],
+      "manifest_sha256": "d74cf145878d8d6f1a1d92a053c392bae468f80c21cfdccc2f0e49811bf81670",
+      "provides": [],
+      "requires": [],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.uwb": {
+      "bundle": "/system/apex/com.android.uwb.capex",
+      "jni": [
+        "libuwb_uci_jni_rust.so"
+      ],
+      "manifest_sha256": "df37ade64b5f27ba85cb35c8d6d11feb7485b3b40a2da57bb3effc931ddd57b6",
+      "provides": [],
+      "requires": [
+        "libbinder_ndk.so",
+        "libc.so",
+        "libdl.so",
+        "liblog.so",
+        "libm.so",
+        "libvndksupport.so"
+      ],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    },
+    "com.android.vndk.v33": {
+      "bundle": "/system/apex/com.android.vndk.current.apex",
+      "jni": [],
+      "manifest_sha256": "3eb7d22fed25268f2f6b458b01140118d0bc9225630da0b4108170e002eca86b",
+      "provides": [],
+      "requires": [],
+      "source": "sdk33",
+      "version": 1,
+      "version_name": ""
+    },
+    "com.android.wifi": {
+      "bundle": "/system/apex/com.android.wifi.capex",
+      "jni": [],
+      "manifest_sha256": "69f2b3fbccb251da9039304f07e2a5e68824bde338ee093209a98a1de737c5f0",
+      "provides": [],
+      "requires": [],
+      "source": "qpr3",
+      "version": 330400000,
+      "version_name": ""
+    }
+  },
+  "sources": {
+    "qpr3": {
+      "archive": "aosp_arm64-exp-TQ3A.230805.001.A3-10454027-66e107ed.zip",
+      "archive_sha256": "66e107edaf84b74ba1572be9a4216bf7ae45b3b7f0b516ba2b7aa365ba763905",
+      "image_sha256": "9598540f142962bbd0ce3ea623b60b5dfdd842ebcc2523fd93c95d7ed1e42ca6"
+    },
+    "sdk33": {
+      "archive": "arm64-v8a-33_r02.zip",
+      "archive_sha256": "55ba9a20d473dd5351c77342016956342c40375f3e073b65a43dc9db13ccc5c6",
+      "image_sha256": "cea78da8aafa4ef03c4fd993c0b1df2592286f7e5752e66a4aead7e439457217"
+    }
+  }
+}

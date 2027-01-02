@@ -4,9 +4,9 @@
 # and HWC modules at runtime; they do not contain a vendor graphics backend.
 set -euo pipefail
 
-ROOT=$(realpath "${1:?pass the extracted Android 13 root}")
 APP=$(cd "$(dirname "$0")/.." && pwd)
 OUT="$APP/out/public-hals"
+ROOT="$OUT/link-root"
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/android-container
 COMMIT=91fa300c9e17925cd9e6a422f2590eb475d695a0
 SRC="$CACHE/hardware-interfaces-$COMMIT"
@@ -26,6 +26,35 @@ fi
 test "$(git -C "$SRC" rev-parse HEAD)" = "$COMMIT"
 python3 "$APP/tests/fetch_vndk.py"
 mkdir -p "$OUT"
+# Use the same pinned public native inputs selected by the system packer.
+# No reference-image directory participates in linking these wrappers.
+python3 - "$APP" "$ROOT" <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(sys.argv[1]) / 'tests/local_sf'))
+sys.path.insert(0, str(Path(sys.argv[1]) / 'binder'))
+import framework33
+import runtime33
+import vndk
+root = Path(sys.argv[2])
+framework, runtime = framework33.prepare(), runtime33.prepare()
+files = {path: framework / path for path in framework33.PATHS}
+files.update({path: runtime / source for path, source in runtime33.PATHS.items()})
+# Link against the pinned public ABI, before the packer's driver-import
+# adaptation (which adds project symbols resolved by libcontainer_binder).
+files.update({
+    'apex/com.android.vndk.v33/lib64/' + Path(name).name: vndk.fetch(name)
+    for name in vndk.INPUTS if name.endswith('.so')
+})
+for name, source in files.items():
+    if not name.endswith('.so'):
+        continue
+    target = root / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink():
+        target.unlink()
+    target.symlink_to(source)
+PY
 
 inc=(
     -isystem "$SRC/graphics/allocator/2.0/utils/hal/include"

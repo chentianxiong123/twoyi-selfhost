@@ -2,7 +2,8 @@
 
 > 本文是替换前 `842a685` 的盘点快照。后续已批量切换 242 个公开输入并移除宿主
 > 内嵌旧演示，随后移除 5 个混合 JAR、样本属性读取及 126 项直接依赖。当前为
-> **6 个样本负载输入**（4 个图形 HAL 文件及 2 个配置），已退出样本 APK、JAR、属性和默认目录遍历。见[当前替换结果](2027-01-02-m5-public-guest-profile.md)。
+> **0 个默认系统样本负载输入**，已退出样本 APK、JAR、属性、默认目录遍历与两个生成配置。
+> [当前替换与真机结果](2027-01-02-m5-generated-profile.md)。部分原生模块的构建链接目录仍待迁移，不能混同为整个构建链零依赖。
 
 基准代码 `842a685`。本轮只盘点，不更换组件、不构建、不安装、不连接手机。
 
@@ -20,9 +21,10 @@ allocator 2.0 service/impl、composer 2.1 service、mapper 2.0 impl-2.1。当前
 `gralloc.default.so` / `hwcomposer.default.so`，因此这次替换的是协议外壳来源，
 不是把图形后端换成别人的实现。
 
-四个公开入口已在 Debian CPU/QEMU 和手机浏览器桌面回归中验证。候选 ZIP 与证据见
-`docs/2027-01-02-m5-public-guest-profile.md`；两项配置尚未替换，不能把项目称为
-完全脱离样本根目录。
+随后两个配置也改为根据公开 metadata 和已选负载生成，`pack.py --system` 不再
+读取样本根目录；ART 与手机浏览器/桌面通过。当前系统
+`out/public-profile/independent-system.zip`。详见[最新状态与边界](2027-01-02-m5-generated-profile.md)。
+上段“只剩两个配置”及下文均为历史盘点；部分原生构建链接输入仍待迁移。
 
 ## 盘点对象与方法
 

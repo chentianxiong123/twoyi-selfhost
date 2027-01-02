@@ -17,7 +17,7 @@ from run_hidl import property_area
 from runtime33 import digest
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('root', type=Path)
+parser.add_argument('root', type=Path, nargs='?', help='reference root for legacy non-system slices only')
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument('--sketch', action='store_true')
 mode.add_argument('--activity', action='store_true')
@@ -25,7 +25,7 @@ mode.add_argument('--system', action='store_true')
 parser.add_argument('--core-boot-image', action='store_true',
                     help='candidate only: use the matching public SDK core image, keeping -Xint')
 parser.add_argument('--public-hals', action='store_true',
-                    help='build and use public AOSP graphics HIDL passthrough wrappers')
+                    help='public graphics HIDL wrappers (now the default for --system)')
 parser.add_argument('--output', type=Path, help='write a separate candidate archive')
 args = parser.parse_args()
 if args.core_boot_image and not args.system:
@@ -35,11 +35,13 @@ if args.core_boot_image and args.output is None:
 system = args.system
 activity = system or args.activity
 sketch = activity or args.sketch
-ROOT = args.root.resolve(strict=True)
+if not system and args.root is None:
+    parser.error('legacy non-system slices require a root')
+ROOT = None if system else args.root.resolve(strict=True)
 if args.public_hals and not system:
     parser.error('--public-hals requires --system')
-if args.public_hals:
-    subprocess.run([APP / 'tests/build_public_hals.sh', ROOT], check=True)
+if system:
+    subprocess.run([APP / 'tests/build_public_hals.sh'], check=True)
 PUBLIC_HALS = APP / 'out/public-hals'
 required_hals = {
     'vendor/bin/hw/android.hardware.graphics.allocator@2.0-service':
@@ -51,14 +53,8 @@ required_hals = {
     'vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl-2.1.so':
         PUBLIC_HALS / 'android.hardware.graphics.mapper@2.0-impl-2.1.so',
 }
-if args.public_hals and any(not path.is_file() for path in required_hals.values()):
+if system and any(not path.is_file() for path in required_hals.values()):
     raise SystemExit('public HAL build did not produce all four entry points')
-# Make the unfinished migration explicit. New ELF discovery must not silently
-# add another reference-image payload to the default system.
-REFERENCE_INPUTS = ({path: sha for sha, path in
-                     (line.split() for line in Path(__file__).with_name(
-                         'reference-inputs.sha256').read_text().splitlines())}
-                    if system else {})
 SEEDS = ['system/bin/' + name for name in ('linker64', 'surfaceflinger')]
 if not system:
     SEEDS.append('system/bin/hwservicemanager')
@@ -82,21 +78,21 @@ files = {'system/bin/servicemanager': OUT / 'sf-registry',
          'vendor/lib64/libc++_shared.so': Path(os.environ.get('ANDROID_NDK_HOME', '/usr/local/android-sdk/ndk/28.2.13676358')) /
              'toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so',
          'data/sf-scene': OUT / 'sf-scene'}
-if args.public_hals:
+if system:
     files.update(required_hals)
 
 
 def include(name):
     if name in files:
         return True
+    if system:
+        return False  # Never discover a new system payload in a sample root.
     resolved = resolve_guest(str(ROOT), '/' + name)
     if not resolved:
         return False
     src = ROOT / resolved[0].lstrip('/')
     if not src.is_file() or not src.resolve().is_relative_to(ROOT):
         return False
-    if system and REFERENCE_INPUTS.get(name) != digest(src):
-        raise SystemExit('unapproved or changed reference input: ' + name)
     files[name] = src
     return True
 
@@ -313,10 +309,14 @@ if sketch:
             raise SystemExit('no public/adapted source selected for ' + path)
         if not include(path):
             raise SystemExit('missing ' + path)
-if not include('linkerconfig/ld.config.txt'):
-    raise SystemExit('missing guest linker configuration')
-for name in ['apex/apex-info-list.xml', 'system/etc/public.libraries.txt']:
-    include(name)
+if system:
+    import generate_guest_profile
+    files.update(generate_guest_profile.prepare(files, OUT / 'public-profile/generated'))
+else:
+    if not include('linkerconfig/ld.config.txt'):
+        raise SystemExit('missing guest linker configuration')
+    for name in ['apex/apex-info-list.xml', 'system/etc/public.libraries.txt']:
+        include(name)
 if not system:
     for part in ('system', 'vendor', 'system_ext', 'product'):
         for path in (ROOT / part / 'etc/vintf').rglob('*.xml'):
@@ -343,9 +343,7 @@ if system:
                    b'ro.container.notifications': b'visual-user0-v1',
                    b'persist.sys.timezone': b'UTC', b'dalvik.vm.heapsize': b'256m',
                    b'dalvik.vm.jdwp-provider': b'none', b'qemu.hw.mainkeys': b'0'})
-    # Preserve the selector for the remaining compatibility HALs until they
-    # are replaced. Platform version properties come from the public GSI.
-    values[b'ro.hardware'] = b'twoyi'
+    values[b'ro.hardware'] = b'container'
     # PackageManager requires all Android 13 compilation reasons, even in
     # this slice without a background dexopt service. Keep installs profiled.
     for reason in (b'first-boot boot-after-ota post-boot install-fast install-bulk '

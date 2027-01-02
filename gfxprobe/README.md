@@ -1,5 +1,7 @@
 # 安卓容器 · 显示（gfxprobe）
 
+**2027-01-02 当前：** [默认系统不再读取两仪样本根目录](../docs/2027-01-02-m5-generated-profile.md)。默认系统样本负载输入已降到0：最后的APEX清单和linker配置由本项目生成，公开图形HAL成为默认选择。无样本root参数的完整打包、ART普通VM/Zygote、一次真机网页/桌面/计算器/最近任务通过（324帧/74输入/23PID回收）。仅上传124,295B尾部，零宿主APK安装，正常b不变。当前系统out/public-profile/independent-system.zip（5ab74d81…20705），宿主沿用public-equivalent；只写本包/data，无su。下一步迁移build_hidl/platform-binder/InputReader等原生构建的样本链接目录；不能宣称全链路已独立。电脑窗口诊断新旧包均在HIDL注册失败，不计通过。
+
 **2027-01-02 当前：** [公开 SurfaceFlinger、libgui、libui 真机接通](../docs/2027-01-02-m5-public-surfaceflinger.md)。图形三项实际替换为公开QPR3，另150个库切公开来源（91字节相同、59仅build-id不同）。一次66.6秒网页/桌面定点运行通过，361帧/70输入/23PID回收；完整打包和315路径摘要检查通过。仅6.7MB尾部更新，零APK安装、正常数据保留。手机系统out/public-native/system.zip（83f83414…d2026）、宿主仍merged-post；未选服务和部分native/HAL仍依赖样本。
 
 **2027-01-02 前轮：** [启动与共享 Java 库统一公开来源](../docs/2027-01-02-m5-public-classpath.md)。35个JAR和29份classpath片段改从固定公开QPR3提取，禁止JAR静默回退参考目录。一次完整打包通过，788个解压条目与上一轮重建完全相同，手机零上传/安装/运行。services.jar未选类和部分native/HAL仍依赖样本；下一步转原生组件。手机仍public-webview系统包、merged-post宿主。

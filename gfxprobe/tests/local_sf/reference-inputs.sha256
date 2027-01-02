@@ -1,6 +1,0 @@
-038a839a477153203dd74ab03058f653a99395d27be5565e7e7ecb93ec225c74  apex/apex-info-list.xml
-c3482462e7f3a29952bb21b4e14d91ba4a33b21765c3fd2550d8a754399ffe81  linkerconfig/ld.config.txt
-cf564e544e719c3e10b7b5e282bcb168c5ec9ca3d197d3139a96a68445ffdb6a  vendor/bin/hw/android.hardware.graphics.allocator@2.0-service
-6b260f07c8f682311a773e1f8feeef403f49d177f558d70b217c16c7aa251f05  vendor/bin/hw/android.hardware.graphics.composer@2.1-service
-1b25a08127be2752ff4121bb94ac6da3df8efaccb09e37a8f6d5044ede0a12ce  vendor/lib64/hw/android.hardware.graphics.allocator@2.0-impl.so
-5386e372bf9be9a2b027d8abbb8cfe136cb2af0a4567dc12e99e79b71f1b1207  vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl-2.1.so

@@ -13,7 +13,7 @@ build.prop 生成构建属性；没有宣称镜像已独立。
   build-id 不同，另 1 项为公开 public.libraries.txt 加自有 JNI 声明。
 - framework33 在打包前选择这些公开来源，不再对这 242 个负载回落至样本。
   它们不是 242 个私有接口，也不代表新增功能；这是实际更换构建输入来源。
-- [reference-inputs.sha256](../gfxprobe/tests/local_sf/reference-inputs.sha256)
+- `reference-inputs.sha256`（该轮历史白名单，后续样本输入清零后已删除）
   明确固定剩余 173 项路径及原始输入摘要。默认系统的 ELF 闭包发现如遇未列入或
   摘要改变的样本文件，立即报错，不能静默扩大依赖。错误摘要负例已验证。
 - pack.py 按实际 ELF magic 发现 DT_NEEDED，避免将新公开清单里的 CA、字体、

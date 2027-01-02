@@ -30,8 +30,6 @@ inode、BufferQueue、Composer FMQ；随后手机 `192.168.31.124:5555` 只更�
 `gfxprobe/out/local/browser-ui-20270102-194827/`。手机当前保留该候选 ZIP，基线 ZIP
 仍在本机可直接回退。
 
-剩余两类输入列在 [reference-inputs.sha256](../gfxprobe/tests/local_sf/reference-inputs.sha256)：
-当前只剩 `apex-info-list.xml` 与 `linkerconfig/ld.config.txt` 两个配置路径。四个图形
-HIDL 入口已由上述公开源码构建物替换；自研 gralloc、HWC 和图形协议保持原路径。
-整套构建仍需把这两个配置改为公开生成/明确自建来源，并继续核对以样本作为链接目录
-的脚本，之后才可称为无样本根目录构建。
+上述为该轮状态。随后[最后两个配置已改为本项目生成](2027-01-02-m5-generated-profile.md)，
+默认系统样本负载输入降为 0，旧白名单删除；真机桌面/浏览器已通过。
+部分原生模块的构建脚本仍接受参考链接目录，尚不能称全部原生构建已脱离样本。
