@@ -1,6 +1,6 @@
 # 交接提示词：请接管「自研现代 Android 沙箱 / Agent 原生 OS」技术主导
 
-> **2027-01-02 最新：** [默认系统不再读取两仪样本根目录](2027-01-02-m5-generated-profile.md)。默认系统样本负载输入已降到0：最后的APEX清单和linker配置由本项目生成，公开图形HAL成为默认选择。无样本root参数的完整打包、ART普通VM/Zygote、一次真机网页/桌面/计算器/最近任务通过（324帧/74输入/23PID回收）。仅上传124,295B尾部，零宿主APK安装，正常b不变。当前系统out/public-profile/independent-system.zip（5ab74d81…20705），宿主沿用public-equivalent；只写本包/data，无su。下一步迁移build_hidl/platform-binder/InputReader等原生构建的样本链接目录；不能宣称全链路已独立。电脑窗口诊断新旧包均在HIDL注册失败，不计通过。
+> **2027-01-02 最新：** [原生构建退出两仪样本目录](2027-01-02-m5-public-native-build.md)。build_hidl、平台Binder、InputReader和公开图形HAL统一使用469项固定公开链接输入；无root参数实际构建通过。19个原生产物与修改前逐字节一致，24个入包原生路径与当前真机好包一致，因此本轮零手机上传/安装/运行。默认系统打包与本轮原生构建均不再需要样本root；尚未做空缓存整链构建。系统仍为out/public-profile/independent-system.zip（5ab74d81…20705），宿主仍public-equivalent。下一步收口完整构建入口并减少不变Java服务的重复构建；通用兼容/音频与电脑窗口诊断缺口仍在。
 
 > **2027-01-02 最新：** [公开系统应用与设备配置](2027-01-02-m5-public-guest-profile.md)。样本负载47→6：allocator服务/实现、composer服务、mapper实现、APEX清单和linker配置。样本APK、JAR、属性及默认目录遍历已清掉。真机48.4秒通过桌面/浏览器/计算器/最近任务，324帧/71输入/23PID，711项展开摘要一致；只传13,259,876B尾部，无APK安装，正常b保留。本轮系统out/public-profile/system.zip（20435743…04ea9），宿主沿用public-equivalent。下一步单组件构建公开图形HIDL入口，保留自研后端，再清掉两个配置和剩余构建引用。
 

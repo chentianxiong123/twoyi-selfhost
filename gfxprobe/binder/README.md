@@ -65,7 +65,7 @@ ASan/UBSan同样通过。旧库在禁止ppoll时失败，新库通过。普通�
 python3 binder/build.py all
 python3 binder/vndk.py
 python3 tests/fetch_vndk.py
-python3 binder/build_platform.py /home/a1/android-container-reference/guest13/erofs_out
+python3 binder/build_platform.py
 python3 binder/test.py
 python3 binder/test.py --hidl
 python3 binder/build.py host --sanitize
@@ -74,6 +74,8 @@ python3 binder/test.py --sanitize --hidl
 ```
 
 缺省从本地参考目录或固定 GitHub raw URL 取输入，也可传 `--source /path/to/tawcroot`。
+平台 Binder 的链接输入固定来自公开 SDK/QPR3 运行库，无需两仪样本 root；
+旧版可选 root 参数已弃用且会被忽略。
 缓存：`~/.cache/android-container/binder/<commit>/`。本机需要 Linux Binder UAPI
 头文件，无需驱动；Android 使用 NDK 28.2、arm64 API 33。ASan/UBSan 排除
 alignment 检查。三进程测试使用真实的 `BINDER_WRITE_READ` 命令，分别检查

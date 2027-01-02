@@ -1,4 +1,4 @@
-"""Build only AOSP Android 13 platform libbinder against the guest's shared ABI."""
+"""Build only AOSP Android 13 platform libbinder against pinned public libraries."""
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import argparse
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / 'out/binder'
@@ -18,6 +19,8 @@ DIGEST = 'c821e65cc51cfe34eab0a16f87ed9754f2539826b3f9cbf3ec0f1aeffa1ca6e7'
 SDK = Path(os.environ.get('ANDROID_HOME', '/usr/local/android-sdk'))
 NDK = Path(os.environ.get('ANDROID_NDK_HOME', SDK / 'ndk/28.2.13676358'))
 INC = CACHE / 'vndk33/arm64/include'
+sys.path.insert(0, str(HERE.parent / 'tests/local_sf'))
+import native_link_inputs
 
 
 def unpack(work, prefixes=('libs/binder/',)):
@@ -137,5 +140,12 @@ def build(root, work):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('legacy_root', nargs='?', help='deprecated; ignored, public link inputs are always used')
+    args = parser.parse_args()
+    if args.legacy_root is not None:
+        print('Ignoring legacy sample root; using pinned public link inputs', file=sys.stderr)
+    root = native_link_inputs.prepare()
+    OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
-        build(Path(sys.argv[1]).resolve(strict=True), Path(tmp))
+        build(root, Path(tmp))

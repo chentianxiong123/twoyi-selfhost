@@ -4,7 +4,7 @@
 
 ## 1. 接手与当前状态
 
-**2027-01-02 当前：** [默认系统不再读取两仪样本根目录](2027-01-02-m5-generated-profile.md)。默认系统样本负载输入已降到0：最后的APEX清单和linker配置由本项目生成，公开图形HAL成为默认选择。无样本root参数的完整打包、ART普通VM/Zygote、一次真机网页/桌面/计算器/最近任务通过（324帧/74输入/23PID回收）。仅上传124,295B尾部，零宿主APK安装，正常b不变。当前系统out/public-profile/independent-system.zip（5ab74d81…20705），宿主沿用public-equivalent；只写本包/data，无su。下一步迁移build_hidl/platform-binder/InputReader等原生构建的样本链接目录；不能宣称全链路已独立。电脑窗口诊断新旧包均在HIDL注册失败，不计通过。
+**2027-01-02 当前：** [原生构建退出两仪样本目录](2027-01-02-m5-public-native-build.md)。build_hidl、平台Binder、InputReader和公开图形HAL统一使用469项固定公开链接输入；无root参数实际构建通过。19个原生产物与修改前逐字节一致，24个入包原生路径与当前真机好包一致，因此本轮零手机上传/安装/运行。默认系统打包与本轮原生构建均不再需要样本root；尚未做空缓存整链构建。系统仍为out/public-profile/independent-system.zip（5ab74d81…20705），宿主仍public-equivalent。下一步收口完整构建入口并减少不变Java服务的重复构建；通用兼容/音频与电脑窗口诊断缺口仍在。
 
 **2027-01-02 当前：** [公开 SurfaceFlinger、libgui、libui 真机接通](2027-01-02-m5-public-surfaceflinger.md)。图形三项实际替换为公开QPR3，另150个库切公开来源（91字节相同、59仅build-id不同）。一次66.6秒网页/桌面定点运行通过，361帧/70输入/23PID回收；完整打包和315路径摘要检查通过。仅6.7MB尾部更新，零APK安装、正常数据保留。手机系统out/public-native/system.zip（83f83414…d2026）、宿主仍merged-post；未选服务和部分native/HAL仍依赖样本。
 
@@ -34,7 +34,7 @@
 
 1. [项目交接书](01-交接书-Agent原生OS.md)：目标、边界、工程规则和接手说明。
 2. [资产位置索引](00-资产位置索引.md)：镜像、外部资产、工具及证据位置。
-3. **当前主线：** [公开WebView provider与加载库](2027-01-02-m5-public-webview-provider.md) · [公开SystemUI与媒体服务](2027-01-02-m5-public-systemui-media.md) · [公开WebView更新服务](2027-01-01-m5-public-webview.md) · [公开AppOps服务与策略](2027-01-01-m5-public-appops.md) · [公开通知包](2027-01-01-m5-public-notifications.md) · [公开 LockSettingsService](2027-01-01-m5-public-locksettings.md) · [公开 UserController](2026-12-31-m5-public-usercontroller.md) · [公开 AMS 与进程/服务启动](2026-12-31-m5-public-processes.md) · [公开 SystemServer 启动链](2026-12-31-m5-public-systemserver.md) · [公开 QPR3 framework.jar](2026-12-31-m5-public-framework.md) · [输入栈](2026-12-31-m5-inputreader.md) · [系统服务 JNI](2026-12-31-m5-platform-services.md) · [ART、平台 JNI 和显示配置](2026-12-31-m5-art-framework.md) · [Bionic、网络、HWUI 和 Vulkan loader](2026-12-31-m5-sdk33-runtime.md) · [平台 Binder](2026-12-31-m5-platform-binder.md) · [公开 HIDL 和供应商 Binder](2026-12-31-m5-vndk-binder.md)。默认已用自研 Binder/HIDL 传输和 DNS；存储、网络、启动、进程、用户、LockSettings及通知包已迁移，AppOps服务及策略、WebView更新服务已迁移，renderer Binder复制与熄屏ColorFade已修复，完整桌面浏览器四轮连续切换、持久启动与手机HOME恢复通过。输入动画等待已移除，后续重点是实际页面冷启动与剩余兼容组件替换。WebView provider与加载库已固定公开来源。尚无客体Keystore。公开SystemUI与资源已替换；仍依赖样本的未选服务、其他 JAR 和部分 HAL；不编完整 AOSP 镜像。[桌面检查点](2026-12-30-m5-full-desktop.md)：壁纸/三键、转场、自研最近任务恢复/关闭已通，通知内容未完整验收。[构建](../gfxprobe/README.md)。
+3. **当前主线：** [公开原生构建](2027-01-02-m5-public-native-build.md) · [生成系统profile](2027-01-02-m5-generated-profile.md) · [公开原生库与属性](2027-01-02-m5-public-platform-abi.md) · [公开Java底包](2027-01-02-m5-public-java-base.md)。默认系统不再读取两仪样本负载、属性或目录；本轮原生构建入口也已移除样本链接目录。公开Android预编译组件与上游开源代码仍是明确依赖，尚未做空缓存整链构建。桌面、浏览器硬件绘制、计算器、最近任务已有真机验收；声音、通用兼容及电脑窗口诊断仍有缺口。后续集中完整构建入口和启动效率。[构建](../gfxprobe/README.md)。
 4. [M5 共享 backing 验证](2026-12-16-m5-vulkan-shared-backing.md)：共享内存跨进程读回实验，作为 M5 证据补充。
 5. [交接提示词](GPT-handoff-prompt.md)：供新会话接管使用；其中较早章节可能保留历史状态，须以本节第 3 项及其引用证据为准。
 

@@ -1,11 +1,13 @@
 """Build Android 13 InputReader for a guest with no physical input devices."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import argparse
 import subprocess
 import sys
 import tempfile
 
 import runtime33
+import native_link_inputs
 
 HERE = Path(__file__).resolve().parent
 APP = HERE.parents[1]
@@ -76,5 +78,12 @@ def build(root, work):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('legacy_root', nargs='?', help='deprecated; ignored, public link inputs are always used')
+    args = parser.parse_args()
+    if args.legacy_root is not None:
+        print('Ignoring legacy sample root; using pinned public link inputs', file=sys.stderr)
+    root = native_link_inputs.prepare()
+    (APP / 'out').mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=APP / 'out') as tmp:
-        build(Path(sys.argv[1]).resolve(strict=True), Path(tmp))
+        build(root, Path(tmp))

@@ -1,6 +1,6 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2027-01-02 当前：** [默认系统不再读取两仪样本根目录](../docs/2027-01-02-m5-generated-profile.md)。默认系统样本负载输入已降到0：最后的APEX清单和linker配置由本项目生成，公开图形HAL成为默认选择。无样本root参数的完整打包、ART普通VM/Zygote、一次真机网页/桌面/计算器/最近任务通过（324帧/74输入/23PID回收）。仅上传124,295B尾部，零宿主APK安装，正常b不变。当前系统out/public-profile/independent-system.zip（5ab74d81…20705），宿主沿用public-equivalent；只写本包/data，无su。下一步迁移build_hidl/platform-binder/InputReader等原生构建的样本链接目录；不能宣称全链路已独立。电脑窗口诊断新旧包均在HIDL注册失败，不计通过。
+**2027-01-02 当前：** [原生构建退出两仪样本目录](../docs/2027-01-02-m5-public-native-build.md)。build_hidl、平台Binder、InputReader和公开图形HAL统一使用469项固定公开链接输入；无root参数实际构建通过。19个原生产物与修改前逐字节一致，24个入包原生路径与当前真机好包一致，因此本轮零手机上传/安装/运行。默认系统打包与本轮原生构建均不再需要样本root；尚未做空缓存整链构建。系统仍为out/public-profile/independent-system.zip（5ab74d81…20705），宿主仍public-equivalent。下一步收口完整构建入口并减少不变Java服务的重复构建；通用兼容/音频与电脑窗口诊断缺口仍在。
 
 **2027-01-02 当前：** [公开 SurfaceFlinger、libgui、libui 真机接通](../docs/2027-01-02-m5-public-surfaceflinger.md)。图形三项实际替换为公开QPR3，另150个库切公开来源（91字节相同、59仅build-id不同）。一次66.6秒网页/桌面定点运行通过，361帧/70输入/23PID回收；完整打包和315路径摘要检查通过。仅6.7MB尾部更新，零APK安装、正常数据保留。手机系统out/public-native/system.zip（83f83414…d2026）、宿主仍merged-post；未选服务和部分native/HAL仍依赖样本。
 
@@ -137,7 +137,7 @@ Bootstrap 参照 AOSP 预建六个模块 ClassLoader，Zygote 复用原镜像的
 在 `gfxprobe/` 按下节生成 `container.apk` 后：
 
 ```sh
-python3 tests/local_sf/pack.py "$root" --system
+python3 tests/local_sf/pack.py --system
 # 可见桌面、真实输入、计算、BACK、退出与全部客体进程回收
 python3 tests/local_sf/system_ui.py "$serial" --install
 # 手机只做完整安装（--no-incremental -r）；已安装当前宿主时省略 --install
@@ -156,6 +156,23 @@ out/binder-identity-test
 --webview 隐含 --home（及 location/permission），至少观察60秒。仅测试标记触发，等待真实解锁与BOOT_COMPLETED后单次创建WebView；要求本地及HTTPS DOM、公开RELRO creator/preload顺序、实际HOME PID收到DNS回复，拒绝HOME重复派生。长测保持客体窗口唤醒，不改宿主设置；通过不代表空闲熄屏或启动并发已稳定，详见最新记录。
 
 --seconds 接受 30..180，默认 60；仪器只在这次有界测试持有带超时的 PARTIAL_WAKE_LOCK，结束后释放且不点亮屏幕。观察窗口按 CLOCK_BOOTTIME 计算以包含休眠，结束前核验子进程仍在，并验证记录的实际期限参数；只看到 deadline reached 不算通过。
+
+### 默认系统的公开原生构建
+
+在 `gfxprobe/` 运行，不需要两仪样本目录：
+
+```sh
+bash tests/build_hidl.sh
+bash tests/build_public_hals.sh
+# 单独重编其中一个组件（先准备好 NDK、VNDK 头和 Binder 传输）：
+python3 binder/build_platform.py
+python3 tests/local_sf/build_reader.py
+```
+
+固定公开链接输入及摘要位于 `out/public-native/inputs.json`。首次缺缓存时会下载
+已固定摘要的公开归档，不编译完整 AOSP 镜像。平台与 VNDK Binder 分开选择，
+旧 root 参数仅为命令兼容保留且明确忽略。[本轮构建与逐字节验证](../docs/2027-01-02-m5-public-native-build.md)。
+下方非 system 演示仍使用旧样本模式，不是默认系统的构建前提。
 
 ### 手机主入口：一个 APK 与应用列表
 

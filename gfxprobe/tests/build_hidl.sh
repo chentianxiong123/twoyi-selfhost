@@ -1,8 +1,11 @@
 #!/bin/bash
-# Build only the offline Android 13 client, never linked into the APK.
+# Build Android 13 container native components against pinned public libraries.
 set -eu
-root=$(realpath "${1:?pass the extracted Android 13 root}")
+if [ "$#" -gt 1 ]; then echo "usage: $0 [ignored-legacy-root]" >&2; exit 2; fi
+if [ "$#" -eq 1 ]; then echo 'Ignoring legacy sample root; using pinned public link inputs' >&2; fi
 cd "$(dirname "$0")/.."
+python3 tests/local_sf/native_link_inputs.py
+root=$PWD/out/public-native/link-root
 python3 tests/fetch_vndk.py
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/android-container
 inc=$cache/vndk33/arm64/include
@@ -35,8 +38,8 @@ done
 flags=(-isystem "$inc/system/libfmq/base" -O2 -Wall -Wextra -Werror -Iguest "${headers[@]}")
 python3 binder/build.py ndk
 python3 binder/vndk.py
-python3 binder/build_platform.py "$root"
-python3 tests/local_sf/build_reader.py "$root"
+python3 binder/build_platform.py
+python3 tests/local_sf/build_reader.py
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared -Wl,-z,defs -Wl,-z,global \
     -Wl,-soname,libcontainer_dns.so -Wl,--version-script=tests/local_sf/dns_exports.map \
     tests/local_sf/dns_guest.c tests/local_sf/dns_exports.c -ldl -o out/libcontainer_dns.so
@@ -64,7 +67,7 @@ python3 tests/local_sf/build_reader.py "$root"
 for client in hidl_client sf_scene; do
 "$cc++" -include ui/FatVector.h -std=c++17 -fno-exceptions -fno-rtti -DPAGE_SIZE=4096 -D__ndk1=__1 '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()' -nostdlib++ \
     -isystem "$inc/system/libfmq/base" "${flags[@]}" "tests/$client.cpp" \
-    -L"$root/system/lib64" -l:android.hardware.graphics.composer@2.1.so \
+    -Lout/binder/platform33 -L"$root/system/lib64" -l:android.hardware.graphics.composer@2.1.so \
     -l:android.hardware.graphics.allocator@2.0.so -l:android.hardware.graphics.mapper@2.0.so \
     -lgui -lbinder -lui -lmediandk -lnativewindow -lhidlbase -lfmq -lutils -lcutils -llog -lbase -lc++ -o "out/${client/_/-}"
 done
