@@ -35,7 +35,16 @@ PATHS = {
     'system/lib64/libwebviewchromium_plat_support.so': ('/system/lib64/libwebviewchromium_plat_support.so',
         'fca2914eb18f72682c4cf8d42b556865c0dd6b0ef8cbc36974af51a212125ebb'),
 }
-INPUTS = {**PATHS, 'system/framework/services.jar': ('/system/framework/services.jar',
+# Public startup JARs and classpath fragments are byte-identical to the sample,
+# but must have a reproducible public source rather than a sample fallback.
+CLASSPATHS = {}
+for line in Path(__file__).with_name('qpr3-classpath.sha256').read_text().splitlines():
+    sha, path, source = line.split()
+    inputs = CLASSPATHS if path.endswith('.pb') else PATHS
+    if path in inputs or not path.endswith(('.pb', '.jar')):
+        raise RuntimeError('Invalid public classpath input: ' + path)
+    inputs[path] = (source, sha)
+INPUTS = {**PATHS, **CLASSPATHS, 'system/framework/services.jar': ('/system/framework/services.jar',
     '7ee51cbb15b9b3587133f12f53b73247f98aa551547f9943ff3ee496513ef8ef')}
 
 
@@ -72,12 +81,14 @@ def prepare():
                 image = work / 'system.img'
                 if nested:
                     if container not in payloads:
-                        capex = work / Path(container).name
-                        subprocess.run([debugfs, '-R', f'dump {container} {capex}', image], check=True)
-                        apex = work / (capex.stem + '.apex')
-                        with zipfile.ZipFile(capex) as archive, archive.open('original_apex') as src, apex.open('wb') as dst:
-                            shutil.copyfileobj(src, dst, 1024 * 1024)
-                        payload = work / (capex.stem + '.img')
+                        bundle = work / Path(container).name
+                        subprocess.run([debugfs, '-R', f'dump {container} {bundle}', image], check=True)
+                        apex = bundle
+                        if bundle.suffix == '.capex':
+                            apex = work / (bundle.stem + '.apex')
+                            with zipfile.ZipFile(bundle) as archive, archive.open('original_apex') as src, apex.open('wb') as dst:
+                                shutil.copyfileobj(src, dst, 1024 * 1024)
+                        payload = work / (bundle.stem + '.img')
                         with zipfile.ZipFile(apex) as archive, archive.open('apex_payload.img') as src, payload.open('wb') as dst:
                             shutil.copyfileobj(src, dst, 1024 * 1024)
                         payloads[container] = payload

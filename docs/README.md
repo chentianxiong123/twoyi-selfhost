@@ -4,7 +4,9 @@
 
 ## 1. 接手与当前状态
 
-**2027-01-02 当前：** [公开 WebView provider 与平台绘制支持库](2027-01-02-m5-public-webview-provider.md)。默认打包切到固定 Google QPR3 完整 APK、RELRO 加载器及平台绘制支持库；内核仍为109，原包的Java/arm64内核本来就是相同公开实现。一轮51.3秒真机网页点击/滚动/翻页/BACK、HOME、计算器及原任务恢复通过，348帧、67输入、23PID回收。零宿主APK安装，正常数据保留。当前系统out/public-webview/system.zip（a7343684…9259d1），宿主仍merged-post版；仅本包/data，无su。
+**2027-01-02 当前：** [启动与共享 Java 库统一公开来源](2027-01-02-m5-public-classpath.md)。35个JAR和29份classpath片段改从固定公开QPR3提取，禁止JAR静默回退参考目录。一次完整打包通过，788个解压条目与上一轮重建完全相同，手机零上传/安装/运行。services.jar未选类和部分native/HAL仍依赖样本；下一步转原生组件。手机仍public-webview系统包、merged-post宿主。
+
+**2027-01-02 前轮：** [公开 WebView provider 与平台绘制支持库](2027-01-02-m5-public-webview-provider.md)。默认打包切到固定 Google QPR3 完整 APK、RELRO 加载器及平台绘制支持库；内核仍为109，原包的Java/arm64内核本来就是相同公开实现。一轮51.3秒真机网页点击/滚动/翻页/BACK、HOME、计算器及原任务恢复通过，348帧、67输入、23PID回收。零宿主APK安装，正常数据保留。当前系统out/public-webview/system.zip（a7343684…9259d1），宿主仍merged-post版；仅本包/data，无su。
 
 **2027-01-02 前轮：** [公开SystemUI与媒体服务](2027-01-02-m5-public-systemui-media.md)。公开SystemUI原包与媒体服务已接通：完整媒体包194类换为公开QPR3；真实媒体会话/回调/释放通过。最终43.9秒真机桌面/计算器/HOME/最近任务恢复/退出通过，273帧、19PID回收。新数据默认无锁屏，声音输出仍缺。去掉5项ro.twoyi.*属性，0次APK安装，正常数据保留。当前系统out/public-media/final/system.zip（1a031ddf…e16df），宿主仍merged-post版；仅本包/data，无su。
 

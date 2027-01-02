@@ -210,9 +210,13 @@ if system:
 if sketch:
     # Android 13 classpath fragments: ART first, then platform, then module
     # order. Only classpath=1 is BOOTCLASSPATH (3 is DEX2OATBOOTCLASSPATH).
-    art = ROOT / 'apex/com.android.art/etc/classpaths/bootclasspath.pb'
-    fragments = [art, ROOT / 'system/etc/classpaths/bootclasspath.pb']
-    fragments.extend(sorted(set(ROOT.glob('apex/*/etc/classpaths/bootclasspath.pb')) - {art}))
+    classpath_root = framework if system else ROOT
+    art = classpath_root / 'apex/com.android.art/etc/classpaths/bootclasspath.pb'
+    fragments = [art, classpath_root / 'system/etc/classpaths/bootclasspath.pb']
+    public_fragments = ([classpath_root / path for path in framework33.CLASSPATHS]
+                        if system else list(ROOT.glob('apex/*/etc/classpaths/*.pb')))
+    fragments.extend(sorted(path for path in public_fragments
+                            if path.name == 'bootclasspath.pb' and path not in fragments))
     jars = []
     for fragment in fragments:
         jars += re.findall(rb'(/(?:system|apex)/[a-zA-Z0-9._/-]+\.jar)\x10\x01', fragment.read_bytes())
@@ -244,8 +248,9 @@ if sketch:
                         *sorted((target / 'io/androidcontainer/network').glob('*.class')),
                         *sorted((target / 'io/androidcontainer/input').glob('*.class'))], check=True)
         files['data/bootstrap.jar'] = target / 'bootstrap.jar'
-        fragments = [ROOT / 'system/etc/classpaths/systemserverclasspath.pb',
-                     *sorted(ROOT.glob('apex/*/etc/classpaths/systemserverclasspath.pb'))]
+        platform = classpath_root / 'system/etc/classpaths/systemserverclasspath.pb'
+        fragments = [platform, *sorted(path for path in public_fragments
+                     if path.name == 'systemserverclasspath.pb' and path != platform)]
         items = [pair for f in fragments for pair in re.findall(
             rb'(/(?:system|apex)/[a-zA-Z0-9._/-]+\.jar)\x10([\x02\x04])', f.read_bytes())]
         server, standalone = ([jar for jar, tag in items if tag == kind] for kind in (b'\x02', b'\x04'))
@@ -279,6 +284,8 @@ if sketch:
             data += [path.lstrip('/') for path in re.findall(
                 r'<library\b[^>]*\bfile="(/[^"]+)"', config.read_text())]
     for path in data:
+        if system and path.endswith('.jar') and path not in files:
+            raise SystemExit('no public/adapted source selected for ' + path)
         if not include(path):
             raise SystemExit('missing ' + path)
 if not include('linkerconfig/ld.config.txt'):
