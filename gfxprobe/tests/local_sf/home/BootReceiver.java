@@ -24,6 +24,9 @@ public final class BootReceiver extends BroadcastReceiver {
         UserCheck.receive(context, intent);
         if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) bootCompleted = true;
         if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) &&
+                new File("/data/check-power-sync").isFile())
+            new Thread(() -> PowerSyncCheck.run(context), "guest-power-sync-check").start();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) &&
                 new File("/data/check-jobs").isFile())
             new Thread(() -> JobCheckService.check(context), "guest-job-check").start();
         // Only the isolated offscreen runner requests these cross-process checks.

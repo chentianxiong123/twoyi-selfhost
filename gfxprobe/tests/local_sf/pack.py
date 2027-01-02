@@ -311,8 +311,8 @@ if system:
     # Keep the image's no-suspend profile. Do not import its EGL/Vulkan/HWC selectors.
     for line in (ROOT / 'system/build.prop').read_bytes().splitlines():
         key, sep, value = line.partition(b'=')
-        # Remaining unselected services still read this compatibility bit.
-        # Public startup/process/user/lock/notification/AppOps/WebView families never read it.
+        # The remaining sample SystemUI still reads this compatibility bit.
+        # Public service families no longer read it; keep it until SystemUI is replaced.
         if sep and (key in (b'ro.hardware', b'ro.twoyi.bringup_minimal') or key.startswith(b'ro.twoyi.display.')):
             values[key] = value
     # PackageManager requires all Android 13 compilation reasons, even in

@@ -11,6 +11,7 @@ import jobs33
 import lock33
 import network33
 import notification33
+import power33
 import process33
 import user33
 import webkit33
@@ -105,8 +106,10 @@ def prepare(reference):
     appops = appops33.adapt(notification, appop, public)
     web = OUT / 'services-webkit.jar'
     webkit = webkit33.adapt(appop, web, public)
+    job = OUT / 'services-jobs.jar'
+    jobs = jobs33.adapt(web, job, public)
     output = OUT / 'services.jar'
-    jobs = jobs33.adapt(web, output, public)
+    power = power33.adapt(job, output, public)
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
                 'remaining_compatibility': {'sha256': digest(reference)},
                 'selected': ['com.android.server.StorageManagerService and nested classes',
@@ -119,10 +122,14 @@ def prepare(reference):
                              'com.android.server.notification complete package',
                              'com.android.server.appop complete package and policy.AppOpsPolicy family',
                              'com.android.server.webkit complete package',
-                             'com.android.server.job.controllers.ConnectivityController family'],
+                             'com.android.server.job.controllers.ConnectivityController family',
+                             'com.android.server.DeviceIdleController family',
+                             'com.android.server.am.BatteryStatsService family',
+                             'com.android.server.content.SyncManager family'],
                 'adapted_methods': changes, 'network': network, 'processes': processes,
                 'users': users, 'locks': locks, 'notifications': notifications,
-                'appops': appops, 'webkit': webkit, 'jobs': jobs, 'sha256': digest(output)}
+                'appops': appops, 'webkit': webkit, 'jobs': jobs, 'power': power,
+                'sha256': digest(output)}
     (OUT / 'sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return output
 
