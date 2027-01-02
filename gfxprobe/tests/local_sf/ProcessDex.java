@@ -20,7 +20,10 @@ final class ProcessDex {
     static boolean jobs;
     static boolean power;
     static boolean windows;
+    static boolean display;
     static boolean selected(String type) {
+        if (display) return type.startsWith("Lcom/android/server/policy/keyguard/") ||
+                type.matches("Lcom/android/server/(display/LocalDisplayAdapter|policy/PhoneWindowManager|power/PowerManagerService|dreams/DreamManagerService)([$].*)?;");
         if (windows) return type.startsWith("Lcom/android/server/wm/");
         if (power) return type.matches("Lcom/android/server/(DeviceIdleController|am/BatteryStatsService|content/SyncManager)([$].*)?;");
         if (jobs) return type.matches("Lcom/android/server/job/controllers/ConnectivityController([$].*)?;");
@@ -60,12 +63,13 @@ final class ProcessDex {
         jobs = args[0].startsWith("jobs-");
         power = args[0].startsWith("power-");
         windows = args[0].startsWith("windows-");
-        String mode = windows ? args[0].substring(8) : jobs ? args[0].substring(5) : appops || webkit ? args[0].substring(7) : notifications ? args[0].substring(14) :
+        display = args[0].startsWith("display-");
+        String mode = windows || display ? args[0].substring(8) : jobs ? args[0].substring(5) : appops || webkit ? args[0].substring(7) : notifications ? args[0].substring(14) :
                 users || locks || power ? args[0].substring(6) : args[0];
         boolean extract = mode.equals("extract");
         if (!extract && !mode.equals("replace")) throw new IllegalArgumentException("mode");
-        int count = windows ? 1265 : power ? 199 : jobs ? 10 : webkit ? 13 : appops ? 97 : notifications ? 232 : locks ? 28 : users ? 32 : 139;
-        String dexName = windows ? "classes13.dex" : power ? "classes12.dex" : jobs ? "classes11.dex" : webkit ? "classes10.dex" : appops ? "classes9.dex" : notifications ? "classes8.dex" : locks ? "classes7.dex" : users ? "classes6.dex" : "classes5.dex";
+        int count = display ? 124 : windows ? 1265 : power ? 199 : jobs ? 10 : webkit ? 13 : appops ? 97 : notifications ? 232 : locks ? 28 : users ? 32 : 139;
+        String dexName = display ? "classes14.dex" : windows ? "classes13.dex" : power ? "classes12.dex" : jobs ? "classes11.dex" : webkit ? "classes10.dex" : appops ? "classes9.dex" : notifications ? "classes8.dex" : locks ? "classes7.dex" : users ? "classes6.dex" : "classes5.dex";
         var opcodes = Opcodes.forApi(29);
         var all = new HashSet<String>();
         var old = new HashSet<String>();
@@ -103,7 +107,7 @@ final class ProcessDex {
                     } finally { Files.deleteIfExists(temp); }
                 }
             }
-            if (old.size() != (windows ? extract ? 1265 : 1268 : power ? 199 : jobs ? 10 : webkit ? 13 : appops ? 97 : notifications ? 232 : locks ? 28 : users ? 32 : extract ? 139 : 141))
+            if (old.size() != (display ? 124 : windows ? extract ? 1265 : 1268 : power ? 199 : jobs ? 10 : webkit ? 13 : appops ? 97 : notifications ? 232 : locks ? 28 : users ? 32 : extract ? 139 : 141))
                 throw new IllegalStateException("Unexpected class family size: " + old.size());
             if (extract) write(pool, output);
             else {
@@ -120,7 +124,7 @@ final class ProcessDex {
                 if (!removed.equals(windows ? Set.of(
                         "Lcom/android/server/wm/HostMessenger;",
                         "Lcom/android/server/wm/HostMessenger$$ExternalSyntheticLambda0;",
-                        "Lcom/android/server/wm/TwoyiBootCompletionPolicy;") : users || locks || notifications || appops || webkit || jobs || power ? Set.of() : Set.of(
+                        "Lcom/android/server/wm/TwoyiBootCompletionPolicy;") : users || locks || notifications || appops || webkit || jobs || power || display ? Set.of() : Set.of(
                         "Lcom/android/server/am/ActivityManagerService$EarlySystemUserHomeStarter;",
                         "Lcom/android/server/am/ActivityManagerService$$ExternalSyntheticLambda39;")))
                     throw new IllegalStateException("Unexpected removed classes " + removed);
@@ -143,6 +147,6 @@ final class ProcessDex {
             }
         }
         System.out.println((extract ? "Public" : "Removed old") +
-                (windows ? " window-management package" : power ? " idle/battery/sync families" : jobs ? " job connectivity controller" : webkit ? " WebView package" : appops ? " AppOps package and policy" : notifications ? " notification package" : locks ? " LockSettingsService" : users ? " UserController" : " process family") + " classes=" + old.size());
+                (display ? " display/power/keyguard families" : windows ? " window-management package" : power ? " idle/battery/sync families" : jobs ? " job connectivity controller" : webkit ? " WebView package" : appops ? " AppOps package and policy" : notifications ? " notification package" : locks ? " LockSettingsService" : users ? " UserController" : " process family") + " classes=" + old.size());
     }
 }

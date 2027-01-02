@@ -6,6 +6,7 @@ import re
 import subprocess
 
 import appops33
+import display33
 import framework33
 import jobs33
 import lock33
@@ -111,8 +112,10 @@ def prepare(reference):
     jobs = jobs33.adapt(web, job, public)
     pw = OUT / 'services-power.jar'
     power = power33.adapt(job, pw, public)
+    wm = OUT / 'services-windows.jar'
+    windows = window33.adapt(pw, wm, public)
     output = OUT / 'services.jar'
-    windows = window33.adapt(pw, output, public)
+    display = display33.adapt(wm, output, public)
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
                 'remaining_compatibility': {'sha256': digest(reference)},
                 'selected': ['com.android.server.StorageManagerService and nested classes',
@@ -129,10 +132,16 @@ def prepare(reference):
                              'com.android.server.DeviceIdleController family',
                              'com.android.server.am.BatteryStatsService family',
                              'com.android.server.content.SyncManager family',
-                             'com.android.server.wm complete package'],
+                             'com.android.server.wm complete package',
+                             'com.android.server.display.LocalDisplayAdapter family',
+                             'com.android.server.policy.PhoneWindowManager family',
+                             'com.android.server.power.PowerManagerService family',
+                             'com.android.server.dreams.DreamManagerService family',
+                             'com.android.server.policy.keyguard complete package'],
                 'adapted_methods': changes, 'network': network, 'processes': processes,
                 'users': users, 'locks': locks, 'notifications': notifications,
                 'appops': appops, 'webkit': webkit, 'jobs': jobs, 'power': power, 'windows': windows,
+                'display': display,
                 'sha256': digest(output)}
     (OUT / 'sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
     return output

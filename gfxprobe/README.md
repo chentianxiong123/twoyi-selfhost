@@ -1,6 +1,6 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2027-01-02 当前：** [公开窗口与任务管理整包替换](../docs/2027-01-02-m5-public-window-management.md)。wm整包1265类/10982方法原样切到公开QPR3，旧1268类实际移除，删除HostMessenger与私有开机通知链。真机桌面/原版计算器菜单与设置/7+8=15通过；补充35.1秒任务恢复与退出检查通过，18PID回收。宿主APK未重装，仅更新7,698,169B，正常数据保留，只写本包/data、无su。当前系统out/public-window/system.zip（03593a18…bc656）；宿主仍merged-post版。下一主攻显示适配器、电源/锁屏策略和SystemUI；整体镜像尚未独立。
+**2027-01-02 当前：** [公开显示、电源与锁屏策略](../docs/2027-01-02-m5-public-display-policy.md)。公开显示、电源与锁屏策略124类/1255方法已原样切到固定公开QPR3；删除显示几何属性解析和host_managed_display分支。一次32.6秒真机短测通过桌面/计算器/HOME/最近任务恢复/退出，222帧，18PID回收。未重装APK，仅上传7,719,296B，正常数据保留，手机仅本包/data、无su。当前系统out/public-display/system.zip（e9621a01…d06ae3），宿主仍merged-post版。SystemUI未声明KeyguardService，本轮未实现锁屏认证；下一主攻公开SystemUI与匹配资源，整体镜像尚未独立。
 
 **2027-01-02 前轮：** [公开待机、电池与同步服务](../docs/2027-01-02-m5-public-power-sync.md)。待机/电池/同步三组完整类族共199类、1244公开方法原样替换，services.jar旧降级开关读取3→0；兼容SystemUI仍读取，属性暂保留。仅一次47.9秒离屏实测通过三服务查询和真实联网任务，70帧、无APK安装；正常数据保留，仅本包/data，无su。当前系统out/public-power/system.zip（12e279ff…ad420），宿主仍merged-post版。下一主攻窗口管理/系统界面剩余定制，公开镜像独立与通用应用兼容尚未完成。
 
