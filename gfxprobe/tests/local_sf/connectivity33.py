@@ -9,6 +9,7 @@ import tempfile
 import zipfile
 
 import framework33
+import java_cache
 from runtime33 import CACHE, digest
 
 HERE = Path(__file__).resolve().parent
@@ -149,11 +150,20 @@ INITIALIZER = '''.class public final Lcom/android/server/ConnectivityServiceInit
 
 
 def prepare():
+    public = public_api()
+    service = public_api('service-connectivity.jar')
+    outputs = {FRAMEWORK: OUT / Path(FRAMEWORK).name, SERVICE: OUT / Path(SERVICE).name}
+    java_cache.run(OUT, inputs=[public, service, Path(__file__), HERE / 'ConnectivityDex.java',
+                              *java_cache.java_inputs()],
+                   outputs=[*outputs.values(), OUT / 'sources.json'],
+                   build=lambda: _prepare(public, service))
+    return outputs
+
+
+def _prepare(public, service):
     OUT.mkdir(parents=True, exist_ok=True)
     cp = os.environ.get('DEXLIB2_CP', '/usr/share/java/dexlib2.jar:/usr/share/java/guava.jar')
     java = ['java', '-Xmx384m', '-cp', cp, str(HERE / 'ConnectivityDex.java')]
-    public = public_api()
-    service = public_api('service-connectivity.jar')
     shutil.rmtree(OUT / 'public', ignore_errors=True)
     subprocess.run([*java, 'extract-api', public, OUT / 'public.dex'], check=True)
     subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar',

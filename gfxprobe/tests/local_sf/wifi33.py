@@ -9,6 +9,7 @@ import zipfile
 
 import connectivity33
 import framework33
+import java_cache
 from runtime33 import CACHE, digest
 
 HERE = Path(__file__).resolve().parent
@@ -78,10 +79,19 @@ def public_framework():
 
 
 def prepare():
+    public = public_framework()
+    outputs = {FRAMEWORK: public, SERVICE: OUT / 'service-wifi.jar'}
+    java_cache.run(OUT, inputs=[public, Path(__file__), Path(connectivity33.__file__),
+                              HERE / 'WifiDex.java', *java_cache.java_inputs()],
+                   outputs=[outputs[SERVICE], OUT / 'sources.json'],
+                   build=lambda: _prepare(public))
+    return outputs
+
+
+def _prepare(public):
     OUT.mkdir(parents=True, exist_ok=True)
     cp = os.environ.get('DEXLIB2_CP', '/usr/share/java/dexlib2.jar:/usr/share/java/guava.jar')
     java = ['java', '-Xmx384m', '-cp', cp, str(HERE / 'WifiDex.java')]
-    public = public_framework()
     shutil.rmtree(OUT / 'public', ignore_errors=True)
     subprocess.run([*java, 'extract', public, OUT / 'public.dex'], check=True)
     subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar', 'd', '-j', '2',

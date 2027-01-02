@@ -7,6 +7,7 @@ import subprocess
 
 import connectivity33
 import framework33
+import java_cache
 from runtime33 import digest
 
 HERE = Path(__file__).resolve().parent
@@ -43,10 +44,20 @@ INITIALIZER = '''.class public final Lcom/android/server/NetworkStatsServiceInit
 
 
 def prepare(connectivity_service):
+    public = connectivity33.public_api('framework-connectivity-t.jar')
+    outputs = {FRAMEWORK: OUT / Path(FRAMEWORK).name, SERVICE: OUT / Path(SERVICE).name}
+    java_cache.run(OUT, inputs=[public, connectivity_service, Path(__file__),
+                              Path(connectivity33.__file__), HERE / 'ConnectivityDex.java',
+                              *java_cache.java_inputs()],
+                   outputs=[*outputs.values(), OUT / 'sources.json'],
+                   build=lambda: _prepare(connectivity_service, public))
+    return outputs
+
+
+def _prepare(connectivity_service, public_framework):
     OUT.mkdir(parents=True, exist_ok=True)
     cp = os.environ.get('DEXLIB2_CP', '/usr/share/java/dexlib2.jar:/usr/share/java/guava.jar')
     java = ['java', '-Xmx384m', '-cp', cp, str(HERE / 'ConnectivityDex.java')]
-    public_framework = connectivity33.public_api('framework-connectivity-t.jar')
     shutil.rmtree(OUT / 'public', ignore_errors=True)
     subprocess.run([*java, 'stats-extract-api', public_framework, OUT / 'public.dex'], check=True)
     subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar', 'd', '-j', '2',

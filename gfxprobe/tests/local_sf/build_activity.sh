@@ -27,7 +27,7 @@ build() {
     if [ "$1" = recents ]; then
         dex=("$dir"/classes/com/android/systemui/shared/recents/*.class "$dir"/classes/com/android/quickstep/*.class)
     fi
-    "$bt/d8" --min-api 30 --lib "$jar" --output "$dir" "$dir"/classes/io/androidcontainer/*/*.class "${dex[@]}"
+    "$bt/d8" -JXmx384m --min-api 30 --lib "$jar" --output "$dir" "$dir"/classes/io/androidcontainer/*/*.class "${dex[@]}"
     (cd "$dir" && zip -q -0 base.apk classes.dex)
     "$bt/zipalign" -f 4 "$dir/base.apk" "$dir/aligned.apk"
     "$bt/apksigner" sign --ks out/debug.keystore --ks-pass pass:android --key-pass pass:android \

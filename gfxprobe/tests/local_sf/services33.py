@@ -8,6 +8,7 @@ import subprocess
 import appops33
 import display33
 import framework33
+import java_cache
 import jobs33
 import lock33
 import media33
@@ -75,6 +76,17 @@ def patch(source):
 
 def prepare():
     public = framework33.prepare() / PATH
+    output = OUT / 'services.jar'
+    # Conservative Python closure: include all profile adapters, including
+    # startup33 imported by network33. Public JAR bytes are checked separately.
+    java_cache.run(OUT, inputs=[public, *HERE.glob('*33.py'),
+                   *(HERE / name for name in ('ServicesDex.java', 'NetworkDex.java', 'ProcessDex.java')),
+                   *java_cache.java_inputs()],
+                   outputs=[output, OUT / 'sources.json'], build=lambda: _prepare(public))
+    return output
+
+
+def _prepare(public):
     OUT.mkdir(parents=True, exist_ok=True)
     cp = os.environ.get('DEXLIB2_CP', '/usr/share/java/dexlib2.jar:/usr/share/java/guava.jar')
     java = ['java', '-Xmx384m', '-cp', cp, str(HERE / 'ServicesDex.java')]

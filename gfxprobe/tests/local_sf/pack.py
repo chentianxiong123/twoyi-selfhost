@@ -271,20 +271,8 @@ if sketch:
     if activity:
         data += ['system/framework/framework-res.apk', 'system/fonts/NotoSansCJK-Regular.ttc']
     if system:
-        sdk = Path(os.environ.get('ANDROID_HOME', '/usr/local/android-sdk'))
-        jar = sdk / 'platforms/android-35/android.jar'
-        target = OUT / 'local/server'
-        target.mkdir(parents=True, exist_ok=True)
-        subprocess.run(['javac', '--release', '11', '-classpath', jar, '-d', target,
-                        *sorted((APP / 'tests/local_sf/server').glob('*.java')),
-                        APP / 'tests/local_sf/network/NetworkSnapshot.java',
-                        APP / 'tests/local_sf/input/ImeProtocol.java'], check=True)
-        subprocess.run([sdk / 'build-tools/35.0.1/d8', '--min-api', '30', '--lib', jar,
-                        '--output', target / 'bootstrap.jar',
-                        *sorted((target / 'io/androidcontainer/server').glob('*.class')),
-                        *sorted((target / 'io/androidcontainer/network').glob('*.class')),
-                        *sorted((target / 'io/androidcontainer/input').glob('*.class'))], check=True)
-        files['data/bootstrap.jar'] = target / 'bootstrap.jar'
+        import bootstrap33
+        files['data/bootstrap.jar'] = bootstrap33.prepare()
         platform = classpath_root / 'system/etc/classpaths/systemserverclasspath.pb'
         fragments = [platform, *sorted(path for path in public_fragments
                      if path.name == 'systemserverclasspath.pb' and path != platform)]

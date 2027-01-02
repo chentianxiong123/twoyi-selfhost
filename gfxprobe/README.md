@@ -1,6 +1,8 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2027-01-02 当前：** [原生构建退出两仪样本目录](../docs/2027-01-02-m5-public-native-build.md)。build_hidl、平台Binder、InputReader和公开图形HAL统一使用469项固定公开链接输入；无root参数实际构建通过。19个原生产物与修改前逐字节一致，24个入包原生路径与当前真机好包一致，因此本轮零手机上传/安装/运行。默认系统打包与本轮原生构建均不再需要样本root；尚未做空缓存整链构建。系统仍为out/public-profile/independent-system.zip（5ab74d81…20705），宿主仍public-equivalent。下一步收口完整构建入口并减少不变Java服务的重复构建；通用兼容/音频与电脑窗口诊断缺口仍在。
+**2027-01-02 当前：** [完整公开构建与 Java 内容缓存](../docs/2027-01-02-m5-public-build-cache.md)。单入口构建原生组件、宿主/客体应用和系统ZIP，不传样本root；已有公开缓存条件下完整构建256.2秒。六个Java阶段全部命中后，同一系统打包190.4→23.3秒（约8.2倍）；27个Java产物/记录不变，777项系统内容等价，重打包APK内部内容及证书一致。D8显式限堆384MB。本轮零手机操作，手机系统/宿主维持既有好包。下一步集中冷启动首屏；未宣称手机启动提速，尚未验空缓存整链。
+
+**2027-01-02 前轮：** [原生构建退出两仪样本目录](../docs/2027-01-02-m5-public-native-build.md)。build_hidl、平台Binder、InputReader和公开图形HAL统一使用469项固定公开链接输入；无root参数实际构建通过。19个原生产物与修改前逐字节一致，24个入包原生路径与当前真机好包一致，因此本轮零手机上传/安装/运行。默认系统打包与本轮原生构建均不再需要样本root；尚未做空缓存整链构建。系统仍为out/public-profile/independent-system.zip（5ab74d81…20705），宿主仍public-equivalent。下一步收口完整构建入口并减少不变Java服务的重复构建；通用兼容/音频与电脑窗口诊断缺口仍在。
 
 **2027-01-02 当前：** [公开 SurfaceFlinger、libgui、libui 真机接通](../docs/2027-01-02-m5-public-surfaceflinger.md)。图形三项实际替换为公开QPR3，另150个库切公开来源（91字节相同、59仅build-id不同）。一次66.6秒网页/桌面定点运行通过，361帧/70输入/23PID回收；完整打包和315路径摘要检查通过。仅6.7MB尾部更新，零APK安装、正常数据保留。手机系统out/public-native/system.zip（83f83414…d2026）、宿主仍merged-post；未选服务和部分native/HAL仍依赖样本。
 
@@ -156,6 +158,29 @@ out/binder-identity-test
 --webview 隐含 --home（及 location/permission），至少观察60秒。仅测试标记触发，等待真实解锁与BOOT_COMPLETED后单次创建WebView；要求本地及HTTPS DOM、公开RELRO creator/preload顺序、实际HOME PID收到DNS回复，拒绝HOME重复派生。长测保持客体窗口唤醒，不改宿主设置；通过不代表空闲熄屏或启动并发已稳定，详见最新记录。
 
 --seconds 接受 30..180，默认 60；仪器只在这次有界测试持有带超时的 PARTIAL_WAKE_LOCK，结束后释放且不点亮屏幕。观察窗口按 CLOCK_BOOTTIME 计算以包含休眠，结束前核验子进程仍在，并验证记录的实际期限参数；只看到 deadline reached 不算通过。
+
+### 默认系统的完整构建
+
+在 `gfxprobe/` 运行，不需要两仪样本目录，也不需要 Debian：
+
+```sh
+python3 -B tests/local_sf/build_system.py
+# 已构建原生组件、宿主和客体应用，只需更新系统内容时：
+python3 -B tests/local_sf/build_system.py --pack-only
+```
+
+默认串行执行原生组件、宿主/客体应用、系统打包，输出到独立的
+`out/system-build/`：`container.apk`、`system.zip` 和记录摘要/阶段耗时的
+`build.json`。系统保留已验收的公开核心 boot image；不编译完整 AOSP 镜像。
+命令只构建本机文件，不连接、上传或安装手机，不覆盖已记录的真机好包。
+首次仍需准备 NDK/SDK、Java/smali、公开来源缓存与 codec 源码等依赖，
+并非无需工具链的空环境一键构建。
+
+五组 Java 服务与 Bootstrap 按源码、实际输入 JAR、Java/smali/D8 工具内容和
+输出摘要复用；内容改变、输出损坏或缺失时重建。强制重建用
+`--rebuild-java`，直接调用 `pack.py` 时可用 `AC_JAVA_REBUILD=1`。
+`--pack-only` 复用已有的原生组件和客体 APK；修改这些源码后应运行完整命令。
+原生构建和最终 ZIP 压缩仍会执行，不宣称整条流水线已完全增量。
 
 ### 默认系统的公开原生构建
 
