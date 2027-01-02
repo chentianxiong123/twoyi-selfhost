@@ -38,7 +38,7 @@ PATHS = {
 # Keep the selected public inputs explicit. Classpath fragments are build-only;
 # native libraries and JARs are staged at their original guest paths.
 CLASSPATHS = {}
-for manifest in ('qpr3-classpath.sha256', 'qpr3-native.sha256'):
+for manifest in ('qpr3-classpath.sha256', 'qpr3-native.sha256', 'qpr3-equivalent.sha256'):
     for line in Path(__file__).with_name(manifest).read_text().splitlines():
         sha, path, source = line.split()
         inputs = CLASSPATHS if path.endswith('.pb') else PATHS

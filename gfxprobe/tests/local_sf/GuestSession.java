@@ -23,7 +23,7 @@ final class GuestSession extends ContextWrapper {
     private static final AtomicBoolean running = new AtomicBoolean();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ArrayDeque<int[]> touches = new ArrayDeque<>();
-    private final boolean live, sketch, activity, bundled, system, appHwui, isolated, desktop, nativeDns, nativeBinder;
+    private final boolean live, sketch, activity, system, appHwui, isolated, desktop;
     private final String targetPackage, targetUrl;
     private MainActivity owner;
     private SurfaceView display;
@@ -35,19 +35,16 @@ final class GuestSession extends ContextWrapper {
     private int[] imeState;
     private String viewport;
 
-    GuestSession(MainActivity host, boolean live, boolean activity, boolean bundled) {
+    GuestSession(MainActivity host, boolean live, boolean activity) {
         super(host.getApplicationContext());
         Intent intent = host.getIntent();
         this.live = live;
         system = intent.getBooleanExtra("system", false);
         desktop = system && intent.getBooleanExtra("desktop", true);
-        nativeDns = system && intent.getBooleanExtra("nativeDns", true);
-        nativeBinder = system && intent.getBooleanExtra("nativeBinder", true);
         appHwui = desktop || system && intent.getBooleanExtra("hwui",
                 getSharedPreferences("display", MODE_PRIVATE).getBoolean("hwui", false));
         isolated = system && intent.getBooleanExtra("verify", false);
         this.activity = activity && !system;
-        this.bundled = bundled && !system;
         sketch = live || intent.getBooleanExtra("sketch", false);
         verifyTouch = intent.getBooleanExtra("verifyTouch", false);
         targetPackage = intent.getStringExtra("package");
@@ -58,13 +55,11 @@ final class GuestSession extends ContextWrapper {
     GuestSession(android.content.Context context) {
         super(context.getApplicationContext());
         live = sketch = true;
-        activity = bundled = false;
+        activity = false;
         system = true;
         // SystemUI still creates EGL contexts when the display is offscreen.
         appHwui = true;
         desktop = false;
-        nativeDns = true;
-        nativeBinder = true;
         isolated = true;
         targetPackage = null;
         targetUrl = null;
@@ -272,32 +267,6 @@ final class GuestSession extends ContextWrapper {
         if (owner != null && !closed) owner.ended(ok, firstFrame);
     }
 
-    // Only explicit compatibility sessions use the bundled demo. The old
-    // DNS client is inside libc; keep its linker and runtime from one build.
-    private void restoreDemoRuntime(File root) throws IOException {
-        java.util.Set<String> pending = new java.util.HashSet<>();
-        if (!nativeBinder) pending.addAll(java.util.Arrays.asList(
-                "system/lib64/libhidlbase.so", "apex/com.android.vndk.v33/lib64/libhidlbase.so",
-                "system/lib64/libbinder.so", "apex/com.android.vndk.v33/lib64/libbinder.so"));
-        if (!nativeDns) {
-            pending.add("system/bin/linker64");
-            pending.add("system/lib64/libnetd_client.so");
-            for (String dir : new String[]{"system/lib64/", "apex/com.android.runtime/lib64/bionic/"})
-                for (String lib : new String[]{"libc.so", "libdl.so", "libdl_android.so", "libm.so"})
-                    pending.add(dir + lib);
-        }
-        try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(getAssets().open("local-sf.zip")))) {
-            ZipEntry entry;
-            while (!pending.isEmpty() && (entry = zip.getNextEntry()) != null) {
-                if (!pending.remove(entry.getName())) continue;
-                File file = new File(root, entry.getName());
-                Files.copy(zip, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                if (!file.setReadOnly()) throw new IOException("chmod " + file);
-            }
-        }
-        if (!pending.isEmpty()) throw new IOException("Missing demo runtime: " + pending);
-    }
-
     private File prepare(boolean system) throws IOException {
         long preparing = SystemClock.elapsedRealtime();
         String runtimeStats = "";
@@ -317,8 +286,7 @@ final class GuestSession extends ContextWrapper {
             GuestFiles.Result result = GuestFiles.stage(root.toPath(), getFileStreamPath("local-system.zip").toPath());
             runtimeStats = result + " stageMs=" + (SystemClock.elapsedRealtime() - preparing);
             Log.i("ACLocal", runtimeStats);
-        } else try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(
-                bundled ? getAssets().open("local-sf.zip") : openFileInput("local-sf.zip")))) {
+        } else try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(openFileInput("local-sf.zip")))) {
             byte[] block = new byte[65536];
             ZipEntry item;
             while ((item = zip.getNextEntry()) != null) {
@@ -334,12 +302,11 @@ final class GuestSession extends ContextWrapper {
             }
         }
         if (system) {
-            if (!nativeBinder || !nativeDns) restoreDemoRuntime(root);
             // Renderer choice is also available from the normal home screen.
             if (appHwui) Files.write(new File(root, "data/app-hwui").toPath(), new byte[]{1});
             if (desktop) Files.write(new File(root, "data/desktop-mode").toPath(), new byte[]{1});
-            if (nativeDns) Files.write(new File(root, "data/native-dns").toPath(), new byte[]{1});
-            if (nativeBinder) Files.write(new File(root, "data/native-binder").toPath(), new byte[]{1});
+            Files.write(new File(root, "data/native-dns").toPath(), new byte[]{1});
+            Files.write(new File(root, "data/native-binder").toPath(), new byte[]{1});
             File[] apps = new File(getFilesDir(), "apps").listFiles((dir, name) -> name.endsWith(".apk"));
             java.util.Set<Path> imports = new java.util.HashSet<>();
             java.util.Map<File, String> packages = new java.util.LinkedHashMap<>();
@@ -377,10 +344,6 @@ final class GuestSession extends ContextWrapper {
                 if (file.equals("target.apk") && pkg != null) {
                     if (!pkg.matches("[a-zA-Z0-9_.]+")) throw new IOException("bad package");
                     Files.copy(new File(getFilesDir(), "apps/" + pkg + ".apk").toPath(), dest.toPath());
-                } else if (bundled) {
-                    try (InputStream in = getAssets().open(file.equals("target.apk") ? "calculator.apk" : file)) {
-                        Files.copy(in, dest.toPath());
-                    }
                 } else Files.copy(new File(getFilesDir(), file).toPath(), dest.toPath());
                 if (!dest.setReadOnly()) throw new IOException(file);
             }

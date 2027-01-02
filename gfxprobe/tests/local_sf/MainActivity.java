@@ -21,13 +21,17 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
-        boolean bundled = false, live = false;
+        boolean live = false;
         boolean system = getIntent().getBooleanExtra("system", false);
+        if (system && (!getIntent().getBooleanExtra("nativeBinder", true) ||
+                !getIntent().getBooleanExtra("nativeDns", true))) {
+            android.widget.Toast.makeText(this, "旧兼容运行时已移除，请使用默认容器", android.widget.Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         if (system) activity = live = true;
         else if (android.content.Intent.ACTION_MAIN.equals(getIntent().getAction())) {
-            bundled = getIntent().getBooleanExtra("bundled", false);
-            if (bundled) activity = live = true;
-            else try (ZipFile archive = new ZipFile(new File(getFilesDir(), "local-sf.zip"))) {
+            try (ZipFile archive = new ZipFile(new File(getFilesDir(), "local-sf.zip"))) {
                 live = archive.getEntry("data/sketch.apk") != null;
                 activity = archive.getEntry("system/framework/framework-res.apk") != null;
             } catch (IOException e) {
@@ -40,7 +44,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
         if (system || !live || getIntent().getBooleanExtra("verify",false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         session = (GuestSession)getLastNonConfigurationInstance();
-        if (session == null) session = new GuestSession(this, live, activity, bundled);
+        if (session == null) session = new GuestSession(this, live, activity);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         view = new GuestInputView(this, session);
         view.setOnTouchListener(session::touch);

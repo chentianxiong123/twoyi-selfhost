@@ -170,6 +170,11 @@ def check_staged(adb, host, legacy_dns=False):
         })
     paths = {'files/b-test/' + path: expected[name] for path, name in PATHS.items()}
     paths.update({'files/b-test/' + path: sha for path, (_, sha) in framework33.PATHS.items()})
+    # This public config is augmented by pack.py with our JNI declarations.
+    public_libraries = CACHE / 'qpr3-java/system/etc/public.libraries.txt'
+    paths['files/b-test/system/etc/public.libraries.txt'] = hashlib.sha256(
+        public_libraries.read_bytes().rstrip() +
+        b'\nlibandroid_servers.so\nlibcontainer_server.so\nlibalarm_jni.so\nlibicing.so\n').hexdigest()
     # The packer adds the private Binder transport to public executables.
     # Libraries retain the pinned public bytes; executable checks use the
     # corresponding locally prepared entry, never the unmodified input hash.

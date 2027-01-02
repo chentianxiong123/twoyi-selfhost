@@ -41,12 +41,12 @@ javac --release 11 -classpath "$jar" -d "$sketch/classes" tests/local_sf/sketch/
 "$bt/apksigner" verify "$out/sketch.apk"
 bash tests/local_sf/build_activity.sh
 
-# Local distribution only: the compatibility slice stays outside Git.
+# Bundle only our example APKs. The system is staged separately; never ship
+# the obsolete reference-image demo as a second hidden runtime.
 if [ "${1:-}" = --bundle ]; then
     mkdir -p "$out/assets"
-    cp out/local-activity.zip "$out/assets/local-sf.zip"
     cp "$out/runner.apk" "$out/calculator.apk" "$out/assets/"
-    (cd "$out" && zip -q -0 base.apk assets/{local-sf.zip,runner.apk,calculator.apk})
+    (cd "$out" && zip -q -0 base.apk assets/{runner.apk,calculator.apk})
     "$bt/zipalign" -f 4 "$out/base.apk" "$out/aligned.apk"
     "$bt/apksigner" sign --ks out/debug.keystore --ks-pass pass:android --key-pass pass:android \
         --out "$out/container.apk" "$out/aligned.apk"

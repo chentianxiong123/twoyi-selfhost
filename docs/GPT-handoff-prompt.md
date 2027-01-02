@@ -1,5 +1,7 @@
 # 交接提示词：请接管「自研现代 Android 沙箱 / Agent 原生 OS」技术主导
 
+> **2027-01-02 最新（优先于下方历史快照）：** [批量公开输入与旧演示清理](2027-01-02-m5-public-equivalents.md)。新增242项固定公开来源，剩余样本负载由415降至173，另有5个混合JAR，共178个相关路径；仍读样本build.prop，不宣称独立。剩余输入已用路径/SHA清单约束，禁止隐式增长。宿主已去掉旧演示ZIP和旧Binder/DNS恢复，130MB降至3.1MB。手机仅一次覆盖安装、4,665,292B系统尾部上传；browser_ui --rounds 1通过336帧/71输入/23PID回收，正常b数据不变、UID零进程。当前宿主out/public-equivalent/host/container.apk，系统out/public-equivalent/system.zip（053cd16e…faad）；仅本包/data、无su。下一主攻5个混合JAR改公开底包，再处理剩余原生/HAL/配置；不复测已通长链、不编译AOSP。
+
 > **2027-01-02 当前：** [公开框架资源与SystemUI启动缺口](2027-01-02-m5-public-framework-resources.md)。公开framework-res.apk已默认替换，12,336个资源ID一致；去掉两仪默认浏览器配置。一次33.3秒真机桌面/计算器/HOME/最近任务恢复/退出通过，242帧，19PID回收，无APK重装、正常数据保留。当前系统out/public-res/system.zip（2e9911f9…fccb3），宿主仍merged-post版。公开SystemUI整包试跑被缺失media_router服务阻断，失败候选已撤回；下一步补真实媒体服务依赖，SystemUI尚未替换。手机仅本包/data，无su。
 
 > **2027-01-02 前轮：** [公开显示、电源与锁屏策略](2027-01-02-m5-public-display-policy.md)。公开显示、电源与锁屏策略124类/1255方法已原样切到固定公开QPR3；删除显示几何属性解析和host_managed_display分支。一次32.6秒真机短测通过桌面/计算器/HOME/最近任务恢复/退出，222帧，18PID回收。未重装APK，仅上传7,719,296B，正常数据保留，手机仅本包/data、无su。当前系统out/public-display/system.zip（e9621a01…d06ae3），宿主仍merged-post版。SystemUI未声明KeyguardService，本轮未实现锁屏认证；下一主攻公开SystemUI与匹配资源，整体镜像尚未独立。

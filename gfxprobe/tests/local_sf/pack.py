@@ -14,6 +14,7 @@ OUT = APP / 'out'
 sys.path[:0] = [str(APP.parent / 'path-trap/tools'), str(APP / 'tests')]
 from make_guest13_min import resolve_guest
 from run_hidl import property_area
+from runtime33 import digest
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('root', type=Path)
@@ -33,6 +34,12 @@ system = args.system
 activity = system or args.activity
 sketch = activity or args.sketch
 ROOT = args.root.resolve(strict=True)
+# Make the unfinished migration explicit. New ELF discovery must not silently
+# add another reference-image payload to the default system.
+REFERENCE_INPUTS = ({path: sha for sha, path in
+                     (line.split() for line in Path(__file__).with_name(
+                         'reference-inputs.sha256').read_text().splitlines())}
+                    if system else {})
 SEEDS = ['system/bin/' + name for name in ('linker64', 'surfaceflinger')]
 if not system:
     SEEDS.append('system/bin/hwservicemanager')
@@ -67,6 +74,8 @@ def include(name):
     src = ROOT / resolved[0].lstrip('/')
     if not src.is_file() or not src.resolve().is_relative_to(ROOT):
         return False
+    if system and REFERENCE_INPUTS.get(name) != digest(src):
+        raise SystemExit('unapproved or changed reference input: ' + name)
     files[name] = src
     return True
 
@@ -196,6 +205,11 @@ seen = {path for path in files.values() if path.suffix in ('.apk', '.jar', '.kl'
 while pending := set(files.values()) - seen:
     for src in pending:
         seen.add(src)
+        # Public inputs also include certificates, fonts and runtime data.
+        # Discover DT_NEEDED only in actual ELF payloads, regardless of suffix.
+        with src.open('rb') as stream:
+            if stream.read(4) != b'\x7fELF':
+                continue
         dynamic = subprocess.check_output(['readelf', '-dW', src], text=True)
         for lib in re.findall(r'\(NEEDED\).*?\[(.*?)\]', dynamic):
             # Do not short-circuit: two namespaces can share a SONAME.
