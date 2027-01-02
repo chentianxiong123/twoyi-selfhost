@@ -24,12 +24,16 @@ mode.add_argument('--activity', action='store_true')
 mode.add_argument('--system', action='store_true')
 parser.add_argument('--core-boot-image', action='store_true',
                     help='use the matching public SDK core image; JIT remains disabled')
+parser.add_argument('--precompile-systemui', action='store_true',
+                    help='precompile only SystemUI on this computer with matching SDK ART')
 parser.add_argument('--public-hals', action='store_true',
                     help='public graphics HIDL wrappers (now the default for --system)')
 parser.add_argument('--output', type=Path, help='write a separate candidate archive')
 args = parser.parse_args()
 if args.core_boot_image and not args.system:
     parser.error('--core-boot-image requires --system')
+if args.precompile_systemui and not (args.system and args.core_boot_image):
+    parser.error('--precompile-systemui requires --system --core-boot-image')
 if args.core_boot_image and args.output is None:
     parser.error('--core-boot-image requires --output to preserve the current system archive')
 system = args.system
@@ -321,7 +325,9 @@ if sketch:
     build_prop = framework / framework33.BUILD_PROP if system else ROOT / 'system/build.prop'
     for line in build_prop.read_bytes().splitlines():
         key, sep, value = line.partition(b'=')
-        if sep and (key.startswith(b'ro.build.version.') or key in (b'ro.build.id', b'ro.build.type', b'ro.build.tags')) and len(value) < 92:
+        if sep and (key.startswith(b'ro.build.version.') or key in (
+                b'ro.build.id', b'ro.build.type', b'ro.build.tags',
+                b'ro.system.build.fingerprint')) and len(value) < 92:
             values[key] = value
 if system:
     values.update({b'ro.property_service.version': b'2', b'debug.sf.nobootanimation': b'1',
@@ -386,4 +392,7 @@ with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=2) as z:
     if not system:
         values.update({b'servicemanager.ready': b'true', b'hwservicemanager.ready': b'true'})
         z.writestr('data/ready', property_area(values))
+if args.precompile_systemui:
+    import dexpreopt33
+    dexpreopt33.augment(archive)
 print('Local SF:', len(files), 'files, bytes:', archive.stat().st_size)

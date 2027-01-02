@@ -21,6 +21,8 @@ def main():
                         help='reuse already built native components and host; rebuild/verify Java and pack')
     parser.add_argument('--rebuild-java', action='store_true',
                         help='ignore Java cache hits for this build')
+    parser.add_argument('--precompile-systemui', action='store_true',
+                        help='offline SystemUI AOT, matching public ART, 2 threads and 384MiB Java heap')
     args = parser.parse_args()
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -41,7 +43,8 @@ def main():
         run('native', ['bash', 'tests/build_hidl.sh'])
         run('host-and-apps', ['bash', 'tests/local_sf/build.sh', '--bundle'])
     run('system', [sys.executable, '-B', 'tests/local_sf/pack.py', '--system',
-                   '--core-boot-image', '--output', str(output / 'system.zip')])
+                   '--core-boot-image', '--output', str(output / 'system.zip'),
+                   *(['--precompile-systemui'] if args.precompile_systemui else [])])
     artifacts = {'system': output / 'system.zip'}
     if not args.pack_only:
         host = output / 'container.apk'

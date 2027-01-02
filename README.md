@@ -8,7 +8,7 @@
 
 # twoyi-selfhost
 
-**2027-01-02 当前：** [解除强制解释执行与冷启动](docs/2027-01-02-m5-art-execution.md)。SystemServer/GuestZygote 移除 -Xint，JIT/画像JIT与启动镜像编译仍关闭，允许已有编译代码和常规解释器。相同持久测试data对照：framework 6.664秒→最终4.562秒，首次DOM 9.847秒→最终7.115秒；三次网页/桌面及两次手机HOME恢复通过，有限单机对照，尚非秒开。宿主一次覆盖安装、系统只传小尾部，正常数据已恢复，仅本包/data，无su、绝不碰宿主system/vendor。当前系统 out/startup-system/final/system.zip（8e1940ab…ddd63c），宿主同目录container.apk；默认公开输入链继续有效。
+**2027-01-02 当前：** [SystemUI独立预编译与冷启动](docs/2027-01-02-m5-systemui-dexpreopt.md)。SystemUI公开ART独立预编译已在手机普通应用域加载（执行映射已确认），两轮网页/桌面通过。第二轮framework 3.879秒、首次DOM 6.434秒；前版参考4.562/7.115秒，首轮含迁移为4.526/7.439秒，有限对照不宣称稳定收益。构建显式加 --precompile-systemui，2线程/384MiB堆，首次约65秒、支持缓存，不编整套AOSP、不在手机编译。当前系统 out/dexpreopt/deployed.zip（dd0de083…f3e6bd），宿主仍 startup-system/final/container.apk；无重装，仅传约14MB尾部，正常b已恢复，仅本包/data、无su。下一步集中framework/SystemServer执行开销。
 
 **2027-01-02 当前：** [公开 SurfaceFlinger、libgui、libui 真机接通](docs/2027-01-02-m5-public-surfaceflinger.md)。图形三项实际替换为公开QPR3，另150个库切公开来源（91字节相同、59仅build-id不同）。一次66.6秒网页/桌面定点运行通过，361帧/70输入/23PID回收；完整打包和315路径摘要检查通过。仅6.7MB尾部更新，零APK安装、正常数据保留。手机系统out/public-native/system.zip（83f83414…d2026）、宿主仍merged-post；未选服务和部分native/HAL仍依赖样本。
 

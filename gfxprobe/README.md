@@ -1,5 +1,7 @@
 # 安卓容器 · 显示（gfxprobe）
 
+**2027-01-02 当前：** [SystemUI独立预编译与冷启动](../docs/2027-01-02-m5-systemui-dexpreopt.md)。SystemUI公开ART独立预编译已在手机普通应用域加载（执行映射已确认），两轮网页/桌面通过。第二轮framework 3.879秒、首次DOM 6.434秒；前版参考4.562/7.115秒，首轮含迁移为4.526/7.439秒，有限对照不宣称稳定收益。构建显式加 --precompile-systemui，2线程/384MiB堆，首次约65秒、支持缓存，不编整套AOSP、不在手机编译。当前系统 out/dexpreopt/deployed.zip（dd0de083…f3e6bd），宿主仍 startup-system/final/container.apk；无重装，仅传约14MB尾部，正常b已恢复，仅本包/data、无su。下一步集中framework/SystemServer执行开销。
+
 **2027-01-02 当前：** [完整公开构建与 Java 内容缓存](../docs/2027-01-02-m5-public-build-cache.md)。单入口构建原生组件、宿主/客体应用和系统ZIP，不传样本root；已有公开缓存条件下完整构建256.2秒。六个Java阶段全部命中后，同一系统打包190.4→23.3秒（约8.2倍）；27个Java产物/记录不变，777项系统内容等价，重打包APK内部内容及证书一致。D8显式限堆384MB。本轮零手机操作，手机系统/宿主维持既有好包。下一步集中冷启动首屏；未宣称手机启动提速，尚未验空缓存整链。
 
 **2027-01-02 前轮：** [原生构建退出两仪样本目录](../docs/2027-01-02-m5-public-native-build.md)。build_hidl、平台Binder、InputReader和公开图形HAL统一使用469项固定公开链接输入；无root参数实际构建通过。19个原生产物与修改前逐字节一致，24个入包原生路径与当前真机好包一致，因此本轮零手机上传/安装/运行。默认系统打包与本轮原生构建均不再需要样本root；尚未做空缓存整链构建。系统仍为out/public-profile/independent-system.zip（5ab74d81…20705），宿主仍public-equivalent。下一步收口完整构建入口并减少不变Java服务的重复构建；通用兼容/音频与电脑窗口诊断缺口仍在。

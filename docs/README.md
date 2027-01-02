@@ -4,7 +4,7 @@
 
 ## 1. 接手与当前状态
 
-**2027-01-02 当前：** [解除强制解释执行与冷启动](2027-01-02-m5-art-execution.md)。SystemServer/GuestZygote 移除 -Xint，JIT/画像JIT与启动镜像编译仍关闭，允许已有编译代码和常规解释器。相同持久测试data对照：framework 6.664秒→最终4.562秒，首次DOM 9.847秒→最终7.115秒；三次网页/桌面及两次手机HOME恢复通过，有限单机对照，尚非秒开。宿主一次覆盖安装、系统只传小尾部，正常数据已恢复，仅本包/data，无su、绝不碰宿主system/vendor。当前系统 out/startup-system/final/system.zip（8e1940ab…ddd63c），宿主同目录container.apk；默认公开输入链继续有效。
+**2027-01-02 当前：** [SystemUI独立预编译与冷启动](2027-01-02-m5-systemui-dexpreopt.md)。SystemUI公开ART独立预编译已在手机普通应用域加载（执行映射已确认），两轮网页/桌面通过。第二轮framework 3.879秒、首次DOM 6.434秒；前版参考4.562/7.115秒，首轮含迁移为4.526/7.439秒，有限对照不宣称稳定收益。构建显式加 --precompile-systemui，2线程/384MiB堆，首次约65秒、支持缓存，不编整套AOSP、不在手机编译。当前系统 out/dexpreopt/deployed.zip（dd0de083…f3e6bd），宿主仍 startup-system/final/container.apk；无重装，仅传约14MB尾部，正常b已恢复，仅本包/data、无su。下一步集中framework/SystemServer执行开销。
 
 **2027-01-02 当前：** [完整公开构建与 Java 内容缓存](2027-01-02-m5-public-build-cache.md)。单入口构建原生组件、宿主/客体应用和系统ZIP，不传样本root；已有公开缓存条件下完整构建256.2秒。六个Java阶段全部命中后，同一系统打包190.4→23.3秒（约8.2倍）；27个Java产物/记录不变，777项系统内容等价，重打包APK内部内容及证书一致。D8显式限堆384MB。本轮零手机操作，手机系统/宿主维持既有好包。下一步集中冷启动首屏；未宣称手机启动提速，尚未验空缓存整链。
 
