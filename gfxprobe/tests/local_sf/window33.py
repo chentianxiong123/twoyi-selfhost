@@ -15,11 +15,9 @@ def adapt(reference, output, public):
     subprocess.run([*java, 'windows-extract', public, dex], check=True)
     subprocess.run([*java, 'windows-replace', reference, output, dex], check=True)
     return {'source': 'fixed public QPR3 services.jar', 'public_classes': 1265,
-            'old_classes_replaced': 1268, 'public_methods': 10982, 'adapted_methods': {},
-            'removed_classes': ['com.android.server.wm.HostMessenger',
-                                'com.android.server.wm.HostMessenger$$ExternalSyntheticLambda0',
-                                'com.android.server.wm.TwoyiBootCompletionPolicy'],
+            'old_classes_replaced': 1265, 'public_methods': 10982, 'adapted_methods': {},
+            'removed_classes': [],
             'boot_completion': 'public user/AMS broadcast sequence; no private host socket notification',
             'window_task_insets_policy': 'unmodified public QPR3 package',
             'backend': 'existing authenticated input and GPU/SurfaceFlinger bridges',
-            'remaining': 'sample SystemUI/resources, display adapter and power/keyguard policy'}
+            'remaining': 'compatibility SystemUI outside services.jar'}

@@ -19,6 +19,7 @@ PUBLIC_SHA = '2edf7c35fee49a193a829a7c9fb47c0716bfa636a4bc0c002614d2ec5b69e00f'
 CAPEX_SHA = '7f99d9abb72fae9f53fdd6bfb81dd60d8c43047c9b08278578c2e4dde04ab681'
 PUBLIC_COMPONENTS = {
     'framework-connectivity.jar': PUBLIC_SHA,
+    'service-connectivity.jar': '4af2d439b7c91d8267a8b7729a549920945b4e7842db33bcff7d40652540a60e',
     'framework-connectivity-t.jar': '40561ccccb7e0e6ed5fbbfe174cb9fd574ccafee9831a5cc915c65c3bc80f040',
     'framework-tethering.jar': '22e5a6e163230b924b386b83636407c21cad6e89dd4736c1995e5ef6aa853b11',
 }
@@ -124,47 +125,61 @@ def abi(folder, name='IConnectivityManager'):
     return methods, codes
 
 
-def prepare(root):
+# Self-written publication, independent of the reference image.
+INITIALIZER = '''.class public final Lcom/android/server/ConnectivityServiceInitializer;
+.super Lcom/android/server/SystemService;
+.field private final service:Landroid/os/IBinder;
+.method public constructor <init>(Landroid/content/Context;)V
+    .locals 1
+    invoke-direct {p0, p1}, Lcom/android/server/SystemService;-><init>(Landroid/content/Context;)V
+    new-instance v0, Lio/androidcontainer/server/ConnectivityBinder;
+    invoke-direct {v0, p1}, Lio/androidcontainer/server/ConnectivityBinder;-><init>(Landroid/content/Context;)V
+    iput-object v0, p0, Lcom/android/server/ConnectivityServiceInitializer;->service:Landroid/os/IBinder;
+    return-void
+.end method
+.method public onStart()V
+    .locals 3
+    iget-object v0, p0, Lcom/android/server/ConnectivityServiceInitializer;->service:Landroid/os/IBinder;
+    const-string v1, "connectivity"
+    const/4 v2, 0x0
+    invoke-virtual {p0, v1, v0, v2}, Lcom/android/server/SystemService;->publishBinderService(Ljava/lang/String;Landroid/os/IBinder;Z)V
+    return-void
+.end method
+'''
+
+
+def prepare():
     OUT.mkdir(parents=True, exist_ok=True)
     cp = os.environ.get('DEXLIB2_CP', '/usr/share/java/dexlib2.jar:/usr/share/java/guava.jar')
     java = ['java', '-Xmx384m', '-cp', cp, str(HERE / 'ConnectivityDex.java')]
-    for name in ('public', 'sample', 'init'):
-        shutil.rmtree(OUT / name, ignore_errors=True)
-    for mode, source, name in [('extract-api', public_api(), 'public'),
-                               ('extract-api', root / FRAMEWORK, 'sample'),
-                               ('extract-init', root / SERVICE, 'init')]:
-        subprocess.run([*java, mode, source, OUT / (name + '.dex')], check=True)
-        subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar',
-                        'd', '-j', '2', '-o', OUT / name, OUT / (name + '.dex')], check=True)
-    if abi(OUT / 'public') != abi(OUT / 'sample'):
-        raise RuntimeError('Public/sample connectivity Binder ABI differs')
-    source = OUT / 'init/com/android/server/ConnectivityServiceInitializer.smali'
-    text = source.read_text()
-    old = 'Lcom/android/server/TwoyiOfflineConnectivityService;'
-    pattern = (r'new-instance (v\d+), ' + re.escape(old) + r'\s*'
-               r'invoke-direct \{\1, (p\d+)\}, ' + re.escape(old) + r'-><init>\(Landroid/content/Context;\)V')
-    text, count = re.subn(pattern, lambda m: f'new-instance {m[1]}, '
-                         'Lio/androidcontainer/server/ConnectivityBinder;\n'
-                         f'    invoke-direct {{{m[1]}, {m[2]}}}, '
-                         'Lio/androidcontainer/server/ConnectivityBinder;-><init>(Landroid/content/Context;)V', text)
-    if count != 1:
-        raise RuntimeError('Unexpected connectivity startup site')
-    text = text.replace('Using Twoyi synthetic connectivity backend', 'Using container host-default connectivity observer')
-    source.write_text(text)
-    target = OUT / 'init/io/androidcontainer/server/ConnectivityBinder.smali'
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(adapter((OUT / 'public/android/net/IConnectivityManager.smali').read_text()))
+    public = public_api()
+    service = public_api('service-connectivity.jar')
+    shutil.rmtree(OUT / 'public', ignore_errors=True)
+    subprocess.run([*java, 'extract-api', public, OUT / 'public.dex'], check=True)
+    subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar',
+                    'd', '-j', '2', '-o', OUT / 'public', OUT / 'public.dex'], check=True)
+    methods, codes = abi(OUT / 'public')
+    if len(methods) != 85 or len(codes) != 85:
+        raise RuntimeError('Unexpected pinned public connectivity Binder ABI')
+    smali = OUT / 'init'
+    shutil.rmtree(smali, ignore_errors=True)
+    smali.mkdir()
+    (smali / 'Initializer.smali').write_text(INITIALIZER)
+    (smali / 'ConnectivityBinder.smali').write_text(adapter(
+        (OUT / 'public/android/net/IConnectivityManager.smali').read_text()))
     subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/smali.jar', 'a', '-j', '1',
-                    '-a', '29', '-o', OUT / 'service.dex', *sorted((OUT / 'init').rglob('*.smali'))], check=True)
-    for mode, path, patch in [('framework', FRAMEWORK, 'public.dex'), ('service', SERVICE, 'service.dex')]:
-        subprocess.run([*java, mode, root / path, OUT / Path(path).name, OUT / patch,
-                        OUT / (mode + '-removed.txt')], check=True)
+                    '-a', '29', '-o', OUT / 'service.dex', *sorted(smali.glob('*.smali'))], check=True)
+    shutil.copyfile(public, OUT / Path(FRAMEWORK).name)
+    subprocess.run([*java, 'service', service, OUT / Path(SERVICE).name, OUT / 'service.dex',
+                    OUT / 'service-removed.txt'], check=True)
     (OUT / 'sources.json').write_text(json.dumps({
         'public_source': framework33.URL, 'archive_sha256': framework33.SHA256,
         'public_framework_connectivity_sha256': PUBLIC_SHA, 'public_aidl_methods': 85,
+        'public_service_connectivity_sha256': PUBLIC_COMPONENTS['service-connectivity.jar'],
+        'base': 'complete pinned public QPR3 framework and service; no reference JAR input',
         'outputs': {path: digest(OUT / Path(path).name) for path in (FRAMEWORK, SERVICE)},
         'removed_classes': (OUT / 'service-removed.txt').read_text().splitlines(),
+        'rewritten_initializer': 'ConnectivityServiceInitializer; self-written Binder publication',
         'scope': 'self-written default-network projection, callbacks and request matching; no host network controls',
-        'remaining': 'sample tethering, stats, Wi-Fi, SystemServer startup and unselected class families',
     }, ensure_ascii=False, indent=2) + '\n')
     return {FRAMEWORK: OUT / Path(FRAMEWORK).name, SERVICE: OUT / Path(SERVICE).name}

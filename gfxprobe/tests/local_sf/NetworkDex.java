@@ -106,7 +106,7 @@ final class NetworkDex {
                     } finally { Files.deleteIfExists(temp); }
                 }
             }
-            if (policyApis != 1 || servers.size() != 15 || (!extract && !policyApi && deleted.size() != 23))
+            if (policyApis != 1 || servers.size() != 15 || !deleted.isEmpty())
                 throw new IllegalStateException("Unexpected startup/services set: " + servers + " " + deleted);
             if (extract || policyApi) write(selected, output);
             else {

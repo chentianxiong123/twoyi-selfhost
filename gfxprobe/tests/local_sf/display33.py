@@ -21,4 +21,4 @@ def adapt(reference, output, public):
                          'policy.keyguard': 10},
             'private_display_properties': 'removed from selected families',
             'backend': 'self-written SF/HWC and input bridges; local power JNI never suspends host',
-            'remaining': 'sample SystemUI/resources; display geometry uses public resource policy'}
+            'remaining': 'compatibility SystemUI; display geometry uses public resource policy'}

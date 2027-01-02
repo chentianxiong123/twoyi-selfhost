@@ -101,7 +101,7 @@ final class ConnectivityDex {
                     if (!expected.remove(cls.getType())) throw new IllegalStateException("Unexpected replacement " + cls.getType());
                     if (!framework) check(cls);
                 }
-                if (!expected.isEmpty() || (!framework && removed.size() != (tether ? 1 : stats ? 5 : 23)))
+                if (!expected.isEmpty() || !removed.isEmpty())
                     throw new IllegalStateException("Incomplete connectivity replacement " + expected + removed);
                 String name = "classes2.dex";
                 for (int i = 2; input.getEntry(name) != null; i++) name = "classes" + (i + 1) + ".dex";

@@ -107,18 +107,18 @@ if system:
     framework = framework33.prepare()
     files.update({path: framework / path for path in framework33.PATHS})
     import services33
-    files[services33.PATH] = services33.prepare(ROOT / services33.PATH)
+    files[services33.PATH] = services33.prepare()
     import connectivity33
-    files.update(connectivity33.prepare(ROOT))
+    files.update(connectivity33.prepare())
     files['system/etc/container/connectivity33.json'] = connectivity33.OUT / 'sources.json'
     import netstats33
-    files.update(netstats33.prepare(ROOT, files[connectivity33.SERVICE]))
+    files.update(netstats33.prepare(files[connectivity33.SERVICE]))
     files['system/etc/container/netstats33.json'] = netstats33.OUT / 'sources.json'
     import tethering33
-    files.update(tethering33.prepare(ROOT, files[connectivity33.SERVICE]))
+    files.update(tethering33.prepare(files[connectivity33.SERVICE]))
     files['system/etc/container/tethering33.json'] = tethering33.OUT / 'sources.json'
     import wifi33
-    files.update(wifi33.prepare(ROOT))
+    files.update(wifi33.prepare())
     files['system/etc/container/wifi33.json'] = wifi33.OUT / 'sources.json'
     files['system/etc/container/services33.json'] = services33.OUT / 'sources.json'
     subprocess.run([sys.executable, APP / 'binder/vndk.py'], check=True)

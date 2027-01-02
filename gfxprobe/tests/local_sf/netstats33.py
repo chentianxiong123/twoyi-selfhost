@@ -1,4 +1,4 @@
-"""Replace sample netstats classes with the public QPR3 ABI and our capability service."""
+"""Complete public QPR3 netstats framework and our capability service."""
 import json
 import os
 from pathlib import Path
@@ -42,20 +42,19 @@ INITIALIZER = '''.class public final Lcom/android/server/NetworkStatsServiceInit
 '''
 
 
-def prepare(root, connectivity_service):
+def prepare(connectivity_service):
     OUT.mkdir(parents=True, exist_ok=True)
     cp = os.environ.get('DEXLIB2_CP', '/usr/share/java/dexlib2.jar:/usr/share/java/guava.jar')
     java = ['java', '-Xmx384m', '-cp', cp, str(HERE / 'ConnectivityDex.java')]
-    for name, source in [('public', connectivity33.public_api('framework-connectivity-t.jar')),
-                         ('sample', root / FRAMEWORK)]:
-        shutil.rmtree(OUT / name, ignore_errors=True)
-        subprocess.run([*java, 'stats-extract-api', source, OUT / (name + '.dex')], check=True)
-        subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar', 'd', '-j', '2',
-                        '-o', OUT / name, OUT / (name + '.dex')], check=True)
+    public_framework = connectivity33.public_api('framework-connectivity-t.jar')
+    shutil.rmtree(OUT / 'public', ignore_errors=True)
+    subprocess.run([*java, 'stats-extract-api', public_framework, OUT / 'public.dex'], check=True)
+    subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar', 'd', '-j', '2',
+                    '-o', OUT / 'public', OUT / 'public.dex'], check=True)
     for name, count in [('INetworkStatsService', 17), ('INetworkStatsSession', 10)]:
         public = connectivity33.abi(OUT / 'public', name)
-        if len(public[0]) != count or len(public[1]) != count or public != connectivity33.abi(OUT / 'sample', name):
-            raise RuntimeError('Public/sample network statistics ABI differs: ' + name)
+        if len(public[0]) != count or len(public[1]) != count:
+            raise RuntimeError('Unexpected pinned public network statistics ABI: ' + name)
     smali = OUT / 'init'
     shutil.rmtree(smali, ignore_errors=True)
     smali.mkdir()
@@ -65,19 +64,18 @@ def prepare(root, connectivity_service):
         interface='android/net/INetworkStatsService', name='Stats', count=17))
     subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/smali.jar', 'a', '-j', '1',
                     '-a', '29', '-o', OUT / 'service.dex', *sorted(smali.glob('*.smali'))], check=True)
-    for mode, source, path, patch in [('framework', root / FRAMEWORK, FRAMEWORK, 'public.dex'),
-                                      ('service', connectivity_service, SERVICE, 'service.dex')]:
-        subprocess.run([*java, 'stats-' + mode, source, OUT / Path(path).name,
-                        OUT / patch, OUT / (mode + '-removed.txt')], check=True)
+    shutil.copyfile(public_framework, OUT / Path(FRAMEWORK).name)
+    subprocess.run([*java, 'stats-service', connectivity_service, OUT / Path(SERVICE).name,
+                    OUT / 'service.dex', OUT / 'service-removed.txt'], check=True)
     (OUT / 'sources.json').write_text(json.dumps({
         'public_source': framework33.URL, 'archive_sha256': framework33.SHA256,
         'public_framework_connectivity_t_sha256': PUBLIC_SHA,
         'public_aidl_methods': {'INetworkStatsService': 17, 'INetworkStatsSession': 10},
         'input_connectivity_service_sha256': digest(connectivity_service),
+        'base': 'complete pinned public QPR3 framework and service; no reference JAR input',
         'outputs': {path: digest(OUT / Path(path).name) for path in (FRAMEWORK, SERVICE)},
         'removed_classes': (OUT / 'service-removed.txt').read_text().splitlines(),
         'rewritten_initializer': 'com.android.server.NetworkStatsServiceInitializer; self-written publication only',
         'scope': 'shared Linux UID; byte/packet counters UNSUPPORTED, no history, provider, quota or per-guest-UID attribution',
-        'remaining': 'sample tethering, Wi-Fi, SystemServer startup and unselected class families',
     }, ensure_ascii=False, indent=2) + '\n')
     return {FRAMEWORK: OUT / Path(FRAMEWORK).name, SERVICE: OUT / Path(SERVICE).name}

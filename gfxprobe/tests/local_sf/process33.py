@@ -105,7 +105,7 @@ def adapt(reference, output, public):
                     *sorted(smali.rglob('*.smali'))], check=True)
     subprocess.run([*java, 'replace', reference, output, OUT / 'process-patched.dex'], check=True)
     return {'source': 'fixed public QPR3 services.jar', 'public_classes': 139,
-            'old_classes_replaced': 141, 'adapted_methods': changes,
+            'old_classes_replaced': 139, 'adapted_methods': changes,
             'backend': 'existing authenticated guest Zygote; shared Linux UID; no host lmkd/cgroup control',
             'home_startup': 'public systemReady sequence',
-            'remaining': 'other unselected services still use the global compatibility property'}
+            'base': 'complete public QPR3 services.jar; no reference classes'}

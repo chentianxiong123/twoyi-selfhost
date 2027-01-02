@@ -73,7 +73,7 @@ def patch(source):
     return source, changed
 
 
-def prepare(reference):
+def prepare():
     public = framework33.prepare() / PATH
     OUT.mkdir(parents=True, exist_ok=True)
     cp = os.environ.get('DEXLIB2_CP', '/usr/share/java/dexlib2.jar:/usr/share/java/guava.jar')
@@ -94,7 +94,7 @@ def prepare(reference):
                     'assemble', '-j', '1', '-a', '29', '-o', OUT / 'storage-patched.dex',
                     *sorted(smali.rglob('*.smali'))], check=True)
     storage = OUT / 'services-storage.jar'
-    subprocess.run([*java, 'replace', reference, storage, OUT / 'storage-patched.dex'], check=True)
+    subprocess.run([*java, 'replace', public, storage, OUT / 'storage-patched.dex'], check=True)
     startup = OUT / 'services-startup.jar'
     network = network33.adapt(storage, startup, public)
     process = OUT / 'services-process.jar'
@@ -120,7 +120,7 @@ def prepare(reference):
     output = OUT / 'services.jar'
     media = media33.adapt(dp, output, public)
     manifest = {'public': {'sha256': digest(public), 'source': framework33.URL},
-                'remaining_compatibility': {'sha256': digest(reference)},
+                'base': 'complete pinned public QPR3 services.jar; no reference JAR input',
                 'selected': ['com.android.server.StorageManagerService and nested classes',
                              'com.android.server.storage package',
                              'com.android.server.SystemServer and nested/synthetic classes',
@@ -152,5 +152,4 @@ def prepare(reference):
 
 
 if __name__ == '__main__':
-    import sys
-    print(prepare(Path(sys.argv[1])))
+    print(prepare())

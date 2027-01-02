@@ -77,26 +77,19 @@ def public_framework():
     return output
 
 
-def prepare(root):
+def prepare():
     OUT.mkdir(parents=True, exist_ok=True)
     cp = os.environ.get('DEXLIB2_CP', '/usr/share/java/dexlib2.jar:/usr/share/java/guava.jar')
     java = ['java', '-Xmx384m', '-cp', cp, str(HERE / 'WifiDex.java')]
     public = public_framework()
-    subprocess.run([*java, 'inventory', root / SERVICE, OUT / 'sample-service-classes.txt'], check=True)
-    old_classes = (OUT / 'sample-service-classes.txt').read_text().splitlines()
-    private_classes = [name for name in old_classes if 'Twoyi' in name]
-    if len(private_classes) != 15:
-        raise RuntimeError('Unexpected sample Wi-Fi implementation')
-    for name, source in [('public', public), ('sample', root / FRAMEWORK)]:
-        shutil.rmtree(OUT / name, ignore_errors=True)
-        subprocess.run([*java, 'extract', source, OUT / (name + '.dex')], check=True)
-        subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar', 'd', '-j', '2',
-                        '-o', OUT / name, OUT / (name + '.dex')], check=True)
+    shutil.rmtree(OUT / 'public', ignore_errors=True)
+    subprocess.run([*java, 'extract', public, OUT / 'public.dex'], check=True)
+    subprocess.run(['java', '-Xmx256m', '-jar', '/usr/share/java/baksmali.jar', 'd', '-j', '2',
+                    '-o', OUT / 'public', OUT / 'public.dex'], check=True)
     for name, count in [('IWifiManager', 159), ('IWifiScanner', 3)]:
         current = connectivity33.abi(OUT / 'public', 'wifi/' + name)
-        if (len(current[0]) != count or len(current[1]) != count or
-                current != connectivity33.abi(OUT / 'sample', 'wifi/' + name)):
-            raise RuntimeError('Public/sample Wi-Fi ABI differs: ' + name)
+        if len(current[0]) != count or len(current[1]) != count:
+            raise RuntimeError('Unexpected pinned public Wi-Fi ABI: ' + name)
     smali = OUT / 'init'
     shutil.rmtree(smali, ignore_errors=True)
     smali.mkdir()
@@ -123,13 +116,7 @@ def prepare(root):
         'outputs': {FRAMEWORK: digest(public), SERVICE: digest(service)},
         'public_aidl_methods': {'IWifiManager': 159, 'IWifiScanner': 3},
         'service_classes': (OUT / 'service-classes.txt').read_text().splitlines(),
-        'input_sample_framework_sha256': digest(root / FRAMEWORK),
-        'input_sample_service_sha256': digest(root / SERVICE),
-        'sample_service_classes': len(old_classes),
-        'removed_private_classes': private_classes,
-        'framework_already_public_identical': digest(root / FRAMEWORK) == FRAMEWORK_SHA,
-        'replaced': 'entire service Wi-Fi JAR; framework now sourced from identical pinned public QPR3 bytes',
+        'base': 'complete pinned public Wi-Fi framework; entirely self-written service; no reference JAR input',
         'scope': 'absent guest radio; bounded passive callbacks; oneway failures; no host radio, scanning or locks',
-        'remaining': 'sample SystemServer startup policy, unselected services, SystemUI and resources',
     }, ensure_ascii=False, indent=2) + '\n')
     return {FRAMEWORK: public, SERVICE: service}

@@ -110,7 +110,7 @@ final class ProcessDex {
                     } finally { Files.deleteIfExists(temp); }
                 }
             }
-            if (old.size() != (media ? 194 : display ? 124 : windows ? extract ? 1265 : 1268 : power ? 199 : jobs ? 10 : webkit ? 13 : appops ? 97 : notifications ? 232 : locks ? 28 : users ? 32 : extract ? 139 : 141))
+            if (old.size() != count)
                 throw new IllegalStateException("Unexpected class family size: " + old.size());
             if (extract) write(pool, output);
             else {
@@ -124,12 +124,7 @@ final class ProcessDex {
                 }
                 if (replacements.size() != count) throw new IllegalStateException("Incomplete lifecycle patch");
                 var removed = new HashSet<>(old); removed.removeAll(replacements);
-                if (!removed.equals(windows ? Set.of(
-                        "Lcom/android/server/wm/HostMessenger;",
-                        "Lcom/android/server/wm/HostMessenger$$ExternalSyntheticLambda0;",
-                        "Lcom/android/server/wm/TwoyiBootCompletionPolicy;") : users || locks || notifications || appops || webkit || jobs || power || display || media ? Set.of() : Set.of(
-                        "Lcom/android/server/am/ActivityManagerService$EarlySystemUserHomeStarter;",
-                        "Lcom/android/server/am/ActivityManagerService$$ExternalSyntheticLambda39;")))
+                if (!removed.isEmpty())
                     throw new IllegalStateException("Unexpected removed classes " + removed);
                 for (var cls : retained) {
                     if (removed.contains(cls.getSuperclass()) || cls.getInterfaces().stream().anyMatch(removed::contains))

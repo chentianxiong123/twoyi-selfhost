@@ -77,5 +77,5 @@ def adapt(reference, output, public):
             'manager_adaptation': 'none; public QPR3 SystemServiceManager unchanged',
             'absent_lifecycles': sorted(startup33.OMITTED),
             'public_policy_api': 'QPR3 NetworkPolicyManagerInternal; generated self-written PolicyLocal adapter',
-            'remaining': 'other unselected services; SystemUI/resources/HALs',
+            'base': 'complete public QPR3 services.jar; no reference classes',
             'backend': 'self-written guest-only Binder controls/policy; no netd, firewall, routing, VPN or quota enforcement'}
