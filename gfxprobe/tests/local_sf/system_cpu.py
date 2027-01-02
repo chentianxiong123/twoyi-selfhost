@@ -15,6 +15,8 @@ OUT = Path(__file__).resolve().parents[2] / 'out'
 LOG = OUT / 'system-cpu.log'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--window', action='store_true', help='also require WMS initialization and a display-size transaction')
+parser.add_argument('--archive', type=Path, default=OUT / 'local-system.zip',
+                    help='system ZIP to execute (default: out/local-system.zip)')
 
 
 def command(root, fd, af, hf, gf):
@@ -62,8 +64,8 @@ wait "$pid"
 ''']
 
 
-def run(root, window=False):
-    with zipfile.ZipFile(OUT/'local-system.zip') as archive:
+def run(root, window=False, archive_path=OUT / 'local-system.zip'):
+    with zipfile.ZipFile(archive_path) as archive:
         archive.extractall(root)
     for path in ['system/users/0', 'system/heapdump', 'system_ce/0', 'system_de/0', 'misc/appcompat', 'misc/user/0',
                  'misc/profiles/cur/0', 'misc/profiles/ref', 'misc_ce/0', 'misc_de/0', 'user/0', 'user_de/0', 'app',
@@ -153,4 +155,4 @@ def run(root, window=False):
 if __name__ == '__main__':
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='boot13-') as tmp:
-        run(Path(tmp), args.window)
+        run(Path(tmp), args.window, args.archive)

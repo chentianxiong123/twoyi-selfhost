@@ -10,6 +10,20 @@
 
 这里统计的是文件来源。它不等于 420 项私有技术，也不等于 420 个运行时已加载组件。之前的“剩余 108 个”仅覆盖 `system/lib64`，不能再作为全项目的剩余总数。
 
+## 当前状态（2027-01-02 晚间）
+
+上面的数字是替换前快照，不是当前候选包的数量。公开 profile 已把默认负载从
+47 项降到 6 项；本轮又用固定公开 AOSP/LineageOS HIDL 源替换了四个图形入口：
+allocator 2.0 service/impl、composer 2.1 service、mapper 2.0 impl-2.1。当前仍
+保留为样本输入的只剩两个配置路径：`apex/apex-info-list.xml` 和
+`linkerconfig/ld.config.txt`。公开 HIDL 的四个入口仍在运行时加载本项目自研
+`gralloc.default.so` / `hwcomposer.default.so`，因此这次替换的是协议外壳来源，
+不是把图形后端换成别人的实现。
+
+四个公开入口已在 Debian CPU/QEMU 和手机浏览器桌面回归中验证。候选 ZIP 与证据见
+`docs/2027-01-02-m5-public-guest-profile.md`；两项配置尚未替换，不能把项目称为
+完全脱离样本根目录。
+
 ## 盘点对象与方法
 
 - 默认系统：`gfxprobe/out/public-native/system.zip`，SHA-256 `83f83414fda9d0c7056258c91efcc9469dd82ef1271b03d0bb6fdef8a21d2026`。788 个逻辑 ZIP 条目，764 种 SHA-256 内容。文件大小包含历史增量留下的 ZIP 旧块，不以物理压缩包大小估算依赖。

@@ -45,7 +45,8 @@ def property_area(values):
     return data
 
 
-def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None, frames=1, direct=False):
+def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None, frames=1,
+        direct=False, public_hals=False):
     sf = mode == "--surfaceflinger"
     prop = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     prop.bind(str(tmp / 'property_service'))
@@ -80,12 +81,21 @@ def run(root, qemu, tmp, mode, vulkan=None, render=False, phone=None, frames=1, 
         if not src.is_relative_to(root):
             raise ValueError(f'partition outside guest: {src}')
         cmd += ['--ro-bind', src, '/' + part]
+    if public_hals:
+        public = OUT / 'public-hals'
+        for name in ('android.hardware.graphics.allocator@2.0-service',
+                     'android.hardware.graphics.composer@2.1-service'):
+            cmd += ['--ro-bind', public / name, '/vendor/bin/hw/' + name]
     # Always hide the vendor gralloc and hwcomposer.
     hw = '/vendor/lib64/hw/'
     cmd += ['--tmpfs', hw]
     for lib in ('android.hardware.graphics.allocator@2.0-impl.so',
                 'android.hardware.graphics.mapper@2.0-impl-2.1.so'):
         cmd += ['--ro-bind', root / 'system/vendor/lib64/hw' / lib, hw + lib]
+    if public_hals:
+        for name in ('android.hardware.graphics.allocator@2.0-impl.so',
+                     'android.hardware.graphics.mapper@2.0-impl-2.1.so'):
+            cmd += ['--ro-bind', OUT / 'public-hals' / name, hw + name]
     if render:
         cmd += ['--ro-bind', OUT / 'sf-scene', '/data/sf-scene']
         cmd += ['--tmpfs', '/vendor/lib64/egl', '--ro-bind', OUT / 'libGLES_sf.so',
@@ -234,6 +244,8 @@ if __name__ == '__main__':
     parser.add_argument('--phone', metavar='SERIAL', help='execute --render on the installed test APK')
     parser.add_argument('--frames', type=int, default=1, help='number of paced SurfaceFlinger transactions')
     parser.add_argument('--direct', action='store_true', help='submit phone AHBs only on matching HWC presents')
+    parser.add_argument('--public-hals', action='store_true',
+                        help='overlay the public AOSP graphics HIDL entry points')
     parser.add_argument('--vulkan-hal', type=Path, help='Android arm64 Vulkan HAL for --surfaceflinger')
     parser.add_argument('--qemu', type=Path, default=Path('/usr/bin/qemu-aarch64'))
     args = parser.parse_args()
@@ -251,4 +263,5 @@ if __name__ == '__main__':
         parser.error('--vulkan-hal requires --surfaceflinger')
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     with tempfile.TemporaryDirectory() as work:
-        run(args.root.resolve(strict=True), args.qemu, Path(work), args.mode, args.vulkan_hal, args.render, args.phone, args.frames, args.direct)
+        run(args.root.resolve(strict=True), args.qemu, Path(work), args.mode, args.vulkan_hal,
+            args.render, args.phone, args.frames, args.direct, args.public_hals)

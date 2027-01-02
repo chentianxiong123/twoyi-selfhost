@@ -24,6 +24,8 @@ mode.add_argument('--activity', action='store_true')
 mode.add_argument('--system', action='store_true')
 parser.add_argument('--core-boot-image', action='store_true',
                     help='candidate only: use the matching public SDK core image, keeping -Xint')
+parser.add_argument('--public-hals', action='store_true',
+                    help='build and use public AOSP graphics HIDL passthrough wrappers')
 parser.add_argument('--output', type=Path, help='write a separate candidate archive')
 args = parser.parse_args()
 if args.core_boot_image and not args.system:
@@ -34,6 +36,23 @@ system = args.system
 activity = system or args.activity
 sketch = activity or args.sketch
 ROOT = args.root.resolve(strict=True)
+if args.public_hals and not system:
+    parser.error('--public-hals requires --system')
+if args.public_hals:
+    subprocess.run([APP / 'tests/build_public_hals.sh', ROOT], check=True)
+PUBLIC_HALS = APP / 'out/public-hals'
+required_hals = {
+    'vendor/bin/hw/android.hardware.graphics.allocator@2.0-service':
+        PUBLIC_HALS / 'android.hardware.graphics.allocator@2.0-service',
+    'vendor/bin/hw/android.hardware.graphics.composer@2.1-service':
+        PUBLIC_HALS / 'android.hardware.graphics.composer@2.1-service',
+    'vendor/lib64/hw/android.hardware.graphics.allocator@2.0-impl.so':
+        PUBLIC_HALS / 'android.hardware.graphics.allocator@2.0-impl.so',
+    'vendor/lib64/hw/android.hardware.graphics.mapper@2.0-impl-2.1.so':
+        PUBLIC_HALS / 'android.hardware.graphics.mapper@2.0-impl-2.1.so',
+}
+if args.public_hals and any(not path.is_file() for path in required_hals.values()):
+    raise SystemExit('public HAL build did not produce all four entry points')
 # Make the unfinished migration explicit. New ELF discovery must not silently
 # add another reference-image payload to the default system.
 REFERENCE_INPUTS = ({path: sha for sha, path in
@@ -63,6 +82,8 @@ files = {'system/bin/servicemanager': OUT / 'sf-registry',
          'vendor/lib64/libc++_shared.so': Path(os.environ.get('ANDROID_NDK_HOME', '/usr/local/android-sdk/ndk/28.2.13676358')) /
              'toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so',
          'data/sf-scene': OUT / 'sf-scene'}
+if args.public_hals:
+    files.update(required_hals)
 
 
 def include(name):
