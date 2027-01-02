@@ -26,6 +26,14 @@ PATHS = {
         '24a134100c81156ffd412a5bebb63aaf34a4934717c7573880da893018c6a963'),
     'system/lib64/libsoundpool.so': ('/system/lib64/libsoundpool.so',
         '62b9aacde97ddfa5ffc048684f6669c191e5db47c5adb913f94a5ff870ca9c2a'),
+    # Preserve the public APK/signature, including its unused 32-bit payload.
+    # The packer extracts only arm64 libraries for the 64-bit guest.
+    'product/app/webview/webview.apk': ('/system/product/app/webview/webview.apk',
+        '24c965d3cd72b81bbd0211ca549ca3c5e555e4dbf6fa7b1c3459ddf3d5bc0961'),
+    'system/lib64/libwebviewchromium_loader.so': ('/system/lib64/libwebviewchromium_loader.so',
+        '4aa7fe6b39eb3e243a160a0af062c8d321e342ca7a0a7f3291cdb5018d211fe8'),
+    'system/lib64/libwebviewchromium_plat_support.so': ('/system/lib64/libwebviewchromium_plat_support.so',
+        'fca2914eb18f72682c4cf8d42b556865c0dd6b0ef8cbc36974af51a212125ebb'),
 }
 INPUTS = {**PATHS, 'system/framework/services.jar': ('/system/framework/services.jar',
     '7ee51cbb15b9b3587133f12f53b73247f98aa551547f9943ff3ee496513ef8ef')}

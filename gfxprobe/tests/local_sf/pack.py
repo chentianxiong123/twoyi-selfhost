@@ -142,12 +142,12 @@ if system:
               'system/lib64/libwebviewchromium_loader.so',
               'system/lib64/libwebviewchromium_plat_support.so']
     LIBS.append('apex/com.android.adbd/lib64/')
-    # Ship the unmodified platform WebView, including its extracted native
-    # libraries. PMS scans this as a real system provider; neither the host
-    # WebView nor the compatibility image's browser APK is used.
+    # framework33 supplies the pinned, unmodified public WebView and platform
+    # JNI/RELRO loaders. Do not fall back to the reference provider. PMS scans
+    # this APK as the guest's real provider; the host WebView is not used.
     provider = 'product/app/webview/webview.apk'
-    if not include(provider):
-        raise SystemExit('missing ' + provider)
+    if provider not in framework33.PATHS or provider not in files:
+        raise SystemExit('missing public ' + provider)
     native = OUT / 'local/webview/lib/arm64'
     native.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(files[provider]) as apk:
