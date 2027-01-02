@@ -205,6 +205,7 @@ struct Session {
         surface = eglCreatePbufferSurface(display, config, dimensions);
         if (!surface || !eglMakeCurrent(display,surface,surface,context) || !decoder.initialize()) return false;
         AppGpuCaps caps{APP_GPU_VERSION,id,0,0,0,0,0,0};
+        caps.features|=APP_GPU_POST_SUPPORTED;
         const GLenum keys[] = {GL_MAX_VERTEX_ATTRIBS,GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS,
             GL_MAX_TEXTURE_SIZE,GL_MAX_CUBE_MAP_TEXTURE_SIZE,GL_MAX_RENDERBUFFER_SIZE};
         uint32_t *values[] = {&caps.max_attribs,&caps.max_units,&caps.max_texture,&caps.max_cube,&caps.max_renderbuffer};
@@ -401,7 +402,7 @@ struct Session {
 extern "C" bool app_codec_serve(AppCodecGroup *group, int control, pid_t pid, uint64_t start, int journal) {
     Session session(group,pid,start);
     ChecksumCalculator checksum; checksum.setVersion(0);
-    unsigned commands=0,packets=0,frames=0,images=0;
+    unsigned commands=0,packets=0,frames=0,images=0,posts=0;
     bool ok=true;
     for (;;) {
         struct pollfd p[]={{control,POLLIN,0},{session.stream_fd,POLLIN,0}};
@@ -457,23 +458,26 @@ extern "C" bool app_codec_serve(AppCodecGroup *group, int control, pid_t pid, ui
                 dprintf(journal,"app texture target pid=%d context=%u ticket=%u error=%#x\n",pid,session.id,ticket,m.a[1]);
         } else if (ok && op==APP_GPU_TEXTURE_IMAGE_DESTROY) {
             ok=!count && session.destroyTextureImage(m);
-        } else if (ok && (op==APP_GPU_FINISH || op==APP_GPU_UNBIND)) {
-            ok=!count && !m.size && session.context;
+        } else if (ok && (op==APP_GPU_FINISH || op==APP_GPU_UNBIND || op==APP_GPU_POST)) {
+            ok=!count && !m.size && session.context && (op!=APP_GPU_POST || session.target);
             if (ok) {
                 glFinish();
                 // A -1 queue fence is valid after this host acknowledgement.
-                if (op==APP_GPU_UNBIND) session.clearTarget();
-                else ++frames;
+                if (op==APP_GPU_UNBIND || op==APP_GPU_POST) session.clearTarget();
+                if (op!=APP_GPU_UNBIND) ++frames;
+                if (op==APP_GPU_POST) ++posts;
                 m.a[0]=1;
             }
         } else ok=false;
         for (int i=0;i<count;++i) if (fds[i]>=0) close(fds[i]);
         if (!ok) { dprintf(journal,"app codec control rejected pid=%d op=%u fds=%d\n",pid,op,count); break; }
         ++commands;
-        if (op==APP_GPU_OPEN || (op==APP_GPU_BIND && !frames) || (op==APP_GPU_FINISH && frames<=3))
+        if (op==APP_GPU_OPEN || (op==APP_GPU_BIND && !frames) ||
+                ((op==APP_GPU_FINISH || op==APP_GPU_POST) && frames<=3))
             dprintf(journal,"app codec pid=%d op=%u context=%u result=%u frames=%u\n",pid,op,session.id,m.a[0],frames);
         if (send(control,&m,header+m.size,MSG_NOSIGNAL)!=static_cast<ssize_t>(header+m.size)) { ok=false; break; }
     }
-    dprintf(journal,"app codec closed pid=%d commands=%u packets=%u frames=%u images=%u ok=%d\n",pid,commands,packets,frames,images,ok);
+    dprintf(journal,"app codec closed pid=%d commands=%u packets=%u frames=%u images=%u posts=%u ok=%d\n",
+            pid,commands,packets,frames,images,posts,ok);
     return ok;
 }

@@ -40,6 +40,7 @@ struct Context {
     unsigned id=0;
     bool owned=false;
     bool first_current=true;
+    bool post_supported=false;
     const char *extensions="";
     pthread_t owner{};
     Surface *surface=nullptr;
@@ -316,6 +317,7 @@ EGLContext eglCreateContext(EGLDisplay d,EGLConfig config,EGLContext share,const
     if (m.size==sizeof(caps)) memcpy(&caps,m.data,sizeof(caps));
     if (!ok || caps.version!=APP_GPU_VERSION || caps.max_attribs<16) { bad(EGL_BAD_ALLOC); return EGL_NO_CONTEXT; }
     c->id=caps.context;
+    c->post_supported=(caps.features&APP_GPU_POST_SUPPORTED)!=0;
     c->checksum.setVersion(0);
     c->shared=other ? other->shared : GLSharedGroupPtr(new GLSharedGroup());
     c->stream=std::make_unique<GuestUnixStream>(c->fd);
@@ -443,7 +445,12 @@ EGLBoolean eglSwapBuffers(EGLDisplay d,EGLSurface handle) {
     if (!valid(d)) return EGL_FALSE;
     if (!surfaces.count(s) || !current || current->surface!=s) return bad(EGL_BAD_SURFACE);
     if (!s->window) return control(current,APP_GPU_FINISH) ? EGL_TRUE : bad(EGL_CONTEXT_LOST);
-    if (!s->buffer || !control(current,APP_GPU_FINISH) || !control(current,APP_GPU_UNBIND)) return bad(EGL_CONTEXT_LOST);
+    if (!s->buffer) return bad(EGL_CONTEXT_LOST);
+    // The negotiated host operation finishes and releases the target before
+    // acknowledging. Keep the split protocol for older host libraries.
+    bool posted=current->post_supported ? control(current,APP_GPU_POST) :
+        control(current,APP_GPU_FINISH) && control(current,APP_GPU_UNBIND);
+    if (!posted) return bad(EGL_CONTEXT_LOST);
     ANativeWindowBuffer *b=s->buffer; s->buffer=nullptr;
     if (s->window->queueBuffer(s->window,b,-1)) return bad(EGL_BAD_NATIVE_WINDOW);
     return acquire(current,s) ? EGL_TRUE : bad(EGL_BAD_ALLOC);

@@ -1,0 +1,84 @@
+{
+  "date": "2027-01-02",
+  "base_commit": "c0f0e8c",
+  "change": "Negotiated APP_GPU_POST finishes and unbinds the target in one control acknowledgement",
+  "post_stage_roundtrips_before": 4,
+  "post_stage_roundtrips_after": 2,
+  "old_host_fallback": "APP_GPU_FINISH then APP_GPU_UNBIND; not separately exercised this round",
+  "original_click_failure": "Not reproduced during 12 complete rounds; permanent resolution not claimed",
+  "baseline": {
+    "directory": "gfxprobe/out/local/browser-ui-20270102-111229",
+    "exit_code": 0,
+    "rounds": 12,
+    "seconds": 362.7,
+    "guest_pids_reaped": 21,
+    "input_events": 855,
+    "host_resume": {
+      "seconds": 0.522,
+      "same_pids": 21,
+      "same_document": true,
+      "runtime_prepare_unchanged": true
+    },
+    "normal_packages_unchanged": true,
+    "runtime_prepare": "runtime reused=785 written=1 removed=0 bytes=131072 stageMs=175\nprepareMs=247 isolated=false\n",
+    "closed": [
+      "system closed frames=2758 inputs=855 reason=host"
+    ]
+  },
+  "targeted": {
+    "directory": "gfxprobe/out/local/browser-ui-20270102-112146",
+    "exit_code": 0,
+    "rounds": 1,
+    "seconds": 58.1,
+    "guest_pids_reaped": 21,
+    "input_events": 76,
+    "host_resume": {
+      "seconds": 0.441,
+      "same_pids": 21,
+      "same_document": true,
+      "runtime_prepare_unchanged": true
+    },
+    "normal_packages_unchanged": true,
+    "runtime_prepare": "runtime reused=784 written=2 removed=0 bytes=11480224 stageMs=252\nprepareMs=331 isolated=false\n",
+    "closed": [
+      "system closed frames=302 inputs=76 reason=host"
+    ]
+  },
+  "post_operations": 264,
+  "codec_connections": 18,
+  "all_codec_connections_ok": true,
+  "build": {
+    "command": "python3 -B gfxprobe/codec/build.py all --run",
+    "exit_code": 0,
+    "new_control_protocol_covered_by_phone": true
+  },
+  "performance_improvement_measured": false,
+  "host_apk_installs": 1,
+  "full_zip_uploads": 0,
+  "artifacts": {
+    "base": "4c70b4fc347a18d7c8db8da9945129fd2a00a30ff8e779f4056dc2139c311e98",
+    "archive": "50929dfb9a36052aba399a11c35b40a320909c49cd3645c5520b5c3b190b09e3",
+    "baseBytes": 280268284,
+    "archiveBytes": 283132868,
+    "deltaOffset": 280199168,
+    "deltaUploadBytes": 2933700,
+    "guest": "8f920e31ab1ec6d529977ed3d2b940e006f5bd14017078c16c3f55bd0b479a0c",
+    "host_apk": "a2fff8e367114f842347c832ad9ab38b7f55f0d03cdc93d2c2dff7c1512c3170"
+  },
+  "final_checks": {
+    "hashes": {
+      "files/local-system.zip": "50929dfb9a36052aba399a11c35b40a320909c49cd3645c5520b5c3b190b09e3",
+      "files/b-test/data/bootstrap.jar": "8152ec2ee8f44f3f021916ef1fd9c46a09e238933b2db807f5c8628d4a511a84",
+      "files/b-test/vendor/lib64/egl/libGLES_codec.so": "8f920e31ab1ec6d529977ed3d2b940e006f5bd14017078c16c3f55bd0b479a0c",
+      "files/b/data/system/packages.xml": "bcf83159c51de4735235c59602036127341123a7309f5f6dcc1ca5fc5a37cc24",
+      "files/b-test/system/lib64/libcontainer_binder.so": "2eeec11cd27f37d27637335e8c40f46b00db5e270fefbe7b92f2d21e3829ebb3",
+      "files/b-test/vendor/lib64/libcontainer_binder.so": "2eeec11cd27f37d27637335e8c40f46b00db5e270fefbe7b92f2d21e3829ebb3"
+    },
+    "host_apk": "a2fff8e367114f842347c832ad9ab38b7f55f0d03cdc93d2c2dff7c1512c3170",
+    "uid10227_processes": [],
+    "diagnostic_markers": "",
+    "normal_packages_stat": "2839526 1798624222",
+    "forward": "\n",
+    "reverse": "\n"
+  }
+}

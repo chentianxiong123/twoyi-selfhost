@@ -68,7 +68,7 @@ gfxstream 可从 [固定 commit](https://github.com/google/gfxstream/tree/f2a035
 
 1. 每 context 独立 encoder/state/decoder 与 TLS current，share context 共享 GLSharedGroup 和真实 host EGL share group。线程归属检查禁止同时 current。Fossify 使用一个 context；Material Files 已实测上传与渲染两个 context 的 EGLImage 共享存储，尚未全面覆盖任意跨线程 current/share group 组合。
 2. SO_PEERCRED + PID/starttime 认证控制连接，交接独立 SOCK_STREAM；窗口 bind 校验 BufferInfo、登记 backing 和 lease writer，并持独立 AHB/lease 引用。
-3. BufferQueue dequeue → 等待 acquire → 已登记 GPU AHB → host color FBO + stencil8 → 同步 codec finish/控制 ack → queue(-1)。framebuffer0 重映射保留 guest 查询语义；FLIP_V 随 buffer 交给 SF。
+3. BufferQueue dequeue → 等待 acquire → 已登记 GPU AHB → host color FBO + stencil8 → 同步 codec barrier → 合并的 APP_GPU_POST（host finish + 解绑 + ack）→ queue(-1)。按能力位协商，旧 host 回退 FINISH/UNBIND；提交/解绑阶段的往返由4次减至2次，GPU完成后才交出缓冲。framebuffer0 重映射保留 guest 查询语义；FLIP_V 随 buffer 交给 SF。
 4. SF 继续使用独立 `libGLES_sf.so`。薄 `libGLES_container.so` 选择 SF 或应用驱动；未重用两仪私有图形协议。
 5. texture-only 硬件位图有独立 128 槽 AHB 池，不占窗口槽；仅 RGBA/RGBX、每边至多4096，登记线性 backing 总预算 64MiB。句柄携带 dma-buf 与 lease writer；每次分配按 lease 关闭状态回收，会话结束清理。达到预算或槽位上限返回分配失败。
 6. `APP_GPU_IMAGE` 在控制通道传 BufferInfo、GL 对象名和两个 FD，宿主核对登记 backing 与 lease 身份，再对原生 EGLImage 绑定纹理存储。guest 指针不出进程；原 codec 的 raw EGLImage opcode 继续拒绝。公开 encoder 处理 external sampler 到 2D 的映射，宿主临时切换目标纹理后恢复原绑定。
