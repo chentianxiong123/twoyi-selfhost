@@ -1,6 +1,8 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2027-01-02 当前：** [窗口提交合并与浏览器连续使用](../docs/2027-01-02-m5-window-post.md)。硬件绘制版本连续12轮网页/桌面及手机HOME恢复通过，未复现旧点击失效。新增按能力协商的APP_GPU_POST，提交/解绑往返4→2，GPU完成与身份/lease校验保留；改后仅一次58秒定向验证通过，实际264次POST。当前宿主out/merged-post/host/container.apk、系统out/merged-post/system.zip（50929dfb…09e3）；正常数据保留，仅本包/data，无su。后续按改动短测，无新故障不重复长回归。
+**2027-01-02 当前：** [公开任务调度网络约束替换](../docs/2027-01-02-m5-public-job-network.md)。任务调度网络控制整组10类/87方法切到公开QPR3，移除两仪无网络降级分支；旧兼容位直接读取类4→3。仅一次47.6秒定向真机运行通过：联网任务实际执行、不可用网络任务保持pending。无APK安装，尾部更新7,698,006B，正常数据保留。当前系统out/public-jobs/system.zip（ea19e3b6…bbd1a），宿主保持merged-post版；手机仅本包/data，无su，后续按改动短测。
+
+**2027-01-02 前轮：** [窗口提交合并与浏览器连续使用](../docs/2027-01-02-m5-window-post.md)。硬件绘制版本连续12轮网页/桌面及手机HOME恢复通过，未复现旧点击失效。新增按能力协商的APP_GPU_POST，提交/解绑往返4→2，GPU完成与身份/lease校验保留；改后仅一次58秒定向验证通过，实际264次POST。当前宿主out/merged-post/host/container.apk、系统out/merged-post/system.zip（50929dfb…09e3）；正常数据保留，仅本包/data，无su。后续按改动短测，无新故障不重复长回归。
 
 **2027-01-02 前轮：** [WebView真实硬件绘制](../docs/2027-01-02-m5-webview-texture-images.md)。真实纹理 EGLImage 已打通 WebView 硬件绘制：201次OnDrawHardware、220次DrawAndSwap，196个瓦片样本硬预算25MiB。图像支持跨context与源资源删除后的保活，PID/start及lease检查保留。修复首轮8条GPU连接耗尽，上限有界调整为16，窗口仍32槽/64MiB。带观察三轮及撤观察后的生产三轮网页/桌面/手机HOME分别通过；最终736帧/221输入/21PID回收，正常数据保留。原偶发点击问题仍未宣称根治。当前宿主out/texture-image/host/container.apk，系统out/texture-image/final/system.zip（4c70b4fc…c311e98）；仅本包/data，无su。
 

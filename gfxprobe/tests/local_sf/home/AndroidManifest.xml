@@ -39,6 +39,8 @@
         </receiver>
         <service android:name=".ProcessCheckService" android:exported="false"
                 android:process=":processcheck" />
+        <service android:name=".JobCheckService" android:exported="true"
+                android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".IsolatedCheckService" android:exported="false"
                 android:process=":isolatedcheck" android:isolatedProcess="true"
                 android:useAppZygote="true" />

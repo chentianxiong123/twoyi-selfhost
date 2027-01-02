@@ -23,6 +23,9 @@ public final class BootReceiver extends BroadcastReceiver {
         Log.i("ContainerHome", "received " + intent.getAction());
         UserCheck.receive(context, intent);
         if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) bootCompleted = true;
+        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) &&
+                new File("/data/check-jobs").isFile())
+            new Thread(() -> JobCheckService.check(context), "guest-job-check").start();
         // Only the isolated offscreen runner requests these cross-process checks.
         if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) ||
                 !new File("/data/check-services").isFile()) return;
