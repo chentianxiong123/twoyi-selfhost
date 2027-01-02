@@ -11,7 +11,9 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-enum { APP_RENDER_CLIENTS = 8 };
+// Threaded WebView uses separate upload/render contexts and one image broker.
+// Keep connections bounded independently of the unchanged AHB slot/byte caps.
+enum { APP_RENDER_CLIENTS = 16 };
 typedef struct {
     pthread_t thread;
     int fd, journal;

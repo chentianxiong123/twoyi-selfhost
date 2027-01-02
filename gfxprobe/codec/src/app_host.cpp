@@ -3,6 +3,7 @@
 #include "render_wire.h"
 #include "direct_decoder.h"
 #include "host_unix_stream.h"
+#include "texture_images.h"
 #include <EGL/eglext.h>
 #include <GLES2/gl2ext.h>
 #include <errno.h>
@@ -31,6 +32,7 @@ struct AppCodecGroup {
         return nullptr;
     }
     std::map<unsigned, Context> contexts;
+    containercodec::TextureImages texture_images;
     unsigned next = 0;
 };
 
@@ -118,6 +120,7 @@ struct Session {
 
     Session(AppCodecGroup *g, pid_t p, uint64_t s) : group(g), pid(p), start(s) {}
     ~Session() {
+        group->texture_images.clearOwner(this);
         if (context) {
             glFinish();
             clearTarget();
@@ -170,6 +173,7 @@ struct Session {
         }
         m.size = 2*sizeof(keys); m.a[0] = 1; m.a[1] = APP_GPU_VERSION;
         m.a[2] = image_support(display);
+        m.a[3] = containercodec::TextureImages::supported(display);
         return true;
     }
     bool open(RenderMessage &m, int fd) {
@@ -208,7 +212,8 @@ struct Session {
         if (caps.max_attribs<16) return false;
         const char *extensions=reinterpret_cast<const char *>(glGetString(GL_EXTENSIONS));
         const char *version=reinterpret_cast<const char *>(glGetString(GL_VERSION));
-        if (image_support(display) && extension(extensions,"GL_OES_EGL_image"))
+        if ((image_support(display) || containercodec::TextureImages::supported(display)) &&
+                extension(extensions,"GL_OES_EGL_image"))
             caps.features|=APP_GPU_EGL_IMAGE;
         int major=0,minor=0;
         if (version) sscanf(version,"OpenGL ES %d.%d",&major,&minor);
@@ -222,6 +227,61 @@ struct Session {
         if (setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout)) ||
             setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout))) return false;
         stream_fd=fd;
+        return true;
+    }
+    bool createTextureImage(RenderMessage &m) {
+        // A context-free broker connection owns image tickets independently
+        // of the source context's control/stream lifetime.
+        if (context || m.size) return false;
+        unsigned source=m.a[0],name=m.a[1];
+        EGLint level=static_cast<EGLint>(m.a[2]);
+        EGLBoolean preserved=m.a[3];
+        if (!display && !info(m)) return false;
+        EGLint error=EGL_BAD_CONTEXT;
+        uint32_t ticket=0;
+        {
+            std::lock_guard<std::mutex> lock(group->mutex);
+            auto found=group->contexts.find(source);
+            if (found!=group->contexts.end() && found->second.pid==pid && found->second.start==start) {
+                if (!name) error=EGL_BAD_PARAMETER;
+                else if (preserved!=EGL_TRUE && preserved!=EGL_FALSE) error=EGL_BAD_PARAMETER;
+                else ticket=group->texture_images.create({pid,start},this,display,found->second.context,
+                    name,level,preserved,found->second.images->retain(GL_TEXTURE,name),error);
+            }
+        }
+        m.a[0]=1; m.a[1]=error; m.a[2]=ticket; m.size=0;
+        return true;
+    }
+    bool destroyTextureImage(RenderMessage &m) {
+        if (context || m.size) return false;
+        bool ok=group->texture_images.erase({pid,start},this,m.a[0]);
+        m.a[0]=1; m.a[1]=ok ? EGL_SUCCESS : EGL_BAD_PARAMETER;
+        return true;
+    }
+    bool targetTextureImage(RenderMessage &m) {
+        if (!context || m.size || !m.a[1] ||
+            (m.a[0]!=GL_TEXTURE_2D && m.a[0]!=GL_TEXTURE_EXTERNAL_OES && m.a[0]!=GL_RENDERBUFFER)) return false;
+        auto image=group->texture_images.get({pid,start},m.a[2]);
+        if (!image) { m.a[0]=1; m.a[1]=GL_INVALID_VALUE; return true; }
+        bool rb=m.a[0]==GL_RENDERBUFFER;
+        GLint bound=0;
+        glGetIntegerv(rb ? GL_RENDERBUFFER_BINDING : GL_TEXTURE_BINDING_2D,&bound);
+        if (rb ? static_cast<GLuint>(bound)!=m.a[1] : !glIsTexture(m.a[1])) return false;
+        glFinish();
+        GLenum previous=glGetError();
+        if (previous) decoder.setPendingError(previous);
+        if (rb) {
+            auto target=reinterpret_cast<PFNGLEGLIMAGETARGETRENDERBUFFERSTORAGEOESPROC>(eglGetProcAddress("glEGLImageTargetRenderbufferStorageOES"));
+            target(GL_RENDERBUFFER,image->image);
+        } else {
+            glBindTexture(GL_TEXTURE_2D,m.a[1]);
+            auto target=reinterpret_cast<PFNGLEGLIMAGETARGETTEXTURE2DOESPROC>(eglGetProcAddress("glEGLImageTargetTexture2DOES"));
+            target(GL_TEXTURE_2D,image->image);
+            glBindTexture(GL_TEXTURE_2D,bound);
+        }
+        GLenum error=glGetError();
+        if (!error) decoder.imageLifetimes()->import(rb ? GL_RENDERBUFFER : GL_TEXTURE,m.a[1],image);
+        m.a[0]=1; m.a[1]=error;
         return true;
     }
     bool image(RenderMessage &m, int pixel, int writer) {
@@ -385,6 +445,18 @@ extern "C" bool app_codec_serve(AppCodecGroup *group, int control, pid_t pid, ui
             if (ok && ++images<=8)
                 dprintf(journal,"app image pid=%d context=%u import=%u target=%#x error=%u slot=%u size=%ux%u\n",
                     pid,session.id,images,target,m.a[1],source.slot,source.width,source.height);
+        } else if (ok && op==APP_GPU_TEXTURE_IMAGE_CREATE) {
+            unsigned source=m.a[0],name=m.a[1];
+            ok=!count && session.createTextureImage(m);
+            if (ok && ++images<=8)
+                dprintf(journal,"app texture image pid=%d source=%u texture=%u ticket=%u error=%#x\n",pid,source,name,m.a[2],m.a[1]);
+        } else if (ok && op==APP_GPU_TEXTURE_IMAGE_TARGET) {
+            unsigned ticket=m.a[2];
+            ok=!count && session.targetTextureImage(m);
+            if (ok && ++images<=8)
+                dprintf(journal,"app texture target pid=%d context=%u ticket=%u error=%#x\n",pid,session.id,ticket,m.a[1]);
+        } else if (ok && op==APP_GPU_TEXTURE_IMAGE_DESTROY) {
+            ok=!count && session.destroyTextureImage(m);
         } else if (ok && (op==APP_GPU_FINISH || op==APP_GPU_UNBIND)) {
             ok=!count && !m.size && session.context;
             if (ok) {

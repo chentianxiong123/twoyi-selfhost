@@ -105,6 +105,7 @@ def main():
             run(build / 'codec_roundtrip', env=dict(env, CODEC_FRAGMENT_BYTES='37'), timeout=60)
             run(build / 'codec_protocol_test', env=env, timeout=30)
             run(build / 'codec_image_lifetime_test', env=env, timeout=30)
+            run(build / 'codec_texture_image_test', env=env, timeout=30)
 
 
 if __name__ == '__main__':

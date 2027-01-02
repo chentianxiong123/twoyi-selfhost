@@ -23,6 +23,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -62,6 +63,8 @@ struct Surface {
 struct Image {
     ClientHandle handle{};
     int lease=-1;
+    unsigned ticket=0;
+    Image() { handle.fd=-1; }
     ~Image() { if (handle.fd>=0) close(handle.fd); if (lease>=0) close(lease); }
 };
 std::recursive_mutex mutex;
@@ -73,6 +76,9 @@ std::map<EGLint,EGLint> config_attrs;
 thread_local Context *current=nullptr;
 bool initialized=false;
 bool image_capable=false;
+bool texture_image_capable=false;
+int image_control=-1;
+unsigned texture_image_count=0;
 EGLBoolean bad(EGLint e) { error=e; return EGL_FALSE; }
 bool valid(EGLDisplay d) { if (d!=&display_handle) return bad(EGL_BAD_DISPLAY); return true; }
 gl2_client_context_t *accessor() { return current ? current->encoder.get() : nullptr; }
@@ -130,10 +136,11 @@ void image_target(void *self, GLenum target, GLeglImageOES opaque) {
     }
     GLuint name=target==GL_RENDERBUFFER ? current->state.boundRenderbuffer() : current->state.getBoundTexture(target);
     if (!name) { encoder->setError(GL_INVALID_OPERATION); return; }
-    RenderMessage m{}; m.op=APP_GPU_IMAGE; m.a[0]=target; m.a[1]=name; m.size=sizeof(BufferInfo);
-    memcpy(m.data,&image->handle.info,sizeof(BufferInfo));
+    RenderMessage m{}; m.op=image->ticket ? APP_GPU_TEXTURE_IMAGE_TARGET : APP_GPU_IMAGE;
+    m.a[0]=target; m.a[1]=name; m.a[2]=image->ticket;
+    if (!image->ticket) { m.size=sizeof(BufferInfo); memcpy(m.data,&image->handle.info,sizeof(BufferInfo)); }
     int rights[]={image->handle.fd,image->lease};
-    if (!barrier(current) || !rpc(current->control,m,rights,2)) {
+    if (!barrier(current) || !rpc(current->control,m,image->ticket ? nullptr : rights,image->ticket ? 0 : 2)) {
         encoder->setError(GL_INVALID_OPERATION); return;
     }
     if (m.a[1]) { encoder->setError(m.a[1]); return; }
@@ -206,6 +213,7 @@ EGLBoolean eglInitialize(EGLDisplay d,EGLint *major,EGLint *minor) {
         close(fd);
         if (!ok) return bad(EGL_NOT_INITIALIZED);
         image_capable=m.a[2]!=0;
+        texture_image_capable=m.a[3]!=0;
         for (unsigned i=0;i<m.size/(2*sizeof(EGLint));++i) {
             EGLint pair[2]; memcpy(pair,m.data+i*sizeof(pair),sizeof(pair)); config_attrs[pair[0]]=pair[1];
         }
@@ -225,10 +233,11 @@ const char *eglQueryString(EGLDisplay d,EGLint key) {
         case EGL_VENDOR: return "AndroidContainer";
         case EGL_VERSION: return "1.4 AndroidContainer public GLES codec";
         case EGL_CLIENT_APIS: return "OpenGL_ES";
-        // Only registered native buffers and synchronous completed fences;
-        // no damage, buffer age, arbitrary buffers or native fence FD export.
-        case EGL_EXTENSIONS: return image_capable ?
-            "EGL_KHR_image_base EGL_ANDROID_image_native_buffer EGL_KHR_fence_sync" : "EGL_KHR_fence_sync";
+        case EGL_EXTENSIONS:
+            if (image_capable && texture_image_capable) return
+                "EGL_KHR_image_base EGL_ANDROID_image_native_buffer EGL_KHR_gl_texture_2D_image EGL_KHR_fence_sync";
+            if (texture_image_capable) return "EGL_KHR_image_base EGL_KHR_gl_texture_2D_image EGL_KHR_fence_sync";
+            return image_capable ? "EGL_KHR_image_base EGL_ANDROID_image_native_buffer EGL_KHR_fence_sync" : "EGL_KHR_fence_sync";
         default: bad(EGL_BAD_PARAMETER); return nullptr;
     }
 }
@@ -498,13 +507,49 @@ EGLBoolean eglWaitNative(EGLint engine) { return engine==EGL_CORE_NATIVE_ENGINE 
 EGLImageKHR eglCreateImageKHR(EGLDisplay d,EGLContext context,EGLenum target,EGLClientBuffer buffer,const EGLint *attrs) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
     if (!valid(d)) return EGL_NO_IMAGE_KHR;
+    EGLint level=0; EGLBoolean preserved=EGL_FALSE;
+    for (const EGLint *a=attrs;a && *a!=EGL_NONE;a+=2) {
+        if (a[0]==EGL_IMAGE_PRESERVED_KHR && (a[1]==EGL_TRUE || a[1]==EGL_FALSE)) preserved=a[1];
+        else if (a[0]==EGL_GL_TEXTURE_LEVEL_KHR) {
+            if (target!=EGL_GL_TEXTURE_2D_KHR) { bad(EGL_BAD_MATCH); return EGL_NO_IMAGE_KHR; }
+            level=a[1];
+        } else {
+            bad(EGL_BAD_PARAMETER); return EGL_NO_IMAGE_KHR;
+        }
+    }
+    if (target==EGL_GL_TEXTURE_2D_KHR && texture_image_capable) {
+        auto *source=static_cast<Context *>(context);
+        if (!contexts.count(source)) { bad(EGL_BAD_CONTEXT); return EGL_NO_IMAGE_KHR; }
+        uintptr_t name=reinterpret_cast<uintptr_t>(buffer);
+        if (!name || name>UINT32_MAX) { bad(EGL_BAD_PARAMETER); return EGL_NO_IMAGE_KHR; }
+        // Never touch another thread's encoder/stream. An unbound context
+        // was drained by detach(); other-thread GL access requires the
+        // application's normal inter-context synchronization.
+        if (source==current && !barrier(source)) { bad(EGL_CONTEXT_LOST); return EGL_NO_IMAGE_KHR; }
+        if (image_control<0) image_control=connect_control();
+        RenderMessage m{}; m.op=APP_GPU_TEXTURE_IMAGE_CREATE;
+        m.a[0]=source->id; m.a[1]=name; m.a[2]=level; m.a[3]=preserved;
+        if (image_control<0 || !rpc(image_control,m)) { bad(EGL_BAD_ALLOC); return EGL_NO_IMAGE_KHR; }
+        if (m.a[1]!=EGL_SUCCESS || !m.a[2]) { bad(m.a[1]); return EGL_NO_IMAGE_KHR; }
+        auto image=std::make_unique<Image>();
+        image->ticket=m.a[2];
+        image->handle.info.width=source->state.queryTexWidth(level,name);
+        image->handle.info.height=source->state.queryTexHeight(level,name);
+        // gfxstream does not populate per-level dimensions for GenerateMipmap.
+        // A successful native nonzero-level export requires a complete mip
+        // chain, whose dimensions follow the base level.
+        if (level>0 && level<32) {
+            if (!image->handle.info.width) image->handle.info.width=
+                std::max(1,source->state.queryTexWidth(0,name)>>level);
+            if (!image->handle.info.height) image->handle.info.height=
+                std::max(1,source->state.queryTexHeight(0,name)>>level);
+        }
+        ++texture_image_count;
+        Image *result=image.release(); images.insert(result); return result;
+    }
     if (!image_capable || context!=EGL_NO_CONTEXT || target!=EGL_NATIVE_BUFFER_ANDROID || !buffer) {
         bad(EGL_BAD_PARAMETER); return EGL_NO_IMAGE_KHR;
     }
-    for (const EGLint *a=attrs;a && *a!=EGL_NONE;a+=2)
-        if (a[0]!=EGL_IMAGE_PRESERVED_KHR || (a[1]!=EGL_TRUE && a[1]!=EGL_FALSE)) {
-            bad(EGL_BAD_ATTRIBUTE); return EGL_NO_IMAGE_KHR;
-        }
     auto *native=reinterpret_cast<ANativeWindowBuffer *>(buffer);
     ClientHandle h{}; struct stat st;
     if (native->common.magic!=ANDROID_NATIVE_BUFFER_MAGIC || !unpack_graphic_handle(native->handle,&h) ||
@@ -526,7 +571,14 @@ EGLBoolean eglDestroyImageKHR(EGLDisplay d,EGLImageKHR opaque) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
     if (!valid(d)) return EGL_FALSE;
     auto *image=static_cast<Image *>(opaque);
-    if (!images.erase(image)) return bad(EGL_BAD_PARAMETER);
+    if (!images.count(image)) return bad(EGL_BAD_PARAMETER);
+    if (image->ticket) {
+        RenderMessage m{}; m.op=APP_GPU_TEXTURE_IMAGE_DESTROY; m.a[0]=image->ticket;
+        if (!rpc(image_control,m)) return bad(EGL_BAD_ACCESS);
+        if (m.a[1]!=EGL_SUCCESS) return bad(m.a[1]);
+        if (!--texture_image_count) { close(image_control); image_control=-1; }
+    }
+    images.erase(image);
     delete image; return EGL_TRUE;
 }
 EGLSyncKHR eglCreateSyncKHR(EGLDisplay d,EGLenum type,const EGLint *attrs) {

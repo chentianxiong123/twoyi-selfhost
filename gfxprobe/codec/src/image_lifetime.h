@@ -13,6 +13,14 @@ struct ImageShareGroup {
     struct Object { std::shared_ptr<void> backing; };
     std::mutex mutex;
     std::map<GLuint, std::shared_ptr<Object>> textures, renderbuffers;
+    // Snapshot the backing, not the mutable name/object record. A later
+    // reimport or numeric name reuse must not replace an existing image's pin.
+    std::shared_ptr<void> retain(GLenum kind, GLuint name) {
+        std::lock_guard<std::mutex> lock(mutex);
+        auto &objects=kind==GL_TEXTURE ? textures : renderbuffers;
+        auto found=objects.find(name);
+        return found==objects.end() ? nullptr : found->second->backing;
+    }
 };
 class ImageLifetimes {
 public:

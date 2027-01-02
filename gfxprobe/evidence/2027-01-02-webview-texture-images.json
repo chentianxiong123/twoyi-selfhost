@@ -1,0 +1,319 @@
+{
+  "date": "2027-01-02",
+  "base_commit": "cc94612",
+  "implementation": "native texture-backed EGLImage tickets with process/start authorization and source-independent lifetimes",
+  "host_tests": {
+    "command": "python3 gfxprobe/codec/build.py all --run",
+    "exit_code": 0,
+    "real_software_egl": true,
+    "roundtrip_normal_and_fragmented": true,
+    "protocol": true,
+    "image_lifetime": true,
+    "texture_image": true,
+    "mipmap_level_1_pixels": true,
+    "ndk_guest_and_host_linked": true,
+    "log": "gfxprobe/out/codec/texture-build.log"
+  },
+  "first_phone_attempt": {
+    "directory": "gfxprobe/out/local/browser-ui-20270102-105525",
+    "exit_code": 1,
+    "reason": "8 GPU connection capacity reached; browser task restore timed out",
+    "not_a_pass": true
+  },
+  "diagnostic": {
+    "directory": "gfxprobe/out/local/browser-ui-20270102-105819",
+    "exit_code": 0,
+    "summary": {
+      "rounds": [
+        {
+          "round": 1,
+          "clicks": 1,
+          "scrollY": 559.2000122070312,
+          "task": 69,
+          "instance": "1798858722627-0.3533208866917472"
+        },
+        {
+          "round": 2,
+          "clicks": 2,
+          "scrollY": 1090.4000244140625,
+          "task": 69,
+          "instance": "1798858748174-0.7315793669352251"
+        },
+        {
+          "round": 3,
+          "clicks": 3,
+          "scrollY": 1622.4000244140625,
+          "task": 69,
+          "instance": "1798858771358-0.750157813425544"
+        }
+      ],
+      "guest_pids_reaped": 21,
+      "input_events": 220,
+      "seconds": 106.9,
+      "normal_packages_unchanged": true,
+      "persistent": true,
+      "host_resume": {
+        "seconds": 0.498,
+        "same_pids": 21,
+        "same_document": true,
+        "runtime_prepare_unchanged": true
+      },
+      "input_ready_seconds": 5.435,
+      "first_page_seconds": 6.759,
+      "first_js_click_seconds": 12.547,
+      "input_startup": [
+        {
+          "phase": "services",
+          "uptime_ms": 208808152,
+          "elapsed_ms": 1512,
+          "delta_ms": 1512
+        },
+        {
+          "phase": "configured",
+          "uptime_ms": 208808255,
+          "elapsed_ms": 1615,
+          "delta_ms": 103
+        },
+        {
+          "phase": "boot-completed",
+          "uptime_ms": 208810563,
+          "elapsed_ms": 3923,
+          "delta_ms": 2308
+        },
+        {
+          "phase": "imports",
+          "uptime_ms": 208810664,
+          "elapsed_ms": 4024,
+          "delta_ms": 101
+        },
+        {
+          "phase": "ime",
+          "uptime_ms": 208810676,
+          "elapsed_ms": 4036,
+          "delta_ms": 12
+        },
+        {
+          "phase": "launch",
+          "uptime_ms": 208810715,
+          "elapsed_ms": 4075,
+          "delta_ms": 39
+        },
+        {
+          "phase": "input-synced",
+          "uptime_ms": 208810750,
+          "elapsed_ms": 4110,
+          "delta_ms": 35
+        }
+      ],
+      "imports": "retained=com.github.warren_bank.webmonkey path=/data/app/~~QJf_ur1BRLG45b0qZpC3yg==/com.github.warren_bank.webmonkey-z9FZ3lW64_ir2J34ubAtxQ==/base.apk uid=10014\nretained=me.zhanghai.android.files path=/data/app/~~el0Xx59rifga8yvFRETAcA==/me.zhanghai.android.files-oOrY017MjCV695KgCa_AFQ==/base.apk uid=10015\nretained=org.fossify.math path=/data/app/~~VlSzreZ2tZHzH57ULb1iQQ==/org.fossify.math-D2MxOvB3-_x027ebwvHIkw==/base.apk uid=10016\n",
+      "runtime_prepare": "runtime reused=784 written=2 removed=0 bytes=185631 stageMs=218\nprepareMs=292 isolated=false\n",
+      "window_peaks": [
+        "window peak=1 size=1x1 retained=256",
+        "window peak=2 size=480x800 retained=2457856",
+        "window peak=3 size=480x800 retained=4915456",
+        "window peak=4 size=922x1024 retained=8847616",
+        "window peak=5 size=480x800 retained=11305216",
+        "window peak=6 size=922x1024 retained=15237376",
+        "window peak=7 size=922x1024 retained=19169536",
+        "window peak=8 size=480x800 retained=21627136",
+        "window peak=9 size=480x800 retained=24084736",
+        "window peak=10 size=480x800 retained=26542336",
+        "window peak=11 size=480x30 retained=12134656",
+        "window peak=12 size=480x61 retained=12322048",
+        "window peak=13 size=480x61 retained=12509440",
+        "window peak=14 size=480x61 retained=12696832",
+        "window peak=15 size=480x800 retained=21965056",
+        "window peak=16 size=480x800 retained=24422656",
+        "window peak=17 size=480x800 retained=26880256",
+        "window peak=18 size=480x800 retained=29337856",
+        "window peak=19 size=480x800 retained=31795456",
+        "window peak=20 size=480x800 retained=34253056",
+        "window peak=21 size=480x800 retained=36710656"
+      ],
+      "closed": [
+        "system closed frames=726 inputs=220 reason=host"
+      ]
+    },
+    "max_window_slots": 21,
+    "max_reported_window_bytes": 36710656,
+    "gpu_connection_highest_slot": 8,
+    "texture_create_success_samples": 24,
+    "texture_target_success_samples": 24,
+    "codec_failures": [],
+    "trace": {
+      "events": 112153,
+      "on_draw_hardware": 201,
+      "hardware_draw_and_swap": 220,
+      "tile_samples": 202,
+      "hard_budget_histogram": {
+        "26214400": 196,
+        "0": 6
+      },
+      "tile_oom_assignments": 0
+    }
+  },
+  "production": {
+    "directory": "gfxprobe/out/local/browser-ui-20270102-110139",
+    "exit_code": 0,
+    "summary": {
+      "rounds": [
+        {
+          "round": 1,
+          "clicks": 1,
+          "scrollY": 551.2000122070312,
+          "task": 71,
+          "instance": "1798858923648-0.042782764507915516"
+        },
+        {
+          "round": 2,
+          "clicks": 2,
+          "scrollY": 1087.199951171875,
+          "task": 71,
+          "instance": "1798858948951-0.11577516270934463"
+        },
+        {
+          "round": 3,
+          "clicks": 3,
+          "scrollY": 1622.4000244140625,
+          "task": 71,
+          "instance": "1798858971473-0.22764581412714424"
+        }
+      ],
+      "guest_pids_reaped": 21,
+      "input_events": 221,
+      "seconds": 102.9,
+      "normal_packages_unchanged": true,
+      "persistent": true,
+      "host_resume": {
+        "seconds": 0.547,
+        "same_pids": 21,
+        "same_document": true,
+        "runtime_prepare_unchanged": true
+      },
+      "input_ready_seconds": 5.387,
+      "first_page_seconds": 6.59,
+      "first_js_click_seconds": 12.591,
+      "input_startup": [
+        {
+          "phase": "services",
+          "uptime_ms": 208993252,
+          "elapsed_ms": 1714,
+          "delta_ms": 1714
+        },
+        {
+          "phase": "configured",
+          "uptime_ms": 208993302,
+          "elapsed_ms": 1764,
+          "delta_ms": 50
+        },
+        {
+          "phase": "boot-completed",
+          "uptime_ms": 208995309,
+          "elapsed_ms": 3771,
+          "delta_ms": 2007
+        },
+        {
+          "phase": "imports",
+          "uptime_ms": 208995407,
+          "elapsed_ms": 3869,
+          "delta_ms": 98
+        },
+        {
+          "phase": "ime",
+          "uptime_ms": 208995422,
+          "elapsed_ms": 3884,
+          "delta_ms": 15
+        },
+        {
+          "phase": "launch",
+          "uptime_ms": 208995476,
+          "elapsed_ms": 3938,
+          "delta_ms": 54
+        },
+        {
+          "phase": "input-synced",
+          "uptime_ms": 208995508,
+          "elapsed_ms": 3970,
+          "delta_ms": 32
+        }
+      ],
+      "imports": "retained=com.github.warren_bank.webmonkey path=/data/app/~~QJf_ur1BRLG45b0qZpC3yg==/com.github.warren_bank.webmonkey-z9FZ3lW64_ir2J34ubAtxQ==/base.apk uid=10014\nretained=me.zhanghai.android.files path=/data/app/~~el0Xx59rifga8yvFRETAcA==/me.zhanghai.android.files-oOrY017MjCV695KgCa_AFQ==/base.apk uid=10015\nretained=org.fossify.math path=/data/app/~~VlSzreZ2tZHzH57ULb1iQQ==/org.fossify.math-D2MxOvB3-_x027ebwvHIkw==/base.apk uid=10016\n",
+      "runtime_prepare": "runtime reused=784 written=2 removed=0 bytes=11480016 stageMs=263\nprepareMs=336 isolated=false\n",
+      "window_peaks": [
+        "window peak=1 size=1x1 retained=256",
+        "window peak=2 size=480x800 retained=2457856",
+        "window peak=3 size=480x800 retained=4915456",
+        "window peak=4 size=922x1024 retained=8847616",
+        "window peak=5 size=922x1024 retained=12779776",
+        "window peak=6 size=480x800 retained=15237376",
+        "window peak=7 size=922x1024 retained=19169536",
+        "window peak=8 size=480x800 retained=21627136",
+        "window peak=9 size=480x800 retained=24084736",
+        "window peak=10 size=480x800 retained=26542336",
+        "window peak=11 size=480x30 retained=12134656",
+        "window peak=12 size=480x61 retained=12322048",
+        "window peak=13 size=480x61 retained=12509440",
+        "window peak=14 size=480x61 retained=12696832",
+        "window peak=15 size=480x800 retained=21965056",
+        "window peak=16 size=480x800 retained=24422656",
+        "window peak=17 size=480x800 retained=26880256",
+        "window peak=18 size=480x800 retained=29337856",
+        "window peak=19 size=480x800 retained=31795456",
+        "window peak=20 size=480x800 retained=34253056",
+        "window peak=21 size=480x800 retained=36710656"
+      ],
+      "closed": [
+        "system closed frames=736 inputs=221 reason=host"
+      ]
+    },
+    "max_window_slots": 21,
+    "max_reported_window_bytes": 36710656,
+    "gpu_connection_highest_slot": 8,
+    "texture_create_success_samples": 24,
+    "texture_target_success_samples": 24,
+    "codec_failures": []
+  },
+  "deployment": {
+    "host_cover_updates": 2,
+    "uninstalls": 0,
+    "clear_data": 0,
+    "full_zip_uploads": 0,
+    "tail_upload_bytes": 6072855,
+    "bootstrap_restore_bytes": 51540,
+    "host_apk": "gfxprobe/out/texture-image/host/container.apk",
+    "host_sha256": "7a1d1bc5ccb9de9ca8ce916a163e414e91aa8a212981a5ea200e499dfb972869",
+    "system_zip": "gfxprobe/out/texture-image/final/system.zip",
+    "system_sha256": "4c70b4fc347a18d7c8db8da9945129fd2a00a30ff8e779f4056dc2139c311e98",
+    "system_bytes": 280268284,
+    "guest_sha256": "d5a2dff15ca9bd79ef04b51eca51412537c79596395f8fe627de17eb484bdf75"
+  },
+  "final_checks": {
+    "hashes": {
+      "files/local-system.zip": "4c70b4fc347a18d7c8db8da9945129fd2a00a30ff8e779f4056dc2139c311e98",
+      "files/b-test/data/bootstrap.jar": "8152ec2ee8f44f3f021916ef1fd9c46a09e238933b2db807f5c8628d4a511a84",
+      "files/b-test/vendor/lib64/egl/libGLES_codec.so": "d5a2dff15ca9bd79ef04b51eca51412537c79596395f8fe627de17eb484bdf75",
+      "files/b/data/system/packages.xml": "bcf83159c51de4735235c59602036127341123a7309f5f6dcc1ca5fc5a37cc24",
+      "files/b-test/system/lib64/libcontainer_binder.so": "2eeec11cd27f37d27637335e8c40f46b00db5e270fefbe7b92f2d21e3829ebb3",
+      "files/b-test/vendor/lib64/libcontainer_binder.so": "2eeec11cd27f37d27637335e8c40f46b00db5e270fefbe7b92f2d21e3829ebb3"
+    },
+    "host_apk": "7a1d1bc5ccb9de9ca8ce916a163e414e91aa8a212981a5ea200e499dfb972869",
+    "uid10227_processes": [],
+    "diagnostic_markers": [],
+    "forward": "\n",
+    "reverse": "\n",
+    "normal_packages_stat": "2839526 1798624222"
+  },
+  "limits": {
+    "gpu_connections": 16,
+    "live_image_tickets": 1024,
+    "window_slots": 32,
+    "registered_backing_bytes": 67108864,
+    "phone_writes": "own app /data only; no su"
+  },
+  "limitations": [
+    "Original intermittent scroll-to-click failure not proven permanently fixed",
+    "Hardware trace is diagnostic run; final production run has no observer",
+    "Driver-specific full EGL extension conformance not claimed",
+    "No repeated cold-start benchmark or overall GPU-memory bound claimed"
+  ]
+}

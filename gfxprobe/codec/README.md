@@ -1,5 +1,7 @@
 # GLES 编解码组件
 
+2027-01-02：[WebView真实硬件绘制](../../docs/2027-01-02-m5-webview-texture-images.md)已通过。新增纹理EGLImage的创建/ticket/跨context导入/销毁与源独立寿命；宿主能力确认后声明EGL_KHR_gl_texture_2D_image。真实EGL像素、mipmap与权限/寿命测试、NDK两端链接通过；真机201次OnDrawHardware，诊断三轮及生产三轮分别通过，原偶发点击问题仍未宣称根治。当前产物见out/texture-image/。下方为历史记录及通用构建说明。
+
 2027-01-01：[ColorFade窗口截图导入](../../docs/2027-01-01-m5-colorfade-window-image.md)已在客体三轮熄屏/唤醒与自然闲置恢复通过。APP_GPU_IMAGE接受经登记backing/lease校验的window槽，并补齐纹理、renderbuffer、共享context和FBO附件的backing保活；原分配预算不变。新增真实EGL/decoder/pipe lease生命周期回归；普通storage重定义保守保留上次导入到对象删除/重导入/group退出。当前手机候选在out/colorfade/；下方为历史记录和通用构建说明。
 
 复用公开 gfxstream 的 `GL2Encoder + GLClientState + GLSharedGroup` 和配对的 generated decoder；自有代码只做 Unix stream、直接宿主 GLES dispatch 与参数/协议边界适配。第三方源码、生成文件和二进制均在 Git 外。
