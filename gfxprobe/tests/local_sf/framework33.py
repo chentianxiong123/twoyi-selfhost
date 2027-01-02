@@ -1,4 +1,4 @@
-"""Read the public QPR3 Framework from a pinned AOSP GSI, without mounting it."""
+"""Read public QPR3 framework code/resources from a pinned GSI without mounting."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,6 +14,8 @@ SHA256 = '66e107edaf84b74ba1572be9a4216bf7ae45b3b7f0b516ba2b7aa365ba763905'
 PATHS = {
     'system/framework/framework.jar': ('/system/framework/framework.jar',
         'd61bc927fbbda581c1e9b6dbb0a08acbc42c218b69a7c666f7e3d9231e447a1d'),
+    'system/framework/framework-res.apk': ('/system/framework/framework-res.apk',
+        '739f673cc72d13f763893551b5849455c898ce82f7f486079f4a052e2808af52'),
     'system/etc/licenses/NOTICE.qpr3.xml.gz': ('/system/etc/NOTICE.xml.gz',
         '475b4139c06a9aac7a6335ffbe981a13fc73f23d551fea21d0ee35f892c9c850'),
 }
