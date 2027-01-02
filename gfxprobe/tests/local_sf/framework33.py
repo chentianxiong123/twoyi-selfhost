@@ -1,4 +1,4 @@
-"""Read public QPR3 framework code/resources from a pinned GSI without mounting."""
+"""Extract selected public QPR3 runtime inputs from a pinned GSI without mounting."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -35,15 +35,16 @@ PATHS = {
     'system/lib64/libwebviewchromium_plat_support.so': ('/system/lib64/libwebviewchromium_plat_support.so',
         'fca2914eb18f72682c4cf8d42b556865c0dd6b0ef8cbc36974af51a212125ebb'),
 }
-# Public startup JARs and classpath fragments are byte-identical to the sample,
-# but must have a reproducible public source rather than a sample fallback.
+# Keep the selected public inputs explicit. Classpath fragments are build-only;
+# native libraries and JARs are staged at their original guest paths.
 CLASSPATHS = {}
-for line in Path(__file__).with_name('qpr3-classpath.sha256').read_text().splitlines():
-    sha, path, source = line.split()
-    inputs = CLASSPATHS if path.endswith('.pb') else PATHS
-    if path in inputs or not path.endswith(('.pb', '.jar')):
-        raise RuntimeError('Invalid public classpath input: ' + path)
-    inputs[path] = (source, sha)
+for manifest in ('qpr3-classpath.sha256', 'qpr3-native.sha256'):
+    for line in Path(__file__).with_name(manifest).read_text().splitlines():
+        sha, path, source = line.split()
+        inputs = CLASSPATHS if path.endswith('.pb') else PATHS
+        if path in inputs:
+            raise RuntimeError('Duplicate public input: ' + path)
+        inputs[path] = (source, sha)
 INPUTS = {**PATHS, **CLASSPATHS, 'system/framework/services.jar': ('/system/framework/services.jar',
     '7ee51cbb15b9b3587133f12f53b73247f98aa551547f9943ff3ee496513ef8ef')}
 

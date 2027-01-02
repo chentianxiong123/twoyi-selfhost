@@ -170,6 +170,13 @@ def check_staged(adb, host, legacy_dns=False):
         })
     paths = {'files/b-test/' + path: expected[name] for path, name in PATHS.items()}
     paths.update({'files/b-test/' + path: sha for path, (_, sha) in framework33.PATHS.items()})
+    # The packer adds the private Binder transport to public executables.
+    # Libraries retain the pinned public bytes; executable checks use the
+    # corresponding locally prepared entry, never the unmodified input hash.
+    for path in framework33.PATHS:
+        if path.startswith('system/bin/'):
+            paths['files/b-test/' + path] = digest(
+                Path(__file__).resolve().parents[2] / 'out/binder/entries' / path)
     paths['files/b-test/' + services33.PATH] = digest(services33.OUT / 'services.jar')
     paths['files/b-test/system/etc/container/services33.json'] = digest(services33.OUT / 'sources.json')
     paths['files/b-test/data/bootstrap.jar'] = digest(

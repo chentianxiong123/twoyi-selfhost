@@ -1,6 +1,8 @@
 # 安卓容器 · 显示（gfxprobe）
 
-**2027-01-02 当前：** [启动与共享 Java 库统一公开来源](../docs/2027-01-02-m5-public-classpath.md)。35个JAR和29份classpath片段改从固定公开QPR3提取，禁止JAR静默回退参考目录。一次完整打包通过，788个解压条目与上一轮重建完全相同，手机零上传/安装/运行。services.jar未选类和部分native/HAL仍依赖样本；下一步转原生组件。手机仍public-webview系统包、merged-post宿主。
+**2027-01-02 当前：** [公开 SurfaceFlinger、libgui、libui 真机接通](../docs/2027-01-02-m5-public-surfaceflinger.md)。图形三项实际替换为公开QPR3，另150个库切公开来源（91字节相同、59仅build-id不同）。一次66.6秒网页/桌面定点运行通过，361帧/70输入/23PID回收；完整打包和315路径摘要检查通过。仅6.7MB尾部更新，零APK安装、正常数据保留。手机系统out/public-native/system.zip（83f83414…d2026）、宿主仍merged-post；未选服务和部分native/HAL仍依赖样本。
+
+**2027-01-02 前轮：** [启动与共享 Java 库统一公开来源](../docs/2027-01-02-m5-public-classpath.md)。35个JAR和29份classpath片段改从固定公开QPR3提取，禁止JAR静默回退参考目录。一次完整打包通过，788个解压条目与上一轮重建完全相同，手机零上传/安装/运行。services.jar未选类和部分native/HAL仍依赖样本；下一步转原生组件。手机仍public-webview系统包、merged-post宿主。
 
 **2027-01-02 前轮：** [公开 WebView provider 与平台绘制支持库](../docs/2027-01-02-m5-public-webview-provider.md)。默认打包切到固定 Google QPR3 完整 APK、RELRO 加载器及平台绘制支持库；内核仍为109，原包的Java/arm64内核本来就是相同公开实现。一轮51.3秒真机网页点击/滚动/翻页/BACK、HOME、计算器及原任务恢复通过，348帧、67输入、23PID回收。零宿主APK安装，正常数据保留。当前系统out/public-webview/system.zip（a7343684…9259d1），宿主仍merged-post版；仅本包/data，无su。
 
