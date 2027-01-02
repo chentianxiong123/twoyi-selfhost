@@ -1,0 +1,11 @@
+8224846eee590c6758dfa83dcf03a3d6daadc5bcc78f5accb5cf1901abf9850c  apex/com.android.extservices/priv-app/ExtServices@TQ3A.230805.001.S2/ExtServices.apk  /system/apex/com.android.extservices.capex!/priv-app/ExtServices@TQ3A.230805.001.A3/ExtServices.apk
+b7dbbe039e151d9a304f68d2fb2f5d903526787e0204ef2314e95768c5fd4d46  apex/com.android.permission/priv-app/PermissionController@TQ3A.230805.001.S2/PermissionController.apk  /system/apex/com.android.permission.capex!/priv-app/PermissionController@TQ3A.230805.001.A3/PermissionController.apk
+e83e4bb2315009d92d263b775dd5da3fdc8f2c0c2f056c480a8e6e624e6d2ac7  vendor/etc/task_profiles.json  /system/etc/task_profiles.json
+7e09734a6d0edbe0ad65995a9be903a0e84b22a5fe5aeecab507d640c305e902  apex/com.android.i18n/lib64/libbase.so  /system/lib64/libbase.so
+56c39cfbf535246ed3ce615132ebc069bfc3d415497543b35194b574c0fac408  apex/com.android.i18n/lib64/libc++.so  /system/lib64/libc++.so
+3b80ab0d9b37fb348a2e1a0df5c3865def30d251435650ab48eaba271ee704cd  system/priv-app/ExternalStorageProvider/ExternalStorageProvider.apk  /system/priv-app/ExternalStorageProvider/ExternalStorageProvider.apk
+39c4d1cf4fabd5818daeddd72ec1104d614efaf6b90310b06879057505f71923  system/priv-app/FusedLocation/FusedLocation.apk  /system/priv-app/FusedLocation/FusedLocation.apk
+a3d41ebb367fa512da991a300aa44a0e22a3180536f4c1622589ea9f555f7cc3  system/priv-app/IntentResolver/IntentResolver.apk  /system/priv-app/IntentResolver/IntentResolver.apk
+115929ef6d64f8c8f36419a12c6e61f94b9e1a253284bd963c86dd07ddbe029a  system/priv-app/PackageInstaller/PackageInstaller.apk  /system/priv-app/PackageInstaller/PackageInstaller.apk
+3f0017d0cf57e5c57030b7941fb36050c42202df6c75796b9fed567c3b16e042  system/priv-app/SettingsProvider/SettingsProvider.apk  /system/priv-app/SettingsProvider/SettingsProvider.apk
+d8626644e14122003e1deabcc2fbf7ad9cd39ba1b2e4d744b80886d86b2f9158  system/priv-app/Shell/Shell.apk  /system/priv-app/Shell/Shell.apk

@@ -109,8 +109,9 @@ if system:
     runtime = runtime33.prepare()
     files.update({path: runtime / name for path, name in runtime33.PATHS.items()})
     files.update({path: framework / path for path in framework33.PATHS})
-    files['system/etc/permissions/android.software.input_methods.xml'] = (
-        APP / 'tests/local_sf/profile/input-methods.xml')
+    profile = Path(__file__).with_name('profile')
+    files['system/etc/permissions/android.software.input_methods.xml'] = profile / 'input-methods.xml'
+    files['vendor/etc/vintf/manifest.xml'] = profile / 'vendor-manifest.xml'
     import services33
     files[services33.PATH] = services33.prepare()
     import connectivity33
@@ -279,29 +280,11 @@ if sketch:
             raise SystemExit('invalid system server classpaths')
         print('Guest system classpath:', len(server), 'jars, standalone:', len(standalone))
         data += [jar[1:].decode() for jar in server + standalone]
-        data += ['vendor/etc/task_profiles.json', 'system/etc/selinux/plat_mac_permissions.xml',
-                 'system_ext/etc/selinux/system_ext_mac_permissions.xml', 'vendor/etc/selinux/vendor_mac_permissions.xml',
-                 'system/app/ExtShared/ExtShared.apk', 'system/priv-app/SettingsProvider/SettingsProvider.apk',
-                 'product/app/ModuleMetadata/ModuleMetadata.apk',
-                 'system/priv-app/FusedLocation/FusedLocation.apk',
-                 'system/priv-app/PackageInstaller/PackageInstaller.apk', 'system/priv-app/IntentResolver/IntentResolver.apk',
-                 'system/priv-app/ExternalStorageProvider/ExternalStorageProvider.apk', 'system/priv-app/Shell/Shell.apk']
-        data += ['system_ext/priv-app/SystemUI/SystemUI.apk',
-                 'system_ext/etc/permissions/com.android.systemui.xml',
-                 'system/fonts/NotoColorEmoji.ttf']
-        data += [str(f.relative_to(ROOT)) for f in
-                 (ROOT / 'system/etc/security/cacerts').iterdir() if f.is_file()]
-        for module, pkg in [('permission', 'PermissionController'), ('extservices', 'ExtServices'), ('adservices', 'SdkSandbox')]:
-            apk, = (ROOT / f'apex/com.android.{module}').glob(f'*/{pkg}@*/{pkg}.apk')
-            data.append(str(apk.relative_to(ROOT)))
-        for folder in ('permissions', 'sysconfig', 'compatconfig'):
-            data += [str(f.relative_to(ROOT)) for f in (ROOT / 'system/etc' / folder).glob('*.xml')
-                     # The overridden Contacts, Calendar and DocumentsUI packages are absent.
-                     if f.name != 'twoyi-boot-receivers.xml']
-        # PMS also needs the files behind the image's declared Java libraries.
-        # In particular target-28 ModuleMetadata acquires android.test.base
-        # through the framework's backwards-compatibility policy.
-        for config in (ROOT / 'system/etc/permissions').glob('*.xml'):
+        # App, certificate and policy entries come from the pinned public
+        # profile. Validate the Java libraries declared by that profile.
+        for name, config in files.items():
+            if not name.startswith('system/etc/permissions/') or not name.endswith('.xml'):
+                continue
             data += [path.lstrip('/') for path in re.findall(
                 r'<library\b[^>]*\bfile="(/[^"]+)"', config.read_text())]
     for path in data:
@@ -313,9 +296,10 @@ if not include('linkerconfig/ld.config.txt'):
     raise SystemExit('missing guest linker configuration')
 for name in ['apex/apex-info-list.xml', 'system/etc/public.libraries.txt']:
     include(name)
-for part in ('system', 'vendor', 'system_ext', 'product'):
-    for path in (ROOT / part / 'etc/vintf').rglob('*.xml'):
-        include(str(path.relative_to(ROOT)))
+if not system:
+    for part in ('system', 'vendor', 'system_ext', 'product'):
+        for path in (ROOT / part / 'etc/vintf').rglob('*.xml'):
+            include(str(path.relative_to(ROOT)))
 values = {b'ro.vndk.version': b'33', b'sys.use_memfd': b'true', b'ro.hardware.egl': b'container',
           b'ro.opengles.version': b'196609', b'ro.sf.lcd_density': b'200',
           b'debug.renderengine.backend': b'gles', b'ro.hardware.vulkan': b'container',
